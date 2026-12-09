@@ -1,5 +1,0 @@
-# 01-typecheck
-# Timestamp: 2026-12-05T19:21:32Z
-# Command: ./node_modules/.bin/tsc --noEmit
-
-EXIT_CODE=0

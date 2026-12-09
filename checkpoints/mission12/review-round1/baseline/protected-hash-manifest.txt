@@ -1,8 +1,0 @@
-# Mission012 Correction Round 1 — Protected Hash Manifest
-# Generated 2026-12-06. These hashes MUST remain unchanged.
-
-# match.ts (protected — not modified this round)
-f2c038d0067b6ef233fe7b6efcbd9743b43c93687e58fab72dc9131570e85a5  src/lib/jobs/match.ts
-
-# supabase/migrations/ concat digest (protected — no migrations modified/applied)
-f7395af079433743f9016866901eb1889d78e5c635c3ceded4c8a6516f8d6b1d  supabase/migrations/ (40 files, concat)

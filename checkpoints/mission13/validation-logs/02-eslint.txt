@@ -1,5 +1,0 @@
-# 02-eslint
-# Timestamp: 2026-12-05T19:21:39Z
-# Command: ./node_modules/.bin/eslint .
-
-EXIT_CODE=0

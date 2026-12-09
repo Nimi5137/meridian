@@ -1,3 +1,0 @@
-[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
-[2m      Tests [22m [1m[32m47 passed[39m[22m[90m (47)[39m
-[2m   Duration [22m 506ms[2m (import 60%, tests 33%, transform 6%, worker 1%)[22m

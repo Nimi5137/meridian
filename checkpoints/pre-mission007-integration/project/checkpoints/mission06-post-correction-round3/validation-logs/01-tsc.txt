@@ -1,6 +1,0 @@
-GATE 1: npx tsc --noEmit
-Working directory: /home/user/meridian
-Date/Time (UTC): 2026-12-03T16:04:55Z
-Node: v22.22.3 | npm: 10.9.8
---- command: npx tsc --noEmit ---
-EXIT_CODE=0

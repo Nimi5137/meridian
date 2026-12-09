@@ -1,6 +1,0 @@
-# Branch and commit
-branch: arena/260b01b3-meridian
-head: 99017ee9ac2119e3680400809bf65040892c68ff
-short: 99017ee
-upstream: none
-date: 2026-12-03T20:02:11Z

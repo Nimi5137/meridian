@@ -1,4 +1,0 @@
-[mission12-benchmark] SYNTHETIC DATA — not real job listings
-records=100000 stored=90000 merged=10000 rejected=0
-durationMs=3331 throughput=30023 rec/s
-heapUsedMb=295.6 rssMb=382.7

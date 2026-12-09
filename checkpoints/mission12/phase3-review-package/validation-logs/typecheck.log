@@ -1,4 +1,0 @@
-COMMAND: npx tsc --noEmit
-DATE: 2026-12-07T07:01:43Z
---- stdout/stderr ---
-EXIT CODE: 0
