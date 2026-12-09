@@ -1,0 +1,29 @@
+{
+  "results": [
+    {
+      "scale": 100000,
+      "mode": "light",
+      "durationMs": 3136,
+      "recordsPerSec": 31888,
+      "heapUsedMB": 301.4,
+      "rawFetched": 100000,
+      "uniqueCanonical": 86903,
+      "duplicateCount": 13097,
+      "duplicateRate": 0.131,
+      "acceptedCount": 86903,
+      "mergedCount": 13097,
+      "rejectedCount": 0,
+      "skippedCount": 0,
+      "unchangedCount": 0,
+      "searchLatencyMs": 36,
+      "searchResultsCount": 100,
+      "checkpointSaveMs": 0,
+      "theoreticalKeyCapacity": 518400,
+      "capacityInvariantHolds": true,
+      "multiProviderStats": null,
+      "note": "Synthetic in-memory benchmark against InMemoryJobRepository test double. NOT production throughput."
+    }
+  ],
+  "generatedAt": "2026-12-07T12:17:34.992Z",
+  "theoreticalKeyCapacity": 518400
+}

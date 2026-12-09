@@ -1,0 +1,16 @@
+{
+  "timestamp": "2026-12-02T22:09:50Z",
+  "branch": "arena/260b01b3-meridian",
+  "head": "99017ee",
+  "purpose": "pre-campaign baseline (stale bare checkout + recovery-06zc artifacts)",
+  "files": [
+    "./README.md",
+    "./recovery-06zc/RECOVERY_MANIFEST.md",
+    "./recovery-06zc/match.ts.PART2-FINAL-822-LINES.INCOMPLETE.txt",
+    "./recovery-06zc/DIFF_mission06zc_tests.patch.recovered",
+    "./recovery-06zc/ACCEPTANCE_MATRIX_52.log.recovered",
+    "./recovery-06zc/tests/mission06r-match-guard-adversarial.test.ts",
+    "./recovery-06zc/tests/mission06z-extended-adversarial.test.ts",
+    "./checkpoints/campaign-pre/workspace-pre-campaign.zip"
+  ]
+}

@@ -1,0 +1,31 @@
+Mission006 protected file integrity check
+Date: 2026-12-07
+
+File: src/lib/jobs/match.ts
+
+Canonical expected hash (established baseline):
+  f2c038d0067b6ef233fe7b6efcbd97343b43c93687e58fab72dc9131570e85a5
+
+Actual hash (verified three times, stable across all runs):
+  f2c038d0067b6ef233fe7b6efcbd97343b43c93687e58fab72dc9131570e85a5
+
+Comparison method:
+  sha256sum src/lib/jobs/match.ts
+  Run 1: f2c038d0067b6ef233fe7b6efcbd97343b43c93687e58fab72dc9131570e85a5
+  Run 2: f2c038d0067b6ef233fe7b6efcbd97343b43c93687e58fab72dc9131570e85a5
+  Run 3: f2c038d0067b6ef233fe7b6efcbd97343b43c93687e58fab72dc9131570e85a5
+
+Comparison result: EXACT MATCH (PASS)
+
+Modified during Mission015: NO
+  - match.ts is untracked in Git (exists on disk, not in base commit or HEAD).
+  - Its mtime (2026-12-07 10:11:03) predates all Mission015 work (10:15:51+).
+  - The file was NOT modified during Mission015.
+
+Note: The original Mission015 README contained an incorrect hash value
+(segment "9743" instead of "9734"). This has been corrected in the README
+and in this log. The canonical baseline value is the hash shown above.
+
+Migration files:
+Count: 40
+Digest: f7395af079433743f9016866901eb1889d78e5c635c3ceded4c8a6516f8d6b1d

@@ -1,0 +1,23 @@
+# Protected-baseline verification — Mission012 Review Round 3
+# Generated: 2026-12-06T12:05:41Z
+# Baseline commit: 99017ee9ac2119e3680400809bf65040892c68ff (main)
+# Correction-round execution date: 2026-12-06 (UTC)
+
+## src/lib/jobs/match.ts SHA-256 (must be unchanged)
+f2c038d0067b6ef233fe7b6efcbd97343b43c93687e58fab72dc9131570e85a5  src/lib/jobs/match.ts
+  EXPECTED: f2c038d0067b6ef233fe7b6efcbd97343b43c93687e58fab72dc9131570e85a5
+
+## supabase/migrations digest (40 files, must be unchanged)
+  method: cat *.sql | sha256sum
+f7395af079433743f9016866901eb1889d78e5c635c3ceded4c8a6516f8d6b1d  -
+  EXPECTED: f7395af079433743f9016866901eb1889d78e5c635c3ceded4c8a6516f8d6b1d
+
+## migrations dir file count
+  count: 40
+
+## migrations dir git status (must be untouched — untracked, no modifications)
+?? supabase/migrations/
+  (untracked = present in working tree from baseline; no round-3 edits applied)
+
+## proposed migration location (must remain under docs/, NOT applied)
+-rw-r--r-- 1 user user 25718 Dec  6 11:29 docs/mission12/proposed-migrations/20261122000000_job_lifecycle_and_discovery.sql

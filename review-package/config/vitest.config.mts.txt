@@ -1,0 +1,8 @@
+# FILE: vitest.config.mts
+# SHA256: d202aa223674fffa79c72e5c8373e05b3d9dd37945c328e6a83458fcedea655b
+# LINES: 3
+# ----- BEGIN -----
+     1	import {defineConfig} from 'vitest/config';
+     2	import {fileURLToPath} from 'node:url';
+     3	export default defineConfig({oxc:{jsx:'react-jsx'},resolve:{alias:{'@':fileURLToPath(new URL('./src',import.meta.url))}},test:{exclude:['**/node_modules/**','**/dist/**','**/.{idea,git,cache,output,temp}/**','recovery-06zc/**']}});
+# ----- END -----

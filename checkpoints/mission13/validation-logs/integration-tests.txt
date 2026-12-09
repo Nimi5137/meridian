@@ -1,0 +1,11 @@
+# Integration-specific test set (baseline)
+# Timestamp: 2026-12-05T19:19:23Z
+[2m Test Files [22m [1m[32m20 passed[39m[22m[90m (20)[39m
+[2m      Tests [22m [1m[32m94 passed[39m[22m[90m (94)[39m
+[2m   Start at [22m 19:19:23
+[2m   Duration [22m 4.74s[2m (tests 51%, import 43%, transform 4%, worker 2%)[22m
+
+[2m    Isolate [22m [33m20 workers spawned[39m[2m · ~68ms startup each (spawn + environment, per file)[22m
+[2m            [22m [2mat least ~1.29s faster with [22m[33misolate: false[39m[2m — reuses workers across files instead of one per file[22m
+
+INTEGRATION_TESTS_EXIT=0

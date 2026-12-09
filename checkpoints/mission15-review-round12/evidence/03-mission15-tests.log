@@ -1,0 +1,88 @@
+# Command: npx vitest run tests/mission15-*.test.ts
+# UTC: 2026-12-07T23:40:41Z
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.1.1 [39m[90m/home/user/meridian[39m
+
+[90mstdout[2m | tests/mission15-round4-adversarial.test.ts[2m > [22m[2mRound4-W5: Multi-provider benchmark provider-ID retention[2m > [22m[2m5a: canonical pool entries store original provider ID
+[22m[39mMission015 Round 4 benchmark — scale: 100,000, mode: multi-provider
+NOTE: Synthetic in-memory benchmark against InMemoryJobRepository.
+NOT production throughput. Results are labeled synthetic.
+Theoretical unique-key capacity: 518,400
+
+Running scale 100,000 (mode: multi-provider)...
+
+[90mstdout[2m | tests/mission15-round4-adversarial.test.ts
+[22m[39m  Duration: 4548ms (21,988 rec/sec)
+  raw_fetched: 100,000
+  unique_canonical: 19,567
+  duplicate_count: 80,433 (rate: 0.804)
+  accepted: 19,567, merged: 80,433, rejected: 0
+  capacity invariant: PASS
+  Search latency: 33ms (0 results)
+
+  Multi-provider metrics:
+    raw_fetched: 100,000
+    distinct_canonicals: 19,567
+    distinct_provider_reps: 100,000
+    multi_provider_canonicals: 13,173
+    excess_same_provider_reps: 53,744
+    total_provenance_links: 100,000
+    cross_provider_duplicates: 13,173
+    same_provider_duplicates: 22,230
+
+  Metric definitions:
+    raw_fetched: total provider listing representations received from adapters
+    distinct_canonicals: distinct canonical job records after deduplication
+    distinct_provider_reps: distinct (provider_id, source_job_id) pairs received
+    multi_provider_canonicals: canonical records with >1 distinct provider in provenance
+    excess_same_provider_reps: excess representations beyond the first per (canonical, provider) pair
+    total_provenance_links: sum of provenance links across all canonical records
+    cross_provider_duplicates: canonicals reported by >1 DIFFERENT provider
+    same_provider_duplicates: canonicals with >1 source_job_id from the SAME provider
+
+[90mstdout[2m | tests/mission15-round4-adversarial.test.ts
+[22m[39m
+Benchmark output written to checkpoints/mission15-review-round4/benchmark-output.json
+
+ [32m✓[39m tests/mission15-round4-adversarial.test.ts [2m([22m[2m48 tests[22m[2m)[22m[32m 297[2mms[22m[39m
+ [32m✓[39m tests/mission15-dedupe-metrics.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 41[2mms[22m[39m
+ [32m✓[39m tests/mission15-condition-fulfilment.test.ts [2m([22m[2m23 tests[22m[2m)[22m[32m 16[2mms[22m[39m
+ [32m✓[39m tests/mission15-round11-revocation-trust-adversarial.test.ts [2m([22m[2m23 tests[22m[2m)[22m[32m 27[2mms[22m[39m
+ [32m✓[39m tests/mission15-round7-adversarial.test.ts [2m([22m[2m37 tests[22m[2m)[22m[32m 24[2mms[22m[39m
+ [32m✓[39m tests/mission15-source-metrics.test.ts [2m([22m[2m26 tests[22m[2m)[22m[32m 27[2mms[22m[39m
+ [32m✓[39m tests/mission15-round6-adversarial.test.ts [2m([22m[2m25 tests[22m[2m)[22m[32m 27[2mms[22m[39m
+ [32m✓[39m tests/mission15-metrics-windows.test.ts [2m([22m[2m21 tests[22m[2m)[22m[32m 26[2mms[22m[39m
+ [32m✓[39m tests/mission15-round11-cohort-population-accounting.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 23[2mms[22m[39m
+ [32m✓[39m tests/mission15-orchestrator.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 21[2mms[22m[39m
+ [32m✓[39m tests/mission15-orchestrator-accounting.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 19[2mms[22m[39m
+ [32m✓[39m tests/mission15-round10-cohort-completeness.test.ts [2m([22m[2m15 tests[22m[2m)[22m[32m 18[2mms[22m[39m
+ [32m✓[39m tests/mission15-round12-revocation-trust-adversarial.test.ts [2m([22m[2m17 tests[22m[2m)[22m[32m 19[2mms[22m[39m
+ [32m✓[39m tests/mission15-ingestion-boundary.test.ts [2m([22m[2m15 tests[22m[2m)[22m[32m 15[2mms[22m[39m
+ [32m✓[39m tests/mission15-round5-adversarial.test.ts [2m([22m[2m36 tests[22m[2m)[22m[32m 16[2mms[22m[39m
+ [32m✓[39m tests/mission15-permission-enforcement.test.ts [2m([22m[2m22 tests[22m[2m)[22m[32m 16[2mms[22m[39m
+ [32m✓[39m tests/mission15-checkpoint-safety.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 15[2mms[22m[39m
+ [32m✓[39m tests/mission15-search-readiness.test.ts [2m([22m[2m19 tests[22m[2m)[22m[32m 15[2mms[22m[39m
+ [32m✓[39m tests/mission15-description-storage.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 18[2mms[22m[39m
+ [32m✓[39m tests/mission15-round10-revocation-adversarial.test.ts [2m([22m[2m20 tests[22m[2m)[22m[32m 13[2mms[22m[39m
+ [32m✓[39m tests/mission15-round12-cohort-completeness-adversarial.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 13[2mms[22m[39m
+ [32m✓[39m tests/mission15-guardrails.test.ts [2m([22m[2m24 tests[22m[2m)[22m[32m 13[2mms[22m[39m
+ [32m✓[39m tests/mission15-search-permissions.test.ts [2m([22m[2m28 tests[22m[2m)[22m[32m 13[2mms[22m[39m
+ [32m✓[39m tests/mission15-normalize.test.ts [2m([22m[2m19 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+ [32m✓[39m tests/mission15-provider-registry.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+ [32m✓[39m tests/mission15-provenance-display.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+ [32m✓[39m tests/mission15-dedupe-layer.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+ [32m✓[39m tests/mission15-persistence.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+ [32m✓[39m tests/mission15-permissions.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+ [32m✓[39m tests/mission15-adapter-contract.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+ [32m✓[39m tests/mission15-lifecycle.test.ts [2m([22m[2m20 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+ [32m✓[39m tests/mission15-job-model.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m32 passed[39m[22m[90m (32)[39m
+[2m      Tests [22m [1m[32m596 passed[39m[22m[90m (596)[39m
+[2m   Start at [22m 23:40:41
+[2m   Duration [22m 9.70s[2m (tests 52%, import 31%, worker 9%, transform 7%)[22m
+
+[2m    Isolate [22m [33m32 workers spawned[39m[2m · ~101ms startup each (spawn + environment, per file)[22m
+[2m            [22m [2mat least ~3.12s faster with [22m[33misolate: false[39m[2m — reuses workers across files instead of one per file[22m
+
+# Exit: 0

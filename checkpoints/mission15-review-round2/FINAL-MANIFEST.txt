@@ -1,0 +1,34 @@
+Mission015 Review Round 2 — Final Manifest
+Generated: 2026-12-07
+
+Branch: arena/260b01b3-meridian
+Base commit: 99017ee9ac2119e3680400809bf65040892c68ff
+
+Changed files (9):
+  src/lib/jobs/mission15/ingestion-orchestrator.ts
+  src/lib/jobs/mission15/source-metrics.ts
+  src/lib/jobs/mission15/guardrails.ts
+  src/lib/jobs/mission15/search-readiness.ts
+  scripts/mission15-benchmark.ts
+  tests/mission15-orchestrator-accounting.test.ts
+  tests/mission15-permission-enforcement.test.ts
+  tests/mission15-search-permissions.test.ts
+  tests/mission15-source-metrics.test.ts
+
+Validation results:
+  tsc --noEmit: exit 0
+  eslint: exit 0 (0 errors, cosmetic warnings only)
+  vitest (full): exit 0 (93 files / 1185 tests)
+  mission015: exit 0 (16 files / 237 tests)
+  mission006+007 regression: exit 0 (2 files / 6 tests)
+  next build: exit 0
+  protected hash: EXACT MATCH
+  migration digest: EXACT MATCH (40 files)
+
+Benchmark results:
+  All 5 modes at 100k: PASS (capacity invariant holds)
+  Moderate 1M: PASS (capacity invariant holds)
+  Multi-provider: 5 independent providers, cross-provider duplicates verified
+
+
+Local archive SHA256: (recorded in logs/dropbox-handoff-verification.md)

@@ -1,0 +1,15 @@
+COMMAND: npx eslint src/lib/jobs tests/mission12-*.test.ts tests/helpers
+DATE: 2026-12-07T07:02:01Z
+--- stdout/stderr ---
+
+/home/user/meridian/src/lib/jobs/pipeline.ts
+  599:26  warning  '_record' is defined but never used  @typescript-eslint/no-unused-vars
+  875:26  warning  '_record' is defined but never used  @typescript-eslint/no-unused-vars
+
+/home/user/meridian/tests/helpers/provider-mocks.ts
+  53:17  warning  'input' is defined but never used   @typescript-eslint/no-unused-vars
+  65:17  warning  '_input' is defined but never used  @typescript-eslint/no-unused-vars
+
+✖ 4 problems (0 errors, 4 warnings)
+
+EXIT CODE: 0

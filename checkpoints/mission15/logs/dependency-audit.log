@@ -1,0 +1,6 @@
+
+2 vulnerabilities (1 low, 1 critical)
+
+To address all issues, run:
+  npm audit fix
+AUDIT EXIT: 1

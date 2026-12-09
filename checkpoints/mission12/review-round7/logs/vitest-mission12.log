@@ -1,0 +1,24 @@
+
+ RUN  v5.1.1 /home/user/meridian
+
+ ✓ tests/mission12-sql-pgmem.test.ts (43 tests) 3696ms
+   ✓ proposed migration — canonical-ID view (pg-mem, round 7) (4)
+     ✓ paginates the view by job_id with no duplicates across page boundaries 2900ms
+ ✓ tests/mission12-store.test.ts (39 tests) 577ms
+stderr | tests/mission12-worker.test.ts > runMission12Ingestion (durable worker) > is idempotent across retries after a partial failure
+Task failure could not be recorded; lease recovery will retry
+
+ ✓ tests/mission12-worker.test.ts (17 tests) 148ms
+ ✓ tests/mission12-collecting-store-stream.test.ts (5 tests) 43ms
+ ✓ tests/mission12-pipeline-integration.test.ts (17 tests) 43ms
+ ✓ tests/mission12-collecting-store.test.ts (7 tests) 12ms
+
+ Test Files  6 passed (6)
+      Tests  128 passed (128)
+   Start at  13:41:16
+   Duration  5.95s (tests 88%, import 11%)
+
+    Isolate  6 workers spawned · ~114ms startup each (spawn + environment, per file)
+             at least ~569ms faster with isolate: false — reuses workers across files instead of one per file
+
+mission12 exit: 0

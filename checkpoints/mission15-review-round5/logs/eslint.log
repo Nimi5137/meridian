@@ -1,0 +1,54 @@
+
+/home/user/meridian/src/lib/jobs/mission15/guardrails.ts
+  128:25  warning  '_providerId' is defined but never used  @typescript-eslint/no-unused-vars
+
+/home/user/meridian/src/lib/jobs/mission15/ingestion-boundary.ts
+  40:10  warning  'isDimensionBlocked' is defined but never used  @typescript-eslint/no-unused-vars
+
+/home/user/meridian/src/lib/jobs/mission15/source-metrics.ts
+  311:9  warning  'nowMs' is assigned a value but never used  @typescript-eslint/no-unused-vars
+
+/home/user/meridian/tests/mission15-adapter-contract.test.ts
+   89:19  warning  '_ctx' is defined but never used  @typescript-eslint/no-unused-vars
+  120:19  warning  '_ctx' is defined but never used  @typescript-eslint/no-unused-vars
+
+/home/user/meridian/tests/mission15-checkpoint-safety.test.ts
+   25:10  warning  'makeAllAllowedProfile' is defined but never used  @typescript-eslint/no-unused-vars
+   73:15  warning  '_ctx' is defined but never used                   @typescript-eslint/no-unused-vars
+   90:16  warning  '_sid' is defined but never used                   @typescript-eslint/no-unused-vars
+   90:30  warning  '_ctx' is defined but never used                   @typescript-eslint/no-unused-vars
+   94:23  warning  '_scope' is defined but never used                 @typescript-eslint/no-unused-vars
+   98:24  warning  '_scope' is defined but never used                 @typescript-eslint/no-unused-vars
+   98:40  warning  '_cursor' is defined but never used                @typescript-eslint/no-unused-vars
+  323:11  warning  'result' is assigned a value but never used        @typescript-eslint/no-unused-vars
+
+/home/user/meridian/tests/mission15-description-storage.test.ts
+  27:15  warning  'CanonicalJobRecord' is defined but never used  @typescript-eslint/no-unused-vars
+
+/home/user/meridian/tests/mission15-metrics-windows.test.ts
+  20:8  warning  'MetricWindow' is defined but never used  @typescript-eslint/no-unused-vars
+
+/home/user/meridian/tests/mission15-orchestrator-accounting.test.ts
+  109:15  warning  '_ctx' is defined but never used     @typescript-eslint/no-unused-vars
+  114:16  warning  '_sid' is defined but never used     @typescript-eslint/no-unused-vars
+  114:30  warning  '_ctx' is defined but never used     @typescript-eslint/no-unused-vars
+  115:23  warning  '_scope' is defined but never used   @typescript-eslint/no-unused-vars
+  116:24  warning  '_scope' is defined but never used   @typescript-eslint/no-unused-vars
+  116:40  warning  '_cursor' is defined but never used  @typescript-eslint/no-unused-vars
+  274:90  warning  '_ctx' is defined but never used     @typescript-eslint/no-unused-vars
+  308:92  warning  '_ctx' is defined but never used     @typescript-eslint/no-unused-vars
+  432:90  warning  '_ctx' is defined but never used     @typescript-eslint/no-unused-vars
+
+/home/user/meridian/tests/mission15-round4-adversarial.test.ts
+   14:32  warning  'beforeEach' is defined but never used                @typescript-eslint/no-unused-vars
+   19:3   warning  'areConditionsFulfilled' is defined but never used    @typescript-eslint/no-unused-vars
+   21:3   warning  'revokeFulfilment' is defined but never used          @typescript-eslint/no-unused-vars
+   29:8   warning  'FulfilmentStore' is defined but never used           @typescript-eslint/no-unused-vars
+   35:3   warning  'grant' is defined but never used                     @typescript-eslint/no-unused-vars
+   41:8   warning  'IngestionBoundaryOptions' is defined but never used  @typescript-eslint/no-unused-vars
+   55:10  warning  'IngestionOrchestrator' is defined but never used     @typescript-eslint/no-unused-vars
+  825:11  warning  'fulfilmentRepo' is assigned a value but never used   @typescript-eslint/no-unused-vars
+
+✖ 32 problems (0 errors, 32 warnings)
+
+eslint exit: 0

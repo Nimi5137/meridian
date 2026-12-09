@@ -1,0 +1,18 @@
+# Mission013 readiness probe — actual environment configuration
+# Run: tsx inline import of src/lib/readiness.ts against process.env
+# Timestamp: 2026-12-05T19:18:59Z
+# No secret values are printed; only presence/absence and missing var NAMES.
+
+Supabase | required=true | state=not configured | missing=[NEXT_PUBLIC_SUPABASE_URL,NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY]
+Groq | required=false | state=not configured | missing=[GROQ_API_KEY,GROQ_MODEL]
+OpenAI | required=false | state=not configured | missing=[OPENAI_API_KEY,OPENAI_MODEL]
+Anthropic | required=false | state=not configured | missing=[ANTHROPIC_API_KEY,ANTHROPIC_MODEL]
+Google AI | required=false | state=not configured | missing=[GOOGLE_API_KEY,GOOGLE_MODEL]
+Stripe | required=false | state=not configured | missing=[STRIPE_SECRET_KEY,STRIPE_WEBHOOK_SECRET,SUPABASE_SERVICE_ROLE_KEY,NEXT_PUBLIC_APP_URL]
+Job ingestion worker | required=true | state=not configured | missing=[SUPABASE_SERVICE_ROLE_KEY,NEXT_PUBLIC_SUPABASE_URL]
+CV malware scanner | required=true | state=not configured | missing=[CV_SCANNER_SOCKET]
+CV parser service | required=true | state=not configured | missing=[CV_PARSER_SOCKET]
+Google Gmail / Calendar | required=false | state=not configured | missing=[GOOGLE_OAUTH_CLIENT_ID,GOOGLE_OAUTH_CLIENT_SECRET,INTEGRATION_ENCRYPTION_KEY,SUPABASE_SERVICE_ROLE_KEY,NEXT_PUBLIC_SUPABASE_URL,NEXT_PUBLIC_APP_URL]
+Microsoft Outlook / Calendar | required=false | state=not configured | missing=[MICROSOFT_OAUTH_CLIENT_ID,MICROSOFT_OAUTH_CLIENT_SECRET,INTEGRATION_ENCRYPTION_KEY,SUPABASE_SERVICE_ROLE_KEY,NEXT_PUBLIC_SUPABASE_URL,NEXT_PUBLIC_APP_URL]
+Google / Microsoft sign-in | required=false | state=not implemented | missing=[-]
+READINESS_PROBE_EXIT=0

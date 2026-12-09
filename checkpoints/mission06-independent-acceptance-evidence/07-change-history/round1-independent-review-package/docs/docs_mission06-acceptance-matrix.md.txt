@@ -1,0 +1,75 @@
+# FILE: docs/mission06-acceptance-matrix.md
+# SHA256: 15535c6710642960e7d2ddf5e83dc8bd9920327727774ff7d65aac996a681f44
+# LINES: 70
+# ----- BEGIN -----
+     1	# Mission 06 — Acceptance Matrix (Fresh Rebuild)
+     2	
+     3	**Status:** MISSION06 CANDIDATE (pending final gate).
+     4	**Implementation:** `src/lib/jobs/match.ts` (fresh implementation; NOT a correction of the lost 06ZC code).
+     5	**Method:** Each row is verified against the **production-exported `assessClaim()`** via
+     6	`buildCandidateEvidence()`. The matrix is an independent acceptance artifact — it does not
+     7	merely duplicate the test files; it records the contract the engine must satisfy.
+     8	
+     9	**Status legend:** `SUP` = supported/equivalent, `CON` = contradicted, `UNV` = unverified.
+    10	
+    11	## 1. Mandatory contradiction semantics (13 canonical examples)
+    12	
+    13	| ID | Input (evidence) | Target claim | Expected | Actual | Rationale | Regression cat. |
+    14	|----|------------------|--------------|----------|--------|-----------|-----------------|
+    15	| M01 | "I do not have AWS experience." | AWS experience | CON | CON | Explicit exact-claim negative; no positive required. | negative |
+    16	| M02 | "I use AWS. I do not have AWS experience." | AWS experience | CON | CON | Denial self-sufficient; "use" is a non-genuine positive, does not create conflict. | negative |
+    17	| M03 | "I hold AWS certification. I do not have AWS experience." | AWS certification | SUP | SUP | Positive possession grounds cert; independent of the experience denial. | positive |
+    18	| M04 | "I hold AWS certification. I do not have AWS experience." | AWS experience | CON | CON | Explicit experience denial contradicts, independent of cert positive. | negative |
+    19	| M05 | "I have Python experience. I do not have AWS experience." | Python experience | SUP | SUP | Positive grounded; cross-category isolation. | positive |
+    20	| M06 | "I have Python experience. I do not have AWS experience." | AWS experience | CON | CON | Exact-claim denial; Python positive does not contaminate. | negative |
+    21	| M07 | "I have AWS experience. I do not have AWS experience." | AWS experience | UNV | UNV | Same exact claim, genuine positive + genuine negative -> conflict. | conflict |
+    22	| M08 | "I do not hold AWS certification and have AWS experience." | AWS certification | CON | CON | Explicit cert-possession denial contradicts, independent of experience positive. | negative |
+    23	| M09 | "I do not hold AWS certification and have AWS experience." | AWS experience | SUP | SUP | Cert denial does not touch experience; experience positive grounds. | positive |
+    24	| M10 | "I have AWS experience and do not hold AWS certification." | AWS experience | SUP | SUP | Experience positive grounds; cert denial is category-isolated. | positive |
+    25	| M11 | "I have AWS experience and do not hold AWS certification." | AWS certification | CON | CON | Explicit cert denial contradicts; experience positive does not imply cert. | negative |
+    26	| M12 | "I hold AWS certification and am not proficient in AWS." | AWS certification | SUP | SUP | Cert positive grounds; proficiency denial is category-isolated. | positive |
+    27	| M13 | "I hold AWS certification and am not proficient in AWS." | AWS proficiency | CON | CON | Explicit proficiency denial contradicts; cert positive does not imply proficiency. | negative |
+    28	
+    29	## 2. Adversarial dimensions A–H
+    30	
+    31	| ID | Dimension | Input | Target claim | Expected | Actual | Rationale | Regression cat. |
+    32	|----|-----------|-------|--------------|----------|--------|-----------|-----------------|
+    33	| A01 | positive | "I have AWS experience." | AWS experience | SUP | SUP | Genuine experience positive. | positive |
+    34	| A04 | positive | "I worked with AWS." | AWS experience | SUP | SUP | Work-relation verb grounds experience without explicit "experience" token. | positive |
+    35	| A06 | positive | "I use Python." | Python | SUP | SUP | Bare skill grounded by use. | positive |
+    36	| B08 | negative | "I do not have AWS experience." (no positive anywhere) | AWS experience | CON | CON | Lone explicit denial is self-sufficient. | negative |
+    37	| C04 | conflict | "I use AWS. I do not have AWS experience." | AWS experience | CON | CON | "use" is not a genuine positive -> no conflict -> CONTRADICTED. | conflict |
+    38	| C05 | conflict | "I have AWS certification training. I do not hold AWS certification." | AWS certification | CON | CON | Training is not a genuine possession -> no conflict -> CONTRADICTED. | conflict |
+    39	| D04 | scope/list | "I hold AWS and PMP certifications." | AWS certification | SUP | SUP | Comma/list clause grounds each cert independently. | scope |
+    40	| D06 | scope/punct | "I do not, in fact, hold AWS certification." | AWS certification | CON | CON | Parenthetical interjection does not break negation scope. | scope |
+    41	| D08 | scope/contraction | "I do not hold AWS certification and hold PMP certification." | AWS certification | CON | CON | Contraction negation scoped to AWS only. | scope |
+    42	| E01 | cat-isolation | "I have AWS experience." | AWS certification | UNV | UNV | Experience does not imply certification possession. | category |
+    43	| E06 | cat-isolation | "I do not hold AWS certification, but I have AWS experience." | AWS experience | SUP | SUP | Cert denial does not contradict experience. | category |
+    44	| E08 | cat-isolation | "I am not proficient in AWS." | AWS experience | UNV | UNV | Proficiency denial does not contradict experience. | category |
+    45	| F07 | provenance | summary: "I hold AWS certification." skills: "I do not hold AWS certification." | AWS certification | UNV | UNV | Multi-field conflict on the exact claim -> UNVERIFIED. | provenance |
+    46	| F08 | provenance | summary: "I hold AWS certification." skills: "I do not have AWS experience." | AWS certification | SUP | SUP | Cross-field: cert positive in summary, experience denial in skills (different claim). | provenance |
+    47	| G01 | false-positive | "I use AWS certification management software." | AWS certification | UNV | UNV | Software-use context is not a held credential. | false-positive |
+    48	| G10 | false-positive | "My colleague holds AWS certification." | AWS certification | UNV | UNV | Third-party holder is not the candidate. | false-positive |
+    49	| G14 | false-positive | "Perhaps I hold AWS certification." | AWS certification | UNV | UNV | Hedge blocks genuine-positive grounding. | false-positive |
+    50	| G17 | false-positive | "I will obtain AWS certification." | AWS certification | UNV | UNV | Future modal = intent, not a held credential. | false-positive |
+    51	| G19 | false-positive | "I have AWS certification experience." | AWS certification | UNV | UNV | Credential-experience is not possession. | false-positive |
+    52	| H01 | regression | "I have Kubernetes experience." | K8s experience | SUP | SUP | Narrow alias equivalence (k8s -> kubernetes). | regression |
+    53	| H02 | regression | "I hold Google certification." | Google Cloud Platform certification | UNV | UNV | Multi-token subject incompleteness (subject identity). | regression |
+    54	| H03 | regression | "I hold the AWS Certified Solutions Architect credential." | AWS certification | SUP | SUP | Participle-modifier noun phrase grounded as possession. | regression |
+    55	| H04 | regression | "I am certified as an AWS Solutions Architect." | AWS certification | SUP | SUP | BE-verb + certification attribute is a genuine positive. | regression |
+    56	| H12 | regression | "I have AWS experience. I do not have AWS experience." (twice) | AWS experience | UNV | UNV | Deterministic: same input -> same status. | regression |
+    57	
+    58	## 3. Gate summary
+    59	
+    60	| Gate | Command | Result |
+    61	|------|---------|--------|
+    62	| Typecheck | `npx tsc --noEmit` | PASS (exit 0) |
+    63	| Lint | `npm run lint` | PASS (exit 0, 0 errors) |
+    64	| Build | `npm run build` | PASS (exit 0) |
+    65	| Tests (full) | `npx vitest run` | 262 passed (incl. 151 Mission06) |
+    66	| Migrations | `ls supabase/migrations/*.sql` | 40 files (unchanged; NOT modified) |
+    67	| npm audit | `npm audit` | 1 critical (cross-spawn GHSA-ghv9-86vm-4v8m) — VISIBLE, not suppressed |
+    68	
+    69	**Guardrail confirmations:** No hosted Supabase/migration/Stripe/deploy/push/merge actions. No
+    70	Dropbox. No destructive Git. No mock AI providers in production. No invented Mission07/08 specs.
+# ----- END -----

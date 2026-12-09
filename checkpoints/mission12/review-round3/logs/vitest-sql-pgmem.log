@@ -1,0 +1,11 @@
+
+ RUN  v5.1.1 /home/user/meridian
+
+ ✓ tests/mission12-sql-pgmem.test.ts (27 tests) 553ms
+
+ Test Files  1 passed (1)
+      Tests  27 passed (27)
+   Start at  12:04:58
+   Duration  879ms (tests 75%, import 22%, transform 2%, worker 1%)
+
+pgmem vitest exit: 0

@@ -1,0 +1,288 @@
+/**
+ * Mission012 Phase 3 — Sweden JobTech / Platsbanken adapter.
+ *
+ * Implements the official JobTech JobSearch API (Arbetsförmedlingen's public
+ * employment-service platform), the API that backs the Platsbanken job board.
+ *
+ * Official contract (verified 2026-12-06, https://www.jobtechdev.se/en/docs/apis/jobsearch/):
+ *   - Base:  https://jobsearch.api.jobtechdev.se
+ *   - Endpoint: GET /search  (active advertisements)
+ *   - Authentication: none required for the public search endpoint (the dataset
+ *     is published under CC0 1.0; an API key registration exists but is not
+ *     required for the public search API).
+ *   - Pagination: offset/limit; limit max 100; the offset ceiling is 2000
+ *     (offset=2000 still returns rows, offset beyond that returns none).
+ *   - Sort: pubdate-desc for newest-first incremental crawls.
+ *   - Response: { hits: [...], total: { value: N } }.
+ *
+ * The adapter never invents fields: missing values stay missing. An
+ * incomplete page sequence (offset ceiling, record cap, page-limit) is reported
+ * explicitly through `fetchDetailed` as a partial result, never silently
+ * truncated and reported as a complete import.
+ */
+
+import type { FetchContext, FetchResult, SourceAdapter } from './sources';
+import { BlockedSourceError } from './blocked-source';
+import { ProviderHttpError, buildUrl, readBoundedJson, requestJson } from './provider-http';
+import type { RawListing } from './normalize';
+
+export const JOBTECH_BASE_URL = 'https://jobsearch.api.jobtechdev.se';
+const JOBTECH_PAGE_LIMIT = 100;
+/** The provider's offset ceiling: paging beyond this yields no further rows. */
+const JOBTECH_MAX_OFFSET = 2000;
+
+export interface JobtechAdapterOptions {
+  /** Free-text search query. Defaults to the registry board value. */
+  query?: string;
+  /** Employer filter (name or organisation number). Defaults to the company. */
+  employer?: string;
+  /** Publication date lower bound (inclusive), e.g. "2026-12-01T00:00:00". */
+  publishedAfter?: string;
+  /** Publication date upper bound (inclusive). */
+  publishedBefore?: string;
+  /** Region (län) taxonomy id or name. */
+  region?: string;
+  /** Municipality taxonomy id or name. */
+  municipality?: string;
+  /** Occupation field taxonomy id (e.g. Data/IT). */
+  occupationField?: string;
+  /** Max pages to read. Default 20. */
+  maxPages?: number;
+  /** Max records to collect. Default 1000. */
+  maxRecords?: number;
+  /** Request timeout in ms. Default 30s. */
+  timeoutMs?: number;
+  /** Polite delay between page requests in ms. Default 0 (tests stay fast). */
+  requestDelayMs?: number;
+  /** Max HTTP attempts (including the first). Default 3. */
+  maxAttempts?: number;
+  /** Base backoff in ms between attempts. Default 500. */
+  backoffMs?: number;
+  /** Hard cap on response body bytes read. Default 8 MiB. */
+  maxResponseBytes?: number;
+}
+
+/** Map JobTech employment-type codes to the normalized vocabulary. */
+function mapEmploymentType(value: unknown): string | undefined {
+  if (typeof value !== 'string' || !value.trim()) return undefined;
+  const key = value.trim().toLowerCase();
+  const map: Record<string, string> = {
+    permanent: 'full_time',
+    fixed_term: 'contract',
+    temporary: 'temporary',
+    substitute: 'temporary',
+    on_demand: 'contract',
+    seasonal: 'temporary',
+  };
+  return map[key];
+}
+
+function firstString(value: unknown): string | undefined {
+  if (typeof value === 'string' && value.trim()) return value.trim();
+  return undefined;
+}
+
+function locationFromWorkplace(workplace: unknown): Record<string, unknown> {
+  if (!workplace || typeof workplace !== 'object' || Array.isArray(workplace)) return {};
+  const w = workplace as Record<string, unknown>;
+  return {
+    country: firstString(w.country ?? w.countryCode ?? w.country_code),
+    region: firstString(w.region ?? w.regionCode ?? w.region_code ?? w.county),
+    city: firstString(w.city ?? w.municipality ?? w.town),
+    postal_code: firstString(w.postalCode ?? w.postcode ?? w.postal_code),
+    original: firstString(w.street ?? w.address ?? w.full_address),
+  };
+}
+
+function mapHit(hit: unknown): RawListing | null {
+  if (!hit || typeof hit !== 'object' || Array.isArray(hit)) return null;
+  const h = hit as Record<string, unknown>;
+  const id = firstString(h.id ?? h.ad_id ?? h.adId);
+  if (!id) return null;
+  const title = firstString(h.headline ?? h.title);
+  if (!title) return null;
+
+  const employer = h.employer && typeof h.employer === 'object' ? (h.employer as Record<string, unknown>) : {};
+  const description =
+    h.description && typeof h.description === 'object'
+      ? firstString((h.description as Record<string, unknown>).text)
+      : firstString(h.description);
+
+  const location = locationFromWorkplace(h.workplace_address ?? h.workplace ?? h.location);
+  // Preserve the source location text even when structured fields are absent.
+  if (!location.original) {
+    const text = firstString(h.workplace_address_text ?? h.location_text ?? h.municipality);
+    if (text) location.original = text;
+  }
+
+  const raw: RawListing = {
+    // Bare provider id: normalizeListing prefixes the board itself when
+    // building source_job_id (`${board}:${id}`).
+    id,
+    url: firstString(h.url ?? h.webpage_url ?? h.application_url),
+    title,
+    location,
+    description: description ?? '',
+    postedAt: firstString(h.publication_date ?? h.published_at ?? h.publishedAt),
+    last_verified_at: firstString(h.last_modified ?? h.updated_at ?? h.updatedAt),
+    source_id: 'jobtech',
+  };
+  // Preserve source-specific identifiers and metadata without inventing values.
+  const meta: Record<string, unknown> = {};
+  const orgNumber = firstString(employer.organization_number ?? employer.organisation_number ?? employer.orgnr);
+  if (orgNumber) meta.employer_org_number = orgNumber;
+  const occupation = h.occupation && typeof h.occupation === 'object' ? (h.occupation as Record<string, unknown>) : {};
+  const occupationName = firstString(occupation.name ?? h.occupation_name);
+  if (occupationName) meta.occupation = occupationName;
+  const occupationField = firstString(h.occupation_field ?? (occupation as Record<string, unknown>).field);
+  if (occupationField) meta.occupation_field = occupationField;
+  const deadline = firstString(h.application_deadline ?? h.deadline);
+  if (deadline) meta.application_deadline = deadline;
+  const language = firstString(h.language ?? h.language_code);
+  if (language) meta.language = language;
+  const workingHours = firstString(h.working_hours ?? h.workingHours);
+  if (workingHours) meta.working_hours = workingHours;
+  const employmentType = mapEmploymentType(h.employment_type ?? h.employmentType ?? h.type);
+  if (employmentType) raw.employmentType = employmentType;
+  if (workingHours) raw.workingHours = workingHours;
+  if (meta.language) raw.language = meta.language;
+  if (Object.keys(meta).length > 0) raw.source_meta = meta;
+  return raw;
+}
+
+/**
+ * Create a JobTech JobSearch adapter. The transport and environment are
+ * injected per fetch (via `FetchContext`), so the adapter is fully testable
+ * with mocked responses and no network access.
+ */
+export function createJobtechAdapter(options: JobtechAdapterOptions = {}): SourceAdapter {
+  const maxPages = Math.max(1, Math.min(options.maxPages ?? 20, 100));
+  const maxRecords = Math.max(1, Math.min(options.maxRecords ?? 1000, 10_000));
+  const timeoutMs = options.timeoutMs ?? 30_000;
+  const requestDelayMs = options.requestDelayMs ?? 0;
+
+  const sleep = (ms: number): Promise<void> =>
+    ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
+
+  const fetchDetailed = async (ctx: FetchContext): Promise<FetchResult> => {
+    const transport = ctx.transport ?? fetch;
+    const query = options.query ?? ctx.board;
+    const employer = options.employer ?? ctx.company;
+
+    const listings: RawListing[] = [];
+    const seen = new Set<string>();
+    let skipped = 0;
+    let pages = 0;
+    let total: number | null = null;
+    let offset = 0;
+    let partial = false;
+    let reason: string | null = null;
+
+    for (;;) {
+      if (pages >= maxPages) {
+        partial = true;
+        reason = `JobTech page limit reached (${maxPages} pages)`;
+        break;
+      }
+      pages += 1;
+      const url = buildUrl(`${JOBTECH_BASE_URL}/search`, {
+        q: query || undefined,
+        employer: employer || undefined,
+        limit: JOBTECH_PAGE_LIMIT,
+        offset,
+        sort: 'pubdate-desc',
+        resdet: 'full',
+        'published-after': options.publishedAfter,
+        'published-before': options.publishedBefore,
+        region: options.region,
+        municipality: options.municipality,
+        'occupation-field': options.occupationField,
+      });
+      const { data } = await requestJson('jobtech', transport, url, {}, {
+        timeoutMs,
+        maxAttempts: options.maxAttempts,
+        backoffMs: options.backoffMs,
+        maxResponseBytes: options.maxResponseBytes,
+      });
+      const envelope = data as Record<string, unknown> | null;
+      if (!envelope || typeof envelope !== 'object') {
+        throw new BlockedSourceError('jobtech', 'JobTech response was not a JSON object');
+      }
+      const hits = envelope.hits;
+      if (!Array.isArray(hits)) {
+        throw new BlockedSourceError('jobtech', 'JobTech response did not contain a hits array');
+      }
+      const totalObj = envelope.total as Record<string, unknown> | undefined;
+      if (totalObj && typeof totalObj.value === 'number') {
+        total = totalObj.value;
+      }
+      if (hits.length === 0) break;
+
+      for (const hit of hits) {
+        // Bound the batch: stop collecting at the record cap mid-page so the
+        // batch never overshoots the configured maximum.
+        if (listings.length >= maxRecords) {
+          if (total !== null && listings.length < total) {
+            partial = true;
+            reason = `JobTech record limit reached (${maxRecords}); ${listings.length} of ${total} results retrieved`;
+          }
+          break;
+        }
+        const raw = mapHit(hit);
+        if (!raw) {
+          skipped += 1;
+          continue;
+        }
+        const sourceJobId = String(raw.id);
+        if (seen.has(sourceJobId)) continue; // duplicate within this fetch
+        seen.add(sourceJobId);
+        listings.push(raw);
+      }
+      if (listings.length >= maxRecords && total !== null && listings.length < total) {
+        partial = true;
+        reason = `JobTech record limit reached (${maxRecords}); ${listings.length} of ${total} results retrieved`;
+      }
+
+      offset += hits.length;
+      if (hits.length < JOBTECH_PAGE_LIMIT) break;
+      if (offset >= JOBTECH_MAX_OFFSET) {
+        if (total !== null && listings.length < total) {
+          partial = true;
+          reason = `JobTech offset ceiling reached (${JOBTECH_MAX_OFFSET}); ${listings.length} of ${total} results retrieved`;
+        }
+        break;
+      }
+      if (listings.length >= maxRecords) {
+        if (total !== null && listings.length < total) {
+          partial = true;
+          reason = `JobTech record limit reached (${maxRecords}); ${listings.length} of ${total} results retrieved`;
+        }
+        break;
+      }
+      await sleep(requestDelayMs);
+    }
+
+    return { listings, partial, reason, pages, total, skipped };
+  };
+
+  return {
+    id: 'jobtech',
+    kind: 'official_api',
+    accessMethod: 'JobTech JobSearch public API (jobsearch.api.jobtechdev.se, CC0 dataset)',
+    requiresAuthorization: false,
+    async fetch(ctx) {
+      return (await fetchDetailed(ctx)).listings;
+    },
+    fetchDetailed,
+  };
+}
+
+export const jobtechAdapter = createJobtechAdapter();
+
+/** Type guard helper for tests/observability. */
+export function isProviderHttpError(error: unknown): error is ProviderHttpError {
+  return error instanceof ProviderHttpError;
+}
+
+/** Re-export for adapter consumers that read bounded JSON directly. */
+export { readBoundedJson };

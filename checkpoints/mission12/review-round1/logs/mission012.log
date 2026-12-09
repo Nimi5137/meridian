@@ -1,0 +1,34 @@
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.1.1 [39m[90m/home/user/meridian[39m
+
+[90mstdout[2m | tests/mission12-benchmark.test.ts[2m > [22m[2mscale benchmark (synthetic, 100k records)[2m > [22m[2mingests 100,000 synthetic records with deduplication and reports throughput
+[22m[39m[mission12-benchmark] records=100000 stored=90000 merged=10000 durationMs=4796 throughput=20851 rec/s
+
+ [32m✓[39m tests/mission12-benchmark.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 4930[2mms[22m[39m
+   [32m✓[39m scale benchmark (synthetic, 100k records) [2m(1)[22m
+     [33m[2m✓[22m[39m ingests 100,000 synthetic records with deduplication and reports throughput[33m 4928[2mms[22m[39m
+ [32m✓[39m tests/sources.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 101[2mms[22m[39m
+[90mstderr[2m | tests/mission12-worker.test.ts[2m > [22m[2mrunMission12Ingestion (durable worker)[2m > [22m[2mis idempotent across retries after a partial failure
+[22m[39mTask failure could not be recorded; lease recovery will retry
+
+ [32m✓[39m tests/mission12-worker.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 48[2mms[22m[39m
+ [32m✓[39m tests/mission12-feed-safety.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 112[2mms[22m[39m
+ [32m✓[39m tests/dedupe.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 18[2mms[22m[39m
+ [32m✓[39m tests/enrichment.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 17[2mms[22m[39m
+ [32m✓[39m tests/mission12-pipeline-integration.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 28[2mms[22m[39m
+ [32m✓[39m tests/mission12-store.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+ [32m✓[39m tests/observability.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+ [32m✓[39m tests/mission12-source-registry.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 29[2mms[22m[39m
+ [32m✓[39m tests/normalize.test.ts [2m([22m[2m16 tests[22m[2m)[22m[32m 30[2mms[22m[39m
+ [32m✓[39m tests/pipeline.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 11[2mms[22m[39m
+ [32m✓[39m tests/lifecycle.test.ts [2m([22m[2m16 tests[22m[2m)[22m[32m 17[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m13 passed[39m[22m[90m (13)[39m
+[2m      Tests [22m [1m[32m121 passed[39m[22m[90m (121)[39m
+[2m   Start at [22m 09:27:56
+[2m   Duration [22m 8.94s[2m (tests 86%, import 13%, worker 1%)[22m
+
+[2m    Isolate [22m [33m13 workers spawned[39m[2m · ~179ms startup each (spawn + environment, per file)[22m
+[2m            [22m [2mat least ~2.15s faster with [22m[33misolate: false[39m[2m — reuses workers across files instead of one per file[22m
+
+mission012 exit: 0

@@ -1,0 +1,50 @@
+/**
+ * Meridian GDPR data-subject helpers.
+ *
+ * Server-only. Wraps the SECURITY DEFINER `gdpr_export_user` /
+ * `gdpr_delete_user` RPCs. Export returns the per-user data blob (JSON);
+ * delete removes the user and all owned data and returns the count of
+ * directly-owned rows removed. Both require the service role and must never
+ * be exposed to unauthenticated clients.
+ */
+import 'server-only';
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+export interface GdprExport {
+  exportedAt: string;
+  profiles: unknown[];
+  profileSections: unknown[];
+  profileSkills: unknown[];
+  profileLanguages: unknown[];
+  profileWorkAuthorizations: unknown[];
+  profileCertifications: unknown[];
+  profileLicenses: unknown[];
+  profilePreferences: unknown[];
+  profileFieldSources: unknown[];
+  applications: unknown[];
+  applicationDocuments: unknown[];
+  jobMatches: unknown[];
+  notifications: unknown[];
+  aiUsage: unknown[];
+  aiTasks: unknown[];
+}
+
+/**
+ * Export a user's personal data as a JSON object. Returns null if the user
+ * does not exist or the export fails.
+ */
+export async function exportUserData(db: SupabaseClient, userId: string): Promise<GdprExport | null> {
+  const { data, error } = await db.rpc('gdpr_export_user', { p_user_id: userId });
+  if (error || !data || typeof data !== 'object') return null;
+  return data as unknown as GdprExport;
+}
+
+/**
+ * Delete a user and all owned personal data. Returns the count of
+ * directly-owned rows removed (0 when the user does not exist).
+ */
+export async function deleteUserData(db: SupabaseClient, userId: string): Promise<number> {
+  const { data, error } = await db.rpc('gdpr_delete_user', { p_user_id: userId });
+  if (error) return 0;
+  return typeof data === 'number' ? data : 0;
+}

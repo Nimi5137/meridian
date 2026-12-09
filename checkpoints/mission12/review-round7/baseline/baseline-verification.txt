@@ -1,0 +1,35 @@
+# Protected-baseline verification — Mission012 Review Round 7
+# Generated: 2026-12-06T13:42:55Z
+# Baseline commit: 99017ee9ac2119e3680400809bf65040892c68ff (main)
+# Correction-round execution date: 2026-12-06 (UTC)
+
+## src/lib/jobs/match.ts SHA-256 (must be unchanged)
+f2c038d0067b6ef233fe7b6efcbd97343b43c93687e58fab72dc9131570e85a5  src/lib/jobs/match.ts
+  EXPECTED: f2c038d0067b6ef233fe7b6efcbd97343b43c93687e58fab72dc9131570e85a5
+
+## supabase/migrations digest (40 files, must be unchanged)
+  method: cat *.sql | sha256sum
+f7395af079433743f9016866901eb1889d78e5c635c3ceded4c8a6516f8d6b1d  -
+  EXPECTED: f7395af079433743f9016866901eb1889d78e5c635c3ceded4c8a6516f8d6b1d
+
+## migrations dir file count
+  count: 40
+
+## migrations / proposed-migration git status (untouched; shown as
+## untracked because the checkout does not track these paths)
+?? docs/mission12/proposed-migrations/
+?? supabase/migrations/
+
+## proposed migration location (must remain under docs/, NOT applied)
+-rw-r--r-- 1 user user 28154 Dec  6 13:30 docs/mission12/proposed-migrations/20261122000000_job_lifecycle_and_discovery.sql
+
+## round-7 changed files
+  - src/lib/jobs/store-supabase.ts (findBySourceBoard pages the canonical view)
+  - docs/mission12/proposed-migrations/20261122000000_job_lifecycle_and_discovery.sql (added job_source_board_canonical view)
+  - tests/mission12-store.test.ts (round-7 canonical-uniqueness tests + mock view materialization)
+  - tests/mission12-sql-pgmem.test.ts (view execution tests + DDL count)
+
+## src/lib/jobs/store-supabase.ts SHA-256
+32d8dfac9f8b7a75cba56435fd3be347cbd2ef32fbbe9ce7c7510a3098623f92  src/lib/jobs/store-supabase.ts
+## proposed migration SHA-256
+96b8b90dc04e216a76003145166f87d7320ad168ee720b391a9eb3c537ad4df3  docs/mission12/proposed-migrations/20261122000000_job_lifecycle_and_discovery.sql

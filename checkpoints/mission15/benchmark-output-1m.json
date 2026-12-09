@@ -1,0 +1,35 @@
+{
+  "results": [
+    {
+      "scale": 100000,
+      "durationMs": 3131,
+      "recordsPerSec": 31939,
+      "heapUsedMB": 345,
+      "uniqueRecords": 85862,
+      "duplicateRate": 0.141,
+      "acceptedCount": 99488,
+      "mergedCount": 512,
+      "rejectedCount": 0,
+      "searchLatencyMs": 52,
+      "searchResultsCount": 100,
+      "checkpointSaveMs": 0,
+      "note": "Synthetic in-memory benchmark against InMemoryJobRepository test double. NOT production throughput."
+    },
+    {
+      "scale": 1000000,
+      "durationMs": 46090,
+      "recordsPerSec": 21697,
+      "heapUsedMB": 2051.7,
+      "uniqueRecords": 532783,
+      "duplicateRate": 0.467,
+      "acceptedCount": 985168,
+      "mergedCount": 14832,
+      "rejectedCount": 0,
+      "searchLatencyMs": 503,
+      "searchResultsCount": 100,
+      "checkpointSaveMs": 0,
+      "note": "Synthetic in-memory benchmark against InMemoryJobRepository test double. NOT production throughput."
+    }
+  ],
+  "generatedAt": "2026-12-07T10:55:14.277Z"
+}

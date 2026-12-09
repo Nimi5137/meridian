@@ -1,0 +1,154 @@
+/**
+ * Priority 6 — Application document quality/control wiring tests.
+ *
+ * Verifies that `generateDocument` and `saveDocumentVersion` persist through
+ * the versioned document store (`createDocumentVersion`) rather than raw
+ * inserts, so every document carries:
+ *   - a computed version_number (versioning)
+ *   - claims_json derived from profile evidence (claim-to-evidence traceability)
+ *   - approved_flag = false (must be approved before external submission)
+ */
+
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+vi.mock('server-only', () => ({}));
+
+const m = vi.hoisted(() => ({
+  requireUser: vi.fn(),
+  runAiTask: vi.fn(),
+  hasAiAccess: vi.fn(),
+  AiSpendCapError: class extends Error {},
+  createDocumentVersion: vi.fn(),
+  loadProfileEvidence: vi.fn(),
+  parseDocumentClaims: vi.fn(),
+}));
+
+vi.mock('@/lib/auth', () => ({ requireUser: m.requireUser }));
+vi.mock('@/lib/ai/task-runner', () => ({
+  runAiTask: m.runAiTask,
+  AiSpendCapError: m.AiSpendCapError,
+}));
+vi.mock('@/lib/billing/access', () => ({ hasAiAccess: m.hasAiAccess }));
+vi.mock('next/navigation', () => ({
+  redirect: (url: string) => {
+    throw new Error(`REDIRECT ${url}`);
+  },
+}));
+vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
+vi.mock('@/lib/applications/documents', () => ({
+  createDocumentVersion: m.createDocumentVersion,
+  loadProfileEvidence: m.loadProfileEvidence,
+  parseDocumentClaims: m.parseDocumentClaims,
+  EMPTY_CLAIMS: { skills: [], experience: [], education: [], languages: [], licenses: [], authorizations: [] },
+}));
+
+import { generateDocument, saveDocumentVersion } from '../src/app/actions';
+
+function mockDb() {
+  const from = vi.fn((table: string) => {
+    const buildData = () => {
+      if (table === 'applications') {
+        return { id: APP_ID, jobs: [{ id: 'job-1', title: 'Engineer', company: 'Acme', description: 'Role.' }] };
+      }
+      if (table === 'profiles') {
+        return { full_name: 'Test', headline: 'Eng', summary: 'A summary.', skills: 'Python', desired_roles: 'Eng', work_preferences: '', location: 'DE' };
+      }
+      if (table === 'career_entries') return [];
+      if (table === 'application_documents') return [];
+      return [];
+    };
+    const builder = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      order: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: buildData(), error: null }),
+      insert: vi.fn().mockResolvedValue({ error: null, data: { id: 'doc-1', version_number: 1 } }),
+      then: vi.fn(async (resolve: (v: unknown) => void) => {
+        resolve({ data: buildData(), error: null });
+      }),
+    };
+    return builder;
+  });
+  return { from, rpc: vi.fn() } as unknown as import('@supabase/supabase-js').SupabaseClient;
+}
+
+const USER_ID = '00000000-0000-4000-8000-000000000099';
+const APP_ID = '11111111-1111-4111-8111-111111111111';
+
+function formWith(appId: string, kind: string): FormData {
+  const f = new FormData();
+  f.set('application_id', appId);
+  f.set('kind', kind);
+  return f;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  m.requireUser.mockResolvedValue({ db: mockDb(), user: { id: USER_ID } });
+  m.hasAiAccess.mockResolvedValue(true);
+  m.runAiTask.mockResolvedValue({
+    text: 'Generated CV content.',
+    provider: 'groq',
+    model: 'mock',
+    inputTokens: 100,
+    outputTokens: 50,
+  });
+  m.loadProfileEvidence.mockResolvedValue({
+    skills: ['Python', 'AWS'],
+    licenses: [],
+    languages: ['en'],
+    workAuthorizations: ['DE'],
+  });
+  m.parseDocumentClaims.mockImplementation((input: unknown) => input ?? {
+    skills: [], experience: [], education: [], languages: [], licenses: [], authorizations: [],
+  });
+  m.createDocumentVersion.mockResolvedValue({ documentId: 'doc-1', version: 3 });
+});
+
+describe('generateDocument — versioned document store wiring', () => {
+  it('persists via createDocumentVersion with claims from profile evidence', async () => {
+    await expect(generateDocument(formWith(APP_ID, 'cv'))).rejects.toThrow(/REDIRECT.*saved=1.*v=3.*doc=doc-1/);
+
+    expect(m.createDocumentVersion).toHaveBeenCalledTimes(1);
+    const call = m.createDocumentVersion.mock.calls[0][1];
+    expect(call.userId).toBe(USER_ID);
+    expect(call.applicationId).toBe(APP_ID);
+    expect(call.kind).toBe('cv');
+    expect(call.content).toBe('Generated CV content.');
+    expect(call.provider).toBe('groq');
+    expect(call.model).toBe('mock');
+    // Claims are derived from the loaded profile evidence.
+    expect(call.claims).toBeDefined();
+    expect(call.claims.skills).toEqual(['Python', 'AWS']);
+    expect(call.claims.languages).toEqual([{ code: 'en', level: 'unknown' }]);
+    expect(call.claims.authorizations).toEqual(['DE']);
+  });
+
+  it('loads profile evidence before persisting', async () => {
+    await expect(generateDocument(formWith(APP_ID, 'cover_letter'))).rejects.toThrow(/REDIRECT/);
+    expect(m.loadProfileEvidence).toHaveBeenCalledTimes(1);
+    expect(m.loadProfileEvidence).toHaveBeenCalledWith(expect.anything(), USER_ID);
+  });
+});
+
+describe('saveDocumentVersion — versioned document store wiring', () => {
+  it('persists via createDocumentVersion with empty claims and manual provider', async () => {
+    const f = new FormData();
+    f.set('application_id', APP_ID);
+    f.set('kind', 'cv');
+    f.set('content', 'Manually edited CV.');
+
+    await expect(saveDocumentVersion(f)).rejects.toThrow(/REDIRECT.*saved=1.*v=3.*doc=doc-1/);
+
+    expect(m.createDocumentVersion).toHaveBeenCalledTimes(1);
+    const call = m.createDocumentVersion.mock.calls[0][1];
+    expect(call.applicationId).toBe(APP_ID);
+    expect(call.kind).toBe('cv');
+    expect(call.content).toBe('Manually edited CV.');
+    expect(call.provider).toBe('manual');
+    expect(call.model).toBe('manual');
+    // Manual versions carry empty claims (nothing asserted, nothing to mismatch).
+    expect(call.claims).toEqual({ skills: [], experience: [], education: [], languages: [], licenses: [], authorizations: [] });
+  });
+});

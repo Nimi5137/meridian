@@ -1,0 +1,34 @@
+┌ ○ /                                       204 B         106 kB
+├ ○ /_not-found                             994 B         104 kB
+├ ƒ /account/ai-usage                       204 B         106 kB
+├ ƒ /account/delete                         204 B         106 kB
+├ ƒ /account/export                         144 B         103 kB
+├ ƒ /admin/readiness                        204 B         106 kB
+├ ƒ /api/integrations/google/callback       144 B         103 kB
+├ ƒ /api/integrations/microsoft/callback    144 B         103 kB
+├ ƒ /api/stripe/webhook                     144 B         103 kB
+├ ƒ /applications                           204 B         106 kB
+├ ƒ /applications/[id]                      204 B         106 kB
+├ ƒ /applications/[id]/interview-prep     2.18 kB         108 kB
+├ ƒ /auth/callback                          144 B         103 kB
+├ ƒ /billing                                204 B         106 kB
+├ ƒ /cv/[id]                                144 B         103 kB
+├ ƒ /dashboard                              204 B         106 kB
+├ ƒ /documents/[id]                         144 B         103 kB
+├ ƒ /documents/[id]/docx                    144 B         103 kB
+├ ƒ /documents/[id]/pdf                     144 B         103 kB
+├ ƒ /documents/[id]/print                   313 B         106 kB
+├ ƒ /forgot                                 204 B         106 kB
+├ ƒ /jobs                                   204 B         106 kB
+├ ƒ /jobs/[id]                              204 B         106 kB
+├ ƒ /login                                  204 B         106 kB
+├ ƒ /profile                              3.04 kB         109 kB
+├ ƒ /profile/entries/[id]                 27.3 kB         133 kB
+├ ƒ /profile/import/[id]                    204 B         106 kB
+├ ƒ /settings                               204 B         106 kB
+├ ƒ /settings/integrations                  204 B         106 kB
+├ ƒ /settings/integrations/[kind]           204 B         106 kB
+└ ƒ /signup                                 204 B         106 kB
+ƒ Middleware                              94.9 kB
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand

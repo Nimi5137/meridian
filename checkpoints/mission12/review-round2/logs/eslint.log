@@ -1,0 +1,7 @@
+
+/home/user/meridian/src/lib/jobs/pipeline.ts
+  582:26  warning  '_record' is defined but never used  @typescript-eslint/no-unused-vars
+  629:26  warning  '_record' is defined but never used  @typescript-eslint/no-unused-vars
+
+✖ 2 problems (0 errors, 2 warnings)
+

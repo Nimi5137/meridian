@@ -1,0 +1,9 @@
+# FILE: eslint.config.mjs
+# SHA256: 4a726ce37737d75cd418242aa730896d7d1c960a255a22dcbf4ca253d4dc86a2
+# LINES: 4
+# ----- BEGIN -----
+     1	import { FlatCompat } from '@eslint/eslintrc';
+     2	const compat = new FlatCompat({ baseDirectory: import.meta.dirname });
+     3	const config = [...compat.extends('next/core-web-vitals', 'next/typescript'), { ignores: ['.next/**','node_modules/**','next-env.d.ts','recovery-06zc/**'] }];
+     4	export default config;
+# ----- END -----

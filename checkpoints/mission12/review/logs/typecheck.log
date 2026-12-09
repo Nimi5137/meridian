@@ -1,0 +1,8 @@
+### typecheck ###
+command: ./node_modules/.bin/tsc --noEmit
+cwd: /home/user/meridian
+timestamp: 2026-12-06T07:39:20Z
+node: v22.22.3
+--- output ---
+--- end output ---
+exit_code: 0

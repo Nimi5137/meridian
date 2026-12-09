@@ -1,0 +1,59 @@
+PASS M01: AWS experience expect=CON got=CON | {"summary":"I do not have AWS experience."}
+PASS M02: AWS experience expect=CON got=CON | {"summary":"I use AWS. I do not have AWS experience."}
+PASS M03: AWS certification expect=SUP got=SUP | {"summary":"I hold AWS certification. I do not have AWS experience."}
+PASS M04: AWS experience expect=CON got=CON | {"summary":"I hold AWS certification. I do not have AWS experience."}
+PASS M05: Python experience expect=SUP got=SUP | {"summary":"I have Python experience. I do not have AWS experience."}
+PASS M06: AWS experience expect=CON got=CON | {"summary":"I have Python experience. I do not have AWS experience."}
+PASS M07: AWS experience expect=UNV got=UNV | {"summary":"I have AWS experience. I do not have AWS experience."}
+PASS M08: AWS certification expect=CON got=CON | {"summary":"I do not hold AWS certification and have AWS experience."}
+PASS M09: AWS experience expect=SUP got=SUP | {"summary":"I do not hold AWS certification and have AWS experience."}
+PASS M10: AWS experience expect=SUP got=SUP | {"summary":"I have AWS experience and do not hold AWS certification."}
+PASS M11: AWS certification expect=CON got=CON | {"summary":"I have AWS experience and do not hold AWS certification."}
+PASS M12: AWS certification expect=SUP got=SUP | {"summary":"I hold AWS certification and am not proficient in AWS."}
+PASS M13: AWS proficiency expect=CON got=CON | {"summary":"I hold AWS certification and am not proficient in AWS."}
+PASS A01: AWS experience expect=SUP got=SUP | {"summary":"I have AWS experience."}
+PASS A04: AWS experience expect=SUP got=SUP | {"summary":"I worked with AWS."}
+PASS A06: Python expect=SUP got=SUP | {"summary":"I use Python."}
+PASS B08: AWS experience expect=CON got=CON | {"summary":"I do not have AWS experience."}
+PASS C04: AWS experience expect=CON got=CON | {"summary":"I use AWS. I do not have AWS experience."}
+PASS C05: AWS certification expect=CON got=CON | {"summary":"I have AWS certification training. I do not hold AWS certification."}
+PASS D04: AWS certification expect=SUP got=SUP | {"summary":"I hold AWS and PMP certifications."}
+PASS D06: AWS certification expect=CON got=CON | {"summary":"I do not, in fact, hold AWS certification."}
+PASS D08: AWS certification expect=CON got=CON | {"summary":"I do not hold AWS certification and hold PMP certification."}
+PASS E01: AWS certification expect=UNV got=UNV | {"summary":"I have AWS experience."}
+PASS E06: AWS experience expect=SUP got=SUP | {"summary":"I do not hold AWS certification, but I have AWS experience."}
+PASS E08: AWS experience expect=UNV got=UNV | {"summary":"I am not proficient in AWS."}
+PASS F07: AWS certification expect=UNV got=UNV | {"summary":"I hold AWS certification.","skills":"I do not hold AWS certification."}
+PASS F08: AWS certification expect=SUP got=SUP | {"summary":"I hold AWS certification.","skills":"I do not have AWS experience."}
+PASS G01: AWS certification expect=UNV got=UNV | {"summary":"I use AWS certification management software."}
+PASS G10: AWS certification expect=UNV got=UNV | {"summary":"My colleague holds AWS certification."}
+PASS G14: AWS certification expect=UNV got=UNV | {"summary":"Perhaps I hold AWS certification."}
+PASS G17: AWS certification expect=UNV got=UNV | {"summary":"I will obtain AWS certification."}
+PASS G19: AWS certification expect=UNV got=UNV | {"summary":"I have AWS certification experience."}
+PASS H01: K8s experience expect=SUP got=SUP | {"summary":"I have Kubernetes experience."}
+PASS H02: Google Cloud Platform certification expect=UNV got=UNV | {"summary":"I hold Google certification."}
+PASS H03: AWS certification expect=SUP got=SUP | {"summary":"I hold the AWS Certified Solutions Architect credential."}
+PASS H04: AWS certification expect=SUP got=SUP | {"summary":"I am certified as an AWS Solutions Architect."}
+PASS H12: AWS experience expect=UNV got=UNV | {"summary":"I have AWS experience. I do not have AWS experience. I have AWS experience. I do not have AWS experience."}
+PASS N1: AWS experience expect=CON got=CON | {"summary":"I don't have AWS experience."}
+PASS N2: Python expect=CON got=CON | {"summary":"I can't use Python."}
+PASS N3: AWS certification expect=CON got=CON | {"summary":"I haven't obtained AWS certification."}
+PASS N4: AWS proficiency expect=UNV got=UNV | {"summary":"I won't claim AWS proficiency."}
+PASS N5: AWS experience expect=CON got=CON | {"summary":"I do not have AWS experience."}
+PASS N6: AWS certification expect=UNV got=UNV | {"summary":"I won't obtain AWS certification."}
+PASS N7: AWS certification expect=UNV got=UNV | {"summary":"I wouldn't say I have AWS certification."}
+PASS N8: AWS certification expect=CON got=CON | {"summary":"I don't have AWS certification. I won't obtain it next year."}
+PASS N9: AWS certification expect=CON got=CON | {"summary":"I wasn't certified in AWS."}
+PASS N10: AWS certification expect=CON got=CON | {"summary":"I was not certified in AWS."}
+PASS N11: AWS certification expect=CON got=CON | {"summary":"I am not certified in AWS."}
+PASS N12: AWS certification expect=UNV got=UNV | {"summary":"I hold AWS certification. I was not certified in AWS."}
+PASS N13: AWS experience expect=UNV got=UNV | {"summary":"I am not certified in AWS."}
+PASS N14: AWS certification expect=SUP got=SUP | {"summary":"I hold AWS certification. I do not have AWS experience."}
+PASS C1: Python expect=SUP got=SUP | {"summary":"I use Python."}
+PASS C2: Python expect=CON got=CON | {"summary":"I do not know Python."}
+PASS C3: Python expect=UNV got=UNV | {"summary":"I use Python. I do not know Python."}
+PASS C4: Python expect=SUP got=SUP | {"summary":"I use Python. I do not have AWS experience."}
+PASS C5: Python expect=UNV got=UNV | {"summary":"I do not have AWS experience."}
+PASS C6: Python expect=SUP got=SUP | {"summary":"I use Python. I do not know Java."}
+
+ALL MATRIX ROWS PASS
