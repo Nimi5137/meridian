@@ -1,0 +1,181 @@
+/**
+ * Meridian notification service.
+ *
+ * Server-only. Delivers in-app notifications (via the `notify_user` RPC) and
+ * optional email (via a configured SMTP/transactional provider). Email is
+ * only sent when both the provider env is configured and the user's
+ * preference for that notification type is enabled. Templates keep message
+ * construction in one place and never include PII beyond what the event
+ * itself carries.
+ */
+import 'server-only';
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+export type NotificationType = 'match_alert' | 'subscription' | 'security' | 'system' | 'application';
+
+export interface NotificationInput {
+  userId: string;
+  /** Recipient email address. Required for email delivery; when absent, only
+   * the in-app notification fires (no address to send to). */
+  email?: string;
+  type: NotificationType;
+  title: string;
+  message: string;
+}
+
+const VALID_TYPES: ReadonlySet<string> = new Set(['match_alert', 'subscription', 'security', 'system', 'application']);
+
+/** Send a raw email through the configured SMTP provider. Best-effort. */
+async function sendEmail(to: string, subject: string, body: string, env: Record<string, string | undefined> = process.env): Promise<boolean> {
+  // Email is opt-in: no provider configured -> silently skip (in-app still fires).
+  const host = env.SMTP_HOST?.trim();
+  const from = env.SMTP_FROM?.trim();
+  if (!host || !from) return false;
+  const port = Number(env.SMTP_PORT ?? '587');
+  const user = env.SMTP_USER?.trim();
+  const pass = env.SMTP_PASSWORD;
+  try {
+    // Dynamic import keeps the optional dependency out of the client bundle
+    // and degrades gracefully when no provider is configured.
+    const nodemailer = await import('nodemailer').catch(() => null);
+    if (!nodemailer) return false;
+    const transport = nodemailer.createTransport({
+      host,
+      port,
+      secure: port === 465,
+      auth: user && pass ? { user, pass } : undefined,
+    });
+    await transport.sendMail({ from, to, subject, text: body });
+    return true;
+  } catch {
+    // Email delivery is best-effort; never throw into the caller's flow.
+    return false;
+  }
+}
+
+/** Per-user notification preference flags (keyed by the plural preference). */
+export interface NotificationPreferences {
+  match_alerts: boolean;
+  subscription_reminders: boolean;
+  security_alerts: boolean;
+  application_updates: boolean;
+}
+
+/** Map a notification type to its preference flag key. */
+export const EMAIL_PREFERENCE_BY_TYPE: Partial<Record<NotificationType, keyof NotificationPreferences>> = {
+  match_alert: 'match_alerts',
+  subscription: 'subscription_reminders',
+  security: 'security_alerts',
+  application: 'application_updates',
+};
+
+const DEFAULT_PREFERENCES: NotificationPreferences = {
+  match_alerts: true,
+  subscription_reminders: true,
+  security_alerts: true,
+  application_updates: true,
+};
+
+/** Read a user's notification preferences (defaults on when unset). */
+export async function getNotificationPreferences(
+  db: SupabaseClient,
+  userId: string,
+): Promise<NotificationPreferences> {
+  const { data, error } = await db
+    .from('notification_preferences')
+    .select('match_alerts,subscription_reminders,security_alerts,application_updates')
+    .eq('user_id', userId)
+    .single();
+  if (error || !data) return { ...DEFAULT_PREFERENCES };
+  return {
+    match_alerts: Boolean(data.match_alerts),
+    subscription_reminders: Boolean(data.subscription_reminders),
+    security_alerts: Boolean(data.security_alerts),
+    application_updates: Boolean(data.application_updates),
+  };
+}
+
+/** Persist a user's notification preferences. */
+export async function setNotificationPreferences(
+  db: SupabaseClient,
+  userId: string,
+  prefs: Partial<NotificationPreferences>,
+): Promise<boolean> {
+  const { error } = await db
+    .from('notification_preferences')
+    .upsert({
+      user_id: userId,
+      match_alerts: prefs.match_alerts ?? true,
+      subscription_reminders: prefs.subscription_reminders ?? true,
+      security_alerts: prefs.security_alerts ?? true,
+      application_updates: prefs.application_updates ?? true,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'user_id' });
+  return !error;
+}
+
+/**
+ * Deliver a notification: always writes the in-app row, and additionally
+ * sends email when a provider is configured and the user has enabled the
+ * matching preference. Never throws.
+ */
+export async function notifyUser(
+  db: SupabaseClient,
+  input: NotificationInput,
+): Promise<{ inApp: boolean; email: boolean }> {
+  const result = { inApp: false, email: false };
+  if (!VALID_TYPES.has(input.type)) return result;
+  const title = input.title.slice(0, 200);
+  const message = input.message.slice(0, 2000);
+
+  // In-app notification (SECURITY DEFINER RPC).
+  try {
+    const { error } = await db.rpc('notify_user', {
+      p_user_id: input.userId,
+      p_type: input.type,
+      p_title: title,
+      p_message: message,
+    });
+    result.inApp = !error;
+  } catch {
+    result.inApp = false;
+  }
+
+  // Email (opt-in, best-effort).
+  const prefKey = EMAIL_PREFERENCE_BY_TYPE[input.type];
+  if (prefKey) {
+    try {
+      const prefs = await getNotificationPreferences(db, input.userId);
+      if (prefs[prefKey] && input.email) {
+        result.email = await sendEmail(input.email, title, message);
+      }
+    } catch {
+      result.email = false;
+    }
+  }
+  return result;
+}
+
+/** Templates for common events. */
+export const notificationTemplates = {
+  matchAlert: (jobTitle: string, company: string) => ({
+    type: 'match_alert' as NotificationType,
+    title: 'New match found',
+    message: `${company} — ${jobTitle} matches your profile. Review the opportunity in your feed.`,
+  }),
+  applicationConfirmed: (jobTitle: string) => ({
+    type: 'application' as NotificationType,
+    title: 'Application submitted',
+    message: `Your application for ${jobTitle} was submitted successfully.`,
+  }),
+  applicationFailed: (jobTitle: string) => ({
+    type: 'application' as NotificationType,
+    title: 'Submission needs attention',
+    message: `The submission for ${jobTitle} could not be completed. Review and try again.`,
+  }),
+  securityAlert: (summary: string) => ({
+    type: 'security' as NotificationType,
+    title: 'Security alert',
+    message: summary,
+  }),
+};

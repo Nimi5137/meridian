@@ -1,0 +1,175 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { z } from 'zod';
+import { ArrowUpRight, MapPin } from 'lucide-react';
+import { requireUser } from '@/lib/auth';
+import { Shell } from '@/components/Shell';
+import { saveJob } from '@/app/actions';
+import { analyzeMatch } from '../match-actions';
+import { matchResultSchema, type MatchResult } from '@/lib/jobs/match-result';
+
+/** Map an engine assessment status to its display label. */
+const STATUS_LABELS: Record<string, string> = {
+  supported: 'Supported',
+  equivalent: 'Equivalent',
+  contradicted: 'Contradicted',
+  unverified: 'Unverified',
+};
+
+function StatusBadge({ status }: { status: string }) {
+  const cls =
+    status === 'supported' || status === 'equivalent'
+      ? 'status-badge supported'
+      : status === 'contradicted'
+        ? 'status-badge contradicted'
+        : 'status-badge unverified';
+  return <span className={cls}>{STATUS_LABELS[status] ?? status}</span>;
+}
+
+function QualificationList({ result }: { result: MatchResult }) {
+  const qualifications = result.qualifications ?? [];
+  if (qualifications.length === 0) return null;
+  return (
+    <div className="qualification-list">
+      {qualifications.map((q, i) => (
+        <div key={i} className="qualification-row">
+          <div className="qualification-text">
+            {q.text}
+            {q.kind === 'preferred' && <span className="preferred-marker">Preferred requirement</span>}
+          </div>
+          <StatusBadge status={q.status} />
+          <span className="qualification-rationale">{q.rationale}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function CoverageAudit({ result }: { result: MatchResult }) {
+  const coverage = result.coverage;
+  if (!coverage || coverage.complete) return null;
+  return (
+    <div className="coverage-audit">
+      <h4>Coverage audit</h4>
+      <p className="coverage-warning">Coverage is incomplete</p>
+      <p className="coverage-disclaimer">
+        The score shown is based only on requirements assessed by the qualification engine.
+        It does not account for the unassessed statements listed below.
+      </p>
+      <ul>
+        {coverage.unassessed.map((item, i) => (
+          <li key={i}>
+            <strong>{item.statement}</strong>
+            <span className="not-assessed-label">Not assessed</span>
+            <span className="coverage-reason">{item.reason}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function AiCommentarySection({ result }: { result: MatchResult }) {
+  const ai = result.aiCommentary;
+  if (!ai) return null;
+  return (
+    <div className="ai-commentary">
+      <h4>AI commentary (non-authoritative)</h4>
+      <p className="ai-disclaimer">
+        AI commentary is provided for context only and does not affect the deterministic
+        eligibility assessment above.
+      </p>
+      <div className="match-score">{ai.score}<span>/ 100</span></div>
+      <p>{ai.explanation}</p>
+      {([
+        ['Strengths', ai.strengths],
+        ['Gaps', ai.gaps],
+        ['Eligibility concerns', ai.eligibility_concerns],
+        ['Opportunities', ai.opportunities],
+      ] as const).map(([title, items]) => (
+        <div key={title}>
+          <h5>{title} (Evidence-backed)</h5>
+          {items.length ? (
+            <ul>{items.map((item, i) => <li key={i}>{item}</li>)}</ul>
+          ) : (
+            <p>None identified; verify independently.</p>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export default async function JobDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; analyzed?: string }> }) {
+  const { id } = await params;
+  if (!z.string().uuid().safeParse(id).success) notFound();
+  const { db, user } = await requireUser();
+  const [job, match, profile] = await Promise.all([
+    db.from('jobs').select('*').eq('id', id).eq('active', true).maybeSingle(),
+    db.from('job_matches').select('*').eq('user_id', user.id).eq('job_id', id).maybeSingle(),
+    db.from('profiles').select('updated_at').eq('user_id', user.id).maybeSingle(),
+  ]);
+  if (!job.data) notFound();
+  const p = await searchParams;
+  const parsed = match.data ? matchResultSchema.safeParse(match.data.analysis) : null;
+  const stale = !!match.data && (match.data.profile_updated_at !== profile.data?.updated_at || match.data.job_verified_at !== job.data.last_verified_at);
+
+  return (
+    <Shell active="/jobs" email={user.email || ''}>
+      <div className="topline">YOUR WORKSPACE <span className="slash">/</span> OPPORTUNITY</div>
+      <div className="page-heading">
+        <div className="eyebrow"><span className="eyebrow-dot" /> {job.data.source.toUpperCase()}</div>
+        <h1>{job.data.title}<span>.</span></h1>
+        <p>{job.data.company} · <MapPin size={13} /> {job.data.location || 'Location not specified'}</p>
+      </div>
+      <Link href="/jobs" className="back-link">← Back to opportunities</Link>
+      {p.error && <div className="alert error">{p.error}</div>}
+      {p.analyzed && <div className="alert">Analysis saved.</div>}
+      {(match.error || profile.error) && <div className="alert error">Could not load analysis or profile data.</div>}
+      <div className="job-detail-grid">
+        <section className="panel form-section">
+          <div className="overline">ORIGINAL OPPORTUNITY</div>
+          <h3>About this role</h3>
+          <p className="disclaimer">{job.data.last_verified_at ? `Last observed in source on ${new Date(job.data.last_verified_at).toLocaleDateString()}.` : 'Source verification date unavailable.'} This listing may have expired; confirm on the original site.</p>
+          <p className="job-full-description">{job.data.description.replace(/<[^>]*>/g, ' ') || 'No description was provided by the source.'}</p>
+          <a className="download-link" href={job.data.listing_url} target="_blank" rel="noopener noreferrer">Open original listing <ArrowUpRight size={14} /></a>
+          <form action={saveJob}>
+            <input type="hidden" name="job_id" value={id} />
+            <button className="button button-dark">Save opportunity</button>
+          </form>
+        </section>
+        <section className="panel form-section">
+          <div className="overline">PERSONALIZED ANALYSIS</div>
+          <h3>Understand the fit.</h3>
+          <p>Compare this role against your saved profile. Your profile and job description are sent to the configured AI provider when you request analysis.</p>
+          <form action={analyzeMatch}>
+            <input type="hidden" name="job_id" value={id} />
+            <button className="button button-dark">{parsed?.success ? 'Re-analyze' : 'Analyze match'} ✳</button>
+          </form>
+
+          {parsed?.success && (
+            <div className="match-analysis">
+              <div className="qualification-assessment">
+                <h3>Qualification assessment</h3>
+                <div className="match-score">{parsed.data.score}<span>/ 100</span></div>
+                <p className="match-disclaimer">Deterministic status — a fit estimate from the qualification engine, not the probability of an interview or offer. AI can be wrong; verify requirements with the employer.</p>
+                {stale && <div className="alert">Your profile or listing changed since this analysis. Re-analyze for a current assessment.</div>}
+                {parsed.data.deterministicSummary && (
+                  <div className="deterministic-summary">
+                    <p className="deterministic-assessment-label">Deterministic assessment (authoritative)</p>
+                    <p>{parsed.data.deterministicSummary}</p>
+                  </div>
+                )}
+                <QualificationList result={parsed.data} />
+                <CoverageAudit result={parsed.data} />
+              </div>
+              <AiCommentarySection result={parsed.data} />
+              <small>Generated {new Date(match.data.created_at).toLocaleDateString()} · {match.data.provider} / {match.data.model}</small>
+            </div>
+          )}
+          {parsed && !parsed.success && <div className="alert error">Saved analysis could not be validated.</div>}
+        </section>
+      </div>
+    </Shell>
+  );
+}

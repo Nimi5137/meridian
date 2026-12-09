@@ -1,0 +1,31 @@
+# Mission013 — SHA-256 manifest (post parser wording correction)
+# Generated: 2026-12-05T20:10:31Z
+# Branch: arena/260b01b3-meridian @ 99017ee9ac2119e3680400809bf65040892c68ff
+# Baseline commit date: 2026-11-21 (UTC). Mission executed: 2026-12-05 (UTC).
+# (This manifest file's own hash is intentionally excluded to avoid a self-reference.)
+#
+# Protected baselines (verified unchanged):
+f2c038d0067b6ef233fe7b6efcbd97343b43c93687e58fab72dc9131570e85a5  src/lib/jobs/match.ts
+# migrations count: 40
+f7395af079433743f9016866901eb1889d78e5c635c3ceded4c8a6516f8d6b1d  -
+#
+# Deliverables (docs/mission13/):
+f21e94512c9d11a3d8e6784e80d67aa06971cf00f37a3398fb9f64ec9b6d8913  docs/mission13/BLOCKERS-AND-REQUIREMENTS.md
+bc4a9b5dfee50d841c6c0e0f046b077fce35442caf8c276ac92c8582939ba3db  docs/mission13/EXECUTIVE-SUMMARY.md
+81f41e5d9590ea6e66cde7cca37a0528dfd3d35cd417f7fd9f8f6a0725421ed5  docs/mission13/FIX-LOG.md
+d82afbdfdd76a42af6df98574dedcc79fb171e256643d597d29c4caab9327aa4  docs/mission13/INTEGRATION-MATRIX.md
+06dbb5271ad506f5e6467680eb277aceb577f4948d509e7c10fbc96bd280f2e4  docs/mission13/MISSION-ROADMAP-UPDATE.md
+7cbaa8f7ed9d52a36f8ab617fa46cc7f8e5f695bbab12fb5aa428887de8a00ac  docs/mission13/SECURITY-REVIEW.md
+3e21992cf484e7aff5cc6e5122a09030eb10310f9711b815f0efd1d7b9099e3f  docs/mission13/SOURCE-EVIDENCE-INDEX.md
+9ce4e889b96fa1416ab413f85da643656e1559830d334f1b49438b6c9e1da0d2  docs/mission13/TEST-RESULTS.md
+#
+# Validation logs (checkpoints/mission13/validation-logs/):
+7725cea2345249b35701ec2a1605b38fcc221a48f1239522cd57f27dd12bc317  checkpoints/mission13/validation-logs/01-typecheck.txt
+99331aac1b3833a4dc524432542037a3cf9648590fc7290f09b6191fb2fa737d  checkpoints/mission13/validation-logs/02-eslint.txt
+c02fc896f1c46cba89a8868e04f50a4a0b2ca4b0f545ea4c311a5908cf6b3d12  checkpoints/mission13/validation-logs/03-vitest-full.txt
+a3c83798d8f544cccce21755bec49c2e550d460ff846025a8a53572406bcaacf  checkpoints/mission13/validation-logs/04-next-build.txt
+6a1ffd4f348447dbc15bab94e0e83171970f62f82321a3b7fe41bea0daea02fd  checkpoints/mission13/validation-logs/integration-tests.txt
+d3d8a4f60518c6e9af4679e74141a7783665c73728a08355f7cee669313142a1  checkpoints/mission13/validation-logs/m006-m007-regression.txt
+fdfccb3035d629cc4bc025e03800d6f041a128050e9749c5adbab628e2c97866  checkpoints/mission13/validation-logs/readiness-probe.txt
+#
+# Source-evidence bundle (checkpoints/mission13/source-review/): see SOURCE-EVIDENCE.sha256 (70 files)

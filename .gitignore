@@ -1,0 +1,13 @@
+node_modules
+.next
+.env*
+!.env.example
+coverage
+*.tsbuildinfo
+
+# Audit / remediation artifacts (preserved on disk, excluded from source tree)
+checkpoints/
+recovery-06zc/
+review-package/
+*.zip
+*.log

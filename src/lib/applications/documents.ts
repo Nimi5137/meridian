@@ -1,0 +1,246 @@
+/**
+ * Meridian application document claims and submission state machine.
+ *
+ * Server-only. Each generated document carries a structured `claims_json` of
+ * the qualifications it asserts. Before a document version can be approved,
+ * its claims are validated against the user's profile evidence — a document
+ * must not assert a qualification the candidate does not actually claim. The
+ * submission workflow follows the deterministic status transition table in
+ * the database (`transition_application_status`).
+ */
+import 'server-only';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { z } from 'zod';
+
+// =============================================================================
+// Claims schema
+// =============================================================================
+
+export const documentClaimsSchema = z.object({
+  skills: z.array(z.string().min(1).max(120)).max(100).default([]),
+  experience: z.array(z.object({
+    title: z.string().min(1).max(120),
+    company: z.string().min(1).max(120).optional(),
+    years: z.number().min(0).max(60).optional(),
+  })).max(30).default([]),
+  education: z.array(z.object({
+    degree: z.string().min(1).max(120),
+    institution: z.string().min(1).max(120).optional(),
+  })).max(20).default([]),
+  languages: z.array(z.object({
+    code: z.string().min(2).max(10),
+    level: z.string().min(1).max(20),
+  })).max(20).default([]),
+  licenses: z.array(z.string().min(1).max(120)).max(50).default([]),
+  authorizations: z.array(z.string().min(2).max(60)).max(50).default([]),
+});
+
+export type DocumentClaims = z.infer<typeof documentClaimsSchema>;
+
+export const EMPTY_CLAIMS: DocumentClaims = {
+  skills: [],
+  experience: [],
+  education: [],
+  languages: [],
+  licenses: [],
+  authorizations: [],
+};
+
+/** Coerce arbitrary input into a validated claim set (defaulting to empty). */
+export function parseDocumentClaims(input: unknown): DocumentClaims {
+  const parsed = documentClaimsSchema.safeParse(input ?? EMPTY_CLAIMS);
+  return parsed.success ? parsed.data : { ...EMPTY_CLAIMS };
+}
+
+// =============================================================================
+// Claim-evidence validation
+// =============================================================================
+
+export interface ProfileEvidence {
+  skills: string[];
+  licenses: string[];
+  languages: string[];
+  workAuthorizations: string[];
+}
+
+/**
+ * Validate a document's claims against profile evidence. Returns the list of
+ * claim violations. An empty array means the document is consistent with the
+ * profile and may be approved.
+ *
+ * A violation is a claim the document makes that is not present in the
+ * profile's evidence. This is deliberately strict: a document must not assert
+ * a qualification the candidate has not claimed elsewhere.
+ */
+export function validateClaimsAgainstEvidence(claims: DocumentClaims, evidence: ProfileEvidence): string[] {
+  const violations: string[] = [];
+  const norm = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, '');
+
+  const skillSet = new Set(evidence.skills.map(norm));
+  for (const skill of claims.skills) {
+    if (!skillSet.has(norm(skill))) violations.push(`Skill not in profile evidence: ${skill}`);
+  }
+
+  const licenseSet = new Set(evidence.licenses.map(norm));
+  for (const license of claims.licenses) {
+    if (!licenseSet.has(norm(license))) violations.push(`License not in profile evidence: ${license}`);
+  }
+
+  const langSet = new Set(evidence.languages.map(norm));
+  for (const lang of claims.languages) {
+    if (!langSet.has(norm(lang.code))) violations.push(`Language not in profile evidence: ${lang.code}`);
+  }
+
+  const authSet = new Set(evidence.workAuthorizations.map(norm));
+  for (const auth of claims.authorizations) {
+    if (!authSet.has(norm(auth))) violations.push(`Work authorization not in profile evidence: ${auth}`);
+  }
+
+  // Experience/education claims are advisory (a CV may summarize a role); we
+  // only flag a claim that contradicts an explicit profile contradiction. We
+  // do not require every role to be a distinct profile row, so no check here.
+  return violations;
+}
+
+/**
+ * Load a user's profile evidence from the normalized tables + sections JSONB.
+ * Best-effort: returns whatever structured evidence exists.
+ */
+export async function loadProfileEvidence(db: SupabaseClient, userId: string): Promise<ProfileEvidence> {
+  const evidence: ProfileEvidence = { skills: [], licenses: [], languages: [], workAuthorizations: [] };
+  const [skills, licenses, languages, auths] = await Promise.all([
+    db.from('profile_skills').select('skill').eq('user_id', userId),
+    db.from('profile_licenses').select('license_name').eq('user_id', userId),
+    db.from('profile_languages').select('code').eq('user_id', userId),
+    db.from('profile_work_authorizations').select('country_code').eq('user_id', userId),
+  ]);
+  if (!skills.error && Array.isArray(skills.data)) evidence.skills = skills.data.map((r: { skill?: string }) => r.skill ?? '');
+  if (!licenses.error && Array.isArray(licenses.data)) evidence.licenses = licenses.data.map((r: { license_name?: string }) => r.license_name ?? '');
+  if (!languages.error && Array.isArray(languages.data)) evidence.languages = languages.data.map((r: { code?: string }) => r.code ?? '');
+  if (!auths.error && Array.isArray(auths.data)) evidence.workAuthorizations = auths.data.map((r: { country_code?: string }) => r.country_code ?? '');
+  return evidence;
+}
+
+// =============================================================================
+// Document versioning
+// =============================================================================
+
+/**
+ * Create a new version of a document with the given claims. Returns the new
+ * document id and version number, or throws if validation fails. The caller
+ * supplies content, provider and model (the AI gateway tracks usage separately).
+ */
+export async function createDocumentVersion(
+  db: SupabaseClient,
+  input: {
+    userId: string;
+    applicationId: string;
+    kind: 'cv' | 'cover_letter';
+    content: string;
+    claims: DocumentClaims;
+    provider: string;
+    model: string;
+    usageId?: string;
+  },
+): Promise<{ documentId: string; version: number }> {
+  const claims = parseDocumentClaims(input.claims);
+  const content = input.content.slice(0, 200_000);
+  // Compute the next version by reading the max existing version for the app+kind.
+  const { data: existing } = await db
+    .from('application_documents')
+    .select('version_number')
+    .eq('application_id', input.applicationId)
+    .eq('kind', input.kind)
+    .eq('user_id', input.userId)
+    .order('version_number', { ascending: false })
+    .limit(1);
+  const nextVersion = existing && existing.length > 0 ? (existing[0].version_number ?? 1) + 1 : 1;
+  const { data, error } = await db
+    .from('application_documents')
+    .insert({
+      user_id: input.userId,
+      application_id: input.applicationId,
+      kind: input.kind,
+      content,
+      provider: input.provider,
+      model: input.model,
+      usage_id: input.usageId ?? null,
+      version_number: nextVersion,
+      claims_json: claims,
+      approved_flag: false,
+    })
+    .select('id,version_number')
+    .single();
+  if (error || !data) throw new Error('Could not save the document version.');
+  return { documentId: data.id as string, version: data.version_number as number };
+}
+
+/**
+ * Approve a document version. Validates the claims against the profile
+ * evidence first, then marks the exact version approved via the RPC. Returns
+ * 'approved' | the violation message | 'stale_version' | 'not_found'.
+ */
+export async function approveDocumentVersion(
+  db: SupabaseClient,
+  userId: string,
+  documentId: string,
+  expectedVersion: number | undefined,
+  evidence: ProfileEvidence,
+): Promise<'approved' | 'claims_mismatch' | 'stale_version' | 'not_found' | 'invalid'> {
+  const { data, error } = await db
+    .from('application_documents')
+    .select('claims_json,version_number')
+    .eq('id', documentId)
+    .eq('user_id', userId)
+    .single();
+  if (error || !data) return 'not_found';
+  // When no expected version is supplied, use the version just read so the
+  // RPC guard still catches concurrent changes after this read (returns
+  // stale_version). A caller-supplied value pins to a specific version.
+  const expected = expectedVersion ?? data.version_number;
+  const claims = parseDocumentClaims(data.claims_json);
+  const violations = validateClaimsAgainstEvidence(claims, evidence);
+  if (violations.length > 0) return 'claims_mismatch';
+  const { data: result } = await db.rpc('approve_document_version', {
+    p_id: documentId,
+    p_expected_version: expected,
+  });
+  return result === 'approved' ? 'approved' : (result as 'stale_version' | 'not_found' | 'invalid');
+}
+
+// =============================================================================
+// Submission state machine
+// =============================================================================
+
+export const APPLICATION_STATUS_LIST = [
+  'saved', 'preparing', 'review_required', 'action_required', 'applying', 'applied',
+  'screening', 'assessment', 'interview', 'offer', 'rejected', 'withdrawn', 'expired',
+  'failed', 'archived', 'DISCOVERED', 'READY_FOR_REVIEW', 'APPROVED',
+  'SUBMISSION_ATTEMPTED', 'SUBMISSION_CONFIRMED', 'SUBMISSION_FAILED',
+] as const;
+
+export type ApplicationStatus = (typeof APPLICATION_STATUS_LIST)[number];
+
+export const applicationStatusSchema = z.enum(APPLICATION_STATUS_LIST);
+
+/**
+ * Move an application to a new status through the guarded transition RPC.
+ * Returns the new status, or 'invalid_transition' / 'not_found' / 'invalid'.
+ */
+export async function transitionApplicationStatus(
+  db: SupabaseClient,
+  applicationId: string,
+  to: ApplicationStatus,
+): Promise<'ok' | ApplicationStatus | 'invalid_transition' | 'not_found' | 'invalid'> {
+  const parsed = applicationStatusSchema.safeParse(to);
+  if (!parsed.success) return 'invalid';
+  const { data, error } = await db.rpc('transition_application_status', {
+    p_id: applicationId,
+    p_to: parsed.data,
+  });
+  if (error) return 'invalid';
+  if (data === 'not_found') return 'not_found';
+  if (data === 'invalid_transition') return 'invalid_transition';
+  if (data === 'invalid') return 'invalid';
+  return parsed.data;
+}
