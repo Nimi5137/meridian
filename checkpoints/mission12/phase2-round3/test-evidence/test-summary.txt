@@ -1,0 +1,25 @@
+# Mission012 Phase 2 Round 2 — Test Summary
+# Exact command: npx vitest run tests/mission12-*.test.ts
+# Captured: 2026-12-06 (UTC)  |  Node v22.22.3  |  npm 10.9.8  |  vitest 5.1.1  |  Linux x86_64
+#
+# RESULT: Test Files 12 passed (12)  |  Tests 198 passed (198)  |  EXIT CODE 0  |  Duration 15.86s
+#
+# Per-file test counts:
+#   mission12-sql-pgmem.test.ts               47
+#   mission12-store.test.ts                   48
+#   mission12-rpc.test.ts                     19
+#   mission12-worker.test.ts                  17
+#   mission12-pipeline-integration.test.ts    17
+#   mission12-source-registry.test.ts         14
+#   mission12-feed-safety.test.ts             12
+#   mission12-collecting-store.test.ts         7
+#   mission12-operational.test.ts              7
+#   mission12-collecting-store-stream.test.ts  5
+#   mission12-ingestion-worker-wiring.test.ts  4
+#   mission12-benchmark.test.ts                1
+#   TOTAL                                   198
+#
+# 100,000-record synthetic benchmark (mission12-benchmark.test.ts) — ACTUAL OUTPUT:
+#   [mission12-benchmark] records=100000 stored=90000 merged=10000 durationMs=3561 throughput=28084 rec/s
+#   Command that produces it: npx vitest run tests/mission12-*.test.ts (benchmark file is included)
+#   Note: SYNTHETIC dataset only — not real job listings. Throughput varies by environment/load.

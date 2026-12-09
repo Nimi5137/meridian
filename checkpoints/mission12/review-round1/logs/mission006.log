@@ -1,0 +1,23 @@
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.1.1 [39m[90m/home/user/meridian[39m
+
+ [32m✓[39m tests/mission06-round5-years-predicate-context.test.ts [2m([22m[2m19 tests[22m[2m)[22m[32m 31[2mms[22m[39m
+ [32m✓[39m tests/mission06-round4-skill-level-attitude-compound.test.ts [2m([22m[2m35 tests[22m[2m)[22m[32m 37[2mms[22m[39m
+ [32m✓[39m tests/mission06-requirement-extraction.test.ts [2m([22m[2m19 tests[22m[2m)[22m[32m 36[2mms[22m[39m
+ [32m✓[39m tests/mission06-round3-skill-and-negation-scope.test.ts [2m([22m[2m24 tests[22m[2m)[22m[32m 44[2mms[22m[39m
+ [32m✓[39m tests/mission06-evidence-guard.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 26[2mms[22m[39m
+ [32m✓[39m tests/mission06-adversarial-suite.test.ts [2m([22m[2m79 tests[22m[2m)[22m[32m 42[2mms[22m[39m
+ [32m✓[39m tests/mission06-canonical-contradiction.test.ts [2m([22m[2m72 tests[22m[2m)[22m[32m 43[2mms[22m[39m
+ [32m✓[39m tests/mission06-negation-contractions.test.ts [2m([22m[2m27 tests[22m[2m)[22m[32m 38[2mms[22m[39m
+ [32m✓[39m tests/mission06-context-separation.test.ts [2m([22m[2m23 tests[22m[2m)[22m[32m 27[2mms[22m[39m
+ [32m✓[39m tests/mission06-bare-skill-conflicts.test.ts [2m([22m[2m17 tests[22m[2m)[22m[32m 44[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m10 passed[39m[22m[90m (10)[39m
+[2m      Tests [22m [1m[32m328 passed[39m[22m[90m (328)[39m
+[2m   Start at [22m 09:28:06
+[2m   Duration [22m 3.22s[2m (import 70%, tests 25%, worker 3%, transform 3%)[22m
+
+[2m    Isolate [22m [33m10 workers spawned[39m[2m · ~145ms startup each (spawn + environment, per file)[22m
+[2m            [22m [2mat least ~1.30s faster with [22m[33misolate: false[39m[2m — reuses workers across files instead of one per file[22m
+
+mission006 exit: 0

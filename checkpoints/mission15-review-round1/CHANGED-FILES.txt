@@ -1,0 +1,68 @@
+Mission015 Review Round 1 — Changed Files
+Generated: 2026-12-07
+
+=== NEW SOURCE FILES (14) ===
+  src/lib/jobs/mission15/adapter-contract.ts
+  src/lib/jobs/mission15/dedupe-layer.ts
+  src/lib/jobs/mission15/guardrails.ts
+  src/lib/jobs/mission15/index.ts
+  src/lib/jobs/mission15/ingestion-boundary.ts
+  src/lib/jobs/mission15/ingestion-orchestrator.ts
+  src/lib/jobs/mission15/job-model.ts
+  src/lib/jobs/mission15/lifecycle-state.ts
+  src/lib/jobs/mission15/normalize-pipeline.ts
+  src/lib/jobs/mission15/permissions.ts
+  src/lib/jobs/mission15/persistence-boundary.ts
+  src/lib/jobs/mission15/provider-registry.ts
+  src/lib/jobs/mission15/search-readiness.ts
+  src/lib/jobs/mission15/source-metrics.ts
+
+=== NEW TEST FILES (14) ===
+  tests/mission15-adapter-contract.test.ts
+  tests/mission15-dedupe-layer.test.ts
+  tests/mission15-dedupe-metrics.test.ts
+  tests/mission15-fixture-adapter.ts
+  tests/mission15-guardrails.test.ts
+  tests/mission15-ingestion-boundary.test.ts
+  tests/mission15-job-model.test.ts
+  tests/mission15-lifecycle.test.ts
+  tests/mission15-normalize.test.ts
+  tests/mission15-orchestrator.test.ts
+  tests/mission15-permissions.test.ts
+  tests/mission15-persistence.test.ts
+  tests/mission15-provider-registry.test.ts
+  tests/mission15-search-readiness.test.ts
+  tests/mission15-source-metrics.test.ts
+
+=== MODIFIED FILES (11) ===
+  src/lib/jobs/mission15/permissions.ts (added deep_linking)
+  src/lib/jobs/mission15/guardrails.ts (added ACTIVITY_PRESETS.deepLink)
+  src/lib/jobs/mission15/provider-registry.ts (added canDeepLink capability)
+  src/lib/jobs/mission15/source-metrics.ts (fixed uniqueRecords derivation)
+  scripts/mission15-benchmark.ts (rewrote generator)
+  tests/mission15-permissions.test.ts (10 dimensions)
+  tests/mission15-guardrails.test.ts (7 deep-linking tests)
+  tests/mission15-provider-registry.test.ts (canDeepLink field)
+  tests/mission15-source-metrics.test.ts (corrected uniqueRecords)
+  checkpoints/mission15/README.md (fixed hash)
+  checkpoints/mission15/logs/protected-hash.log (rewrote)
+
+=== DELETED FILES ===
+  None
+
+=== NEW EVIDENCE FILES (Round 1) ===
+  ACCEPTANCE-MATRIX.md
+  ARCHITECTURE.md
+  DATABASE-AND-MIGRATION-STATUS.md
+  DEPENDENCY-AUDIT.md
+  EXECUTIVE-REPORT.md
+  IMPLEMENTATION-DETAILS.md
+  KNOWN-LIMITATIONS.md
+  METRICS-AND-BENCHMARK-AUDIT.md
+  SECURITY-AND-PERMISSIONS.md
+  SOURCE-INDEX.md
+  TEST-RESULTS.md
+  checkpoints/mission15-review-round1/BASELINE-MANIFEST.txt
+  checkpoints/mission15-review-round1/FINAL-MANIFEST.txt
+  checkpoints/mission15-review-round1/CHANGED-FILES.txt
+  checkpoints/mission15-review-round1/EVIDENCE-SHA256.txt

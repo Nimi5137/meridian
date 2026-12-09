@@ -1,0 +1,48 @@
+MISSION06 POST-CORRECTION CHECKPOINT MANIFEST
+================================================
+Generated: 2026-11-21
+Branch: arena/260b01b3-meridian (base 99017ee9ac2119e3680400809bf65040892c68ff of main)
+Scope: deterministic qualification engine (src/lib/jobs/match.ts), its tests, and
+       directly related documentation. NO production integration.
+
+This checkpoint captures the POST-CORRECTION state of the Mission06 engine after
+defect corrections A (requirement extraction), B (negation contractions), and
+C (bare-skill positive/negative conflicts).
+
+FILES (SHA256 | line count | path)
+----------------------------------
+29135425c4144e8e7f010075a78cc95d461020729b206cac0dc318591846bd0a | 1554 lines | src/lib/jobs/match.ts
+6f7f4935a68fb591ee431fde915849a6ea4158a2725a2aaf7af550001ec06e64 |  448 lines | tests/mission06-canonical-contradiction.test.ts
+cdf6ac29316daff5aa05881b55c8f6484c6a289a9a451da4e685f0de9ce7b2dd |  360 lines | tests/mission06-adversarial-suite.test.ts
+9c8fa9ff548426a3aac8cec48895fe6eb817527c52f74a2c097923151b8d9be5 |  189 lines | tests/mission06-requirement-extraction.test.ts
+c2190583446899a9a9b75d14f618441dc2dbf4c479d3495b23f6ead6e59ced8f |  216 lines | tests/mission06-negation-contractions.test.ts
+25c3bd41a6dd41a037f7ca582d7ff3a31b794b795bd786447073d22167bd3973 |  134 lines | tests/mission06-bare-skill-conflicts.test.ts
+dff47474787b5db22fd8097df7417a63e5bcafad3526cefc77d29ec588c29506 |  197 lines | tests/mission06-evidence-guard.test.ts
+3ca8bac12e5bc8443fc5a682bda06a31e04fd33556141ef7b957792ab2fdc278 |    4 lines | tests/match.test.ts
+
+CONFIG FILES (unchanged from pre-correction checkpoint; copied for completeness)
+--------------------------------------------------------------------------------
+vitest.config.mts, tsconfig.json, eslint.config.mjs
+
+PRE-CORRECTION REFERENCE
+------------------------
+Pre-correction match.ts: 1344 lines, SHA256 5ba4730c... (see
+checkpoints/mission06-pre-correction/ for the frozen baseline).
+Post-correction match.ts: 1554 lines (+210 lines: contraction expansion,
+meta-claim-verb handling, reported-predicate flag, conservative extraction,
+context field, and guard evidence context propagation).
+
+ACCEPTANCE GATES (this checkpoint)
+----------------------------------
+tsc --noEmit:            exit 0 (no errors)
+eslint (match.ts + 6 test files): exit 0 (0 errors, 0 warnings)
+vitest (full suite):      48 files, 414 tests, all pass, exit 0
+npm run build:            exit 0
+
+PRODUCTION BOUNDARY
+-------------------
+src/app/jobs/match-actions.ts imports ONLY matchSchema (AI output schema) and
+matchInstruction (AI prompt) from src/lib/jobs/match. It does NOT import or call
+any deterministic engine function (assessClaim, buildCandidateEvidence,
+extractRequirements, applyEvidenceSufficiencyGuard). No production integration
+performed; no DB/Supabase/UI/billing changes.

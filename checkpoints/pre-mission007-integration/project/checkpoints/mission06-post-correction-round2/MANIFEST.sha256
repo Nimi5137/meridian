@@ -1,0 +1,12 @@
+bb0805e06a1ab395a190b2ce82f9ad38d03be1510ae05f608ef0b21e464ee391  ./docs/mission06-acceptance-matrix.md
+c5959181340a41740acb809ca5817357ee9dfbc0c2b097330470df8b18adf193  ./docs/mission06-acceptance-report.md
+c9d5abb766e14d71d9c8113c24b036546b78a5224d3c92fa736717f2967f2952  ./docs/mission06-change-report.md
+30a71e887f30fe1a1dc4ce7d2b15dbbc42a6ae8090a14ab9f388e346e88caa9d  ./docs/mission06-semantic-decisions.md
+9f4196a59edb03c568a2e57f0d4fb6b11a2622949e81d82f971aeca57c97c6ae  ./src/lib/jobs/match.ts
+cdf6ac29316daff5aa05881b55c8f6484c6a289a9a451da4e685f0de9ce7b2dd  ./tests/mission06-adversarial-suite.test.ts
+25c3bd41a6dd41a037f7ca582d7ff3a31b794b795bd786447073d22167bd3973  ./tests/mission06-bare-skill-conflicts.test.ts
+6f7f4935a68fb591ee431fde915849a6ea4158a2725a2aaf7af550001ec06e64  ./tests/mission06-canonical-contradiction.test.ts
+f4ab9e5a215af79b340269528485ae2c610d8a0e54fccfaa945d69fa8887c935  ./tests/mission06-context-separation.test.ts
+dff47474787b5db22fd8097df7417a63e5bcafad3526cefc77d29ec588c29506  ./tests/mission06-evidence-guard.test.ts
+43a8f3de481af3fd9ade7180dc08d7f7f8979753833a16f810fb9f443cf61f3f  ./tests/mission06-negation-contractions.test.ts
+fb3d7fe4304bd9b5da1d29a6643620675b8d8dd347cf2f096b3a21bb2bee6738  ./tests/mission06-requirement-extraction.test.ts

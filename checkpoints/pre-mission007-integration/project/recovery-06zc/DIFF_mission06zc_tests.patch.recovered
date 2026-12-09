@@ -1,0 +1,26 @@
+--- /tmp/test_pre06zc.ts	2026-12-02 20:31:11.857479066 +0000  
++++ tests/mission06r-match-guard-adversarial.test.ts	2026-12-02 20:04:38.185429613 +0000  
+@@ -1175,13 +1175,19 @@  
+   const e=ev({summary:'I have Python experience. I do not have AWS experience.'});  
+   expect(assessClaim('AWS experience',e).assessment).toBe('unverified');  
+  });  
+- it('ZBB11. "I have AWS certification. I do not have AWS experience." (separate sentences) -> UNVERIFIED', () => {  
++ it('ZBB11. "I have AWS certification. I do not have AWS experience." (separate sentences) -> CONTRADICTED', () => {  
+   const e=ev({summary:'I have AWS certification. I do not have AWS experience.'});  
+-  expect(assessClaim('AWS experience',e).assessment).toBe('unverified');  
++  // Mission 06ZC supersession: the 06ZC mandatory matrix (case E40b/F49)  
++  // requires an explicit experience denial + a genuine positive credential in  
++  // the SAME field to be CONTRADICTED. The 06ZB conservative `unverified`  
++  // expectation for this exact evidence is superseded by the 06ZC matrix.  
++  expect(assessClaim('AWS experience',e).assessment).toBe('contradicted');  
+  });  
+- it('ZBB12. "I hold AWS certification. I do not have AWS experience." (separate sentences) -> UNVERIFIED', () => {  
++ it('ZBB12. "I hold AWS certification. I do not have AWS experience." (separate sentences) -> CONTRADICTED', () => {  
+   const e=ev({summary:'I hold AWS certification. I do not have AWS experience.'});  
+-  expect(assessClaim('AWS experience',e).assessment).toBe('unverified');  
++  // Mission 06ZC supersession: see ZBB11 — the 06ZC mandatory matrix (E40b)  
++  // requires CONTRADICTED for this evidence.  
++  expect(assessClaim('AWS experience',e).assessment).toBe('contradicted');  
+  });  
+  it('ZBB13. positive+negative in separate clauses (same sentence) -> CONTRADICTED', () => {  
+   const e=ev({summary:'I hold AWS certification, but I do not have AWS experience.'});  

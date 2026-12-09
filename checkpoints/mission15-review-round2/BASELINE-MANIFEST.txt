@@ -1,0 +1,28 @@
+Mission015 Review Round 2 — Baseline Manifest
+Generated: 2026-12-07
+
+Branch: arena/260b01b3-meridian
+Base commit: 99017ee9ac2119e3680400809bf65040892c68ff
+
+Protected file:
+  src/lib/jobs/match.ts
+  SHA256: f2c038d0067b6ef233fe7b6efcbd97343b43c93687e58fab72dc9131570e85a5
+  Modified during Mission015: NO
+
+Migration inventory:
+  Count: 40
+  Digest: f7395af079433743f9016866901eb1889d78e5c635c3ceded4c8a6516f8d6b1d
+  Method: concatenate all .sql files in sorted order, SHA256 of combined content
+  Historical baseline (unresolved): 50 migrations, digest 666b7a52aabc62a4aafab3d5c52b90acb42190a356387d281777777c01c8d75d5
+
+Baseline test counts (pre-Mission015):
+  tsc: exit 0
+  vitest: 76 files / 920 tests
+  mission06+007: 375 tests
+
+Round 1 baseline (pre-Round-2):
+  tsc: exit 0
+  vitest: 90 files / 1110 tests
+  mission015: 14 files / 190 tests
+  mission06+007: 375 tests
+  build: exit 0

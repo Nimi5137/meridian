@@ -1,0 +1,54 @@
+# Mission012 Phase 2 Round 2 — Full Test Evidence
+# Captured: 2026-12-06T20:02:39Z
+# Node: v22.22.3 | npm: 10.9.8 | vitest: vitest/5.1.1 linux-x64 node-v22.22.3
+# OS: Linux e2b.local 6.1.158+ #1 SMP PREEMPT_DYNAMIC Mon May 11 18:48:24 UTC 2026 x86_64 GNU/Linux
+# Exact command: npx vitest run tests/mission12-*.test.ts
+#
+# ===== STDOUT+STDERR (verbatim) =====
+# ----------------------------------------
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.1.1 [39m[90m/home/user/meridian[39m
+
+ [32m✓[39m tests/mission12-sql-pgmem.test.ts [2m([22m[2m47 tests[22m[2m)[22m[33m 8264[2mms[22m[39m
+   [32m✓[39m proposed migration — canonical-ID view (pg-mem, round 7) [2m(4)[22m
+     [33m[2m✓[22m[39m paginates the view by job_id with no duplicates across page boundaries[33m 2183[2mms[22m[39m
+   [32m✓[39m proposed migration — keyset pagination semantics (pg-mem, round 8) [2m(4)[22m
+     [33m[2m✓[22m[39m pages by job_id > cursor with no duplicates or omissions[33m 1449[2mms[22m[39m
+     [33m[2m✓[22m[39m insert BEFORE the cursor is deferred (not re-yielded, no skip)[33m 1389[2mms[22m[39m
+     [33m[2m✓[22m[39m insert AFTER the cursor is included in the current crawl (policy)[33m 1331[2mms[22m[39m
+     [33m[2m✓[22m[39m deletes before/after the cursor cause no skip or repeat[33m 1390[2mms[22m[39m
+[90mstdout[2m | tests/mission12-benchmark.test.ts[2m > [22m[2mscale benchmark (synthetic, 100k records)[2m > [22m[2mingests 100,000 synthetic records with deduplication and reports throughput
+[22m[39m[mission12-benchmark] records=100000 stored=90000 merged=10000 durationMs=3561 throughput=28084 rec/s
+
+ [32m✓[39m tests/mission12-benchmark.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 3660[2mms[22m[39m
+   [32m✓[39m scale benchmark (synthetic, 100k records) [2m(1)[22m
+     [33m[2m✓[22m[39m ingests 100,000 synthetic records with deduplication and reports throughput[33m 3658[2mms[22m[39m
+ [32m✓[39m tests/mission12-store.test.ts [2m([22m[2m48 tests[22m[2m)[22m[33m 1282[2mms[22m[39m
+   [32m✓[39m SupabaseRecordStore — keyset pagination under concurrent changes (round 8) [2m(9)[22m
+     [33m[2m✓[22m[39m 7. bounded memory: 2000 canonicals paged in 4 pages, each yielded once[33m 334[2mms[22m[39m
+[90mstderr[2m | tests/mission12-worker.test.ts[2m > [22m[2mrunMission12Ingestion (durable worker)[2m > [22m[2mis idempotent across retries after a partial failure
+[22m[39mTask failure could not be recorded; lease recovery will retry
+
+ [32m✓[39m tests/mission12-worker.test.ts [2m([22m[2m17 tests[22m[2m)[22m[32m 124[2mms[22m[39m
+ [32m✓[39m tests/mission12-pipeline-integration.test.ts [2m([22m[2m17 tests[22m[2m)[22m[32m 38[2mms[22m[39m
+ [32m✓[39m tests/mission12-feed-safety.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 38[2mms[22m[39m
+ [32m✓[39m tests/mission12-collecting-store-stream.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 35[2mms[22m[39m
+ [32m✓[39m tests/mission12-source-registry.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 19[2mms[22m[39m
+ [32m✓[39m tests/mission12-collecting-store.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+ [32m✓[39m tests/mission12-rpc.test.ts [2m([22m[2m19 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+[90mstderr[2m | tests/mission12-ingestion-worker-wiring.test.ts
+[22m[39mWorker could not complete Missing server-side Supabase configuration
+
+ [32m✓[39m tests/mission12-ingestion-worker-wiring.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m tests/mission12-operational.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m12 passed[39m[22m[90m (12)[39m
+[2m      Tests [22m [1m[32m198 passed[39m[22m[90m (198)[39m
+[2m   Start at [22m 20:02:40
+[2m   Duration [22m 15.86s[2m (tests 93%, import 6%)[22m
+
+[2m    Isolate [22m [33m12 workers spawned[39m[2m · ~101ms startup each (spawn + environment, per file)[22m
+[2m            [22m [2mat least ~1.11s faster with [22m[33misolate: false[39m[2m — reuses workers across files instead of one per file[22m
+
+# ----------------------------------------
+# EXIT CODE: 0

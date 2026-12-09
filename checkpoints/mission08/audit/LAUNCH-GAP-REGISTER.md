@@ -1,0 +1,278 @@
+# Mission008 — Launch Gap Register
+
+Every identified gap, with severity, user impact, technical impact, dependencies,
+recommended resolution and verification criteria. Severity reflects **launch
+risk** (user impact × likelihood × blast radius).
+
+**Counts:** CRITICAL 5 · HIGH 8 · MEDIUM 11 · LOW 6 · **Total 30**.
+
+## CRITICAL — block both private beta and public launch
+
+### C1. No proactive agent layer
+- **User impact:** The product does not behave as a "proactive AI career agent."
+  The user must manually initiate every useful action; there is no continuous
+  discovery, no agent activity, no feedback loop, no preference learning.
+- **Technical impact:** No agent model, no background loop, no conversational
+  surface, no preference-learning store. The core promise (items 1–8) is
+  undelivered.
+- **Dependencies:** Discovery infrastructure (C4/H1), a scheduler (H6), a
+  notification channel (C3).
+- **Resolution:** Build the agent core: a durable discovery/evaluation loop, an
+  agent activity model, a ranked opportunity model, feedback capture and
+  preference learning.
+- **Verification:** New opportunities appear and are evaluated without manual
+  action; agent actions are recorded and visible; feedback measurably changes
+  future recommendations.
+
+### C2. No application submission
+- **User impact:** Users cannot submit applications through Meridian; they are
+  handed off to the employer listing and must apply manually.
+- **Technical impact:** No employer-form, email, or browser-based submission; no
+  submission verification; no audited submission record. Promise items 5–7
+  (prepare, submit, track) are incomplete.
+- **Dependencies:** A submission channel (C3 for status communication), employer
+  integrations, approval UX (exists).
+- **Resolution:** Implement submission (initially browser-assisted with explicit
+  user approval), independent result verification, duplicate prevention and a
+  persisted submission record.
+- **Verification:** A submission is attempted, its result verified, recorded and
+  reported — with real evidence (not self-reported only).
+
+### C3. No notification / communication layer
+- **User impact:** Users are never notified of new opportunities, status changes,
+  reminders or follow-ups. The product cannot keep the user informed.
+- **Technical impact:** No email sender, no push, no notification preferences,
+  no reminder/follow-up scheduling.
+- **Dependencies:** An email/messaging provider, the agent layer (C1).
+- **Resolution:** Add a notification service (email first), preference controls,
+  and reminder/follow-up scheduling.
+- **Verification:** A user receives a notification for a new relevant
+  opportunity and can manage preferences; delivery is verified.
+
+### C4. No ranked, personalized, continuously-updated opportunity feed
+- **User impact:** The "discover" surface shows a date-sorted list of whatever
+  has been imported — not a ranked, personalized feed.
+- **Technical impact:** `/jobs` sorts by date/source; only a "recent matches"
+  list. No ranking model, no continuous ingestion (scheduler not deployed), no
+  default data.
+- **Dependencies:** Discovery coverage (H1), scheduler (H6), matching (exists).
+- **Resolution:** Deploy a scheduler; build a ranking/prioritization model over
+  matched opportunities with preference weighting.
+- **Verification:** The feed is populated without manual action and returns a
+  ranked, personalized, refreshed list.
+
+### C5. All external integrations unverified live
+- **User impact:** Nothing can be trusted end to end until providers are
+  exercised with real credentials.
+- **Technical impact:** Supabase auth/SMTP, AI providers, Stripe, job boards and
+  Google/Microsoft OAuth have **mock/rollback tests only**; no live call has
+  been made in this environment.
+- **Dependencies:** Staging environments, credentials, provider accounts.
+- **Resolution:** Stand up isolated staging; run live, authenticated end-to-end
+  verification of every provider integration.
+- **Verification:** Real signup/login, real AI call, real board import, real
+  Stripe checkout/webhook and real OAuth connection succeed and are recorded.
+
+## HIGH
+
+### H1. Job discovery is narrow; no global coverage, dedup, or expiry
+- **User impact:** Cannot reliably discover opportunities worldwide; only five
+  ATS boards, no company career pages, no cross-source dedup, no automatic
+  expiry, no salary/employment/language enrichment.
+- **Technical impact:** `connectors.ts` supports 5 sources; `${board}:${id}`
+  dedup is per-board only; no expiry job; SmartRecruiters descriptions empty.
+- **Dependencies:** Approved source list, provider terms, scheduler (H6).
+- **Resolution:** Add approved global sources/career-page crawling,
+  cross-source dedup, auto-expiry, and description/enrichment completeness.
+- **Verification:** A board imports fully with non-empty descriptions;
+  cross-source duplicates are deduped; expired listings are auto-flagged.
+
+### H2. CV upload/extraction security boundary not closed
+- **User impact:** The CV feature cannot ship safely; uploads can bypass the
+  gate via the storage API.
+- **Technical impact:** Storage API bypass (S1); scanner/parser not deployed or
+  validated (S2); downloads not scanned (S3).
+- **Dependencies:** Scanner/parser deployment, security review.
+- **Resolution:** Enforce scan/type/size at a trusted boundary; deploy and
+  validate parser isolation; review the quarantine design.
+- **Verification:** Direct storage writes are rejected; scanner/parser are live
+  and adversarially tested.
+
+### H3. Billing/Stripe unverified; refunds missing
+- **User impact:** Cannot charge users; refunds cannot be handled.
+- **Technical impact:** Stripe code complete but never tested against a real
+  account; `refund` handling not implemented; `BILLING_ENFORCE_AI` unverified.
+- **Dependencies:** Stripe test/staging account, webhook registration.
+- **Resolution:** Test checkout/webhook/portal/cancellation in Stripe test mode;
+  implement refund handling and reconciliation.
+- **Verification:** Full subscription lifecycle verified in test mode; refunds
+  processed and recorded.
+
+### H4. Migration baseline discrepancy
+- **User impact:** Database state may not match the approved baseline; risk of
+  unreviewed or lost schema changes.
+- **Technical impact:** Current 40 migrations (`f7395af0…`) vs historical
+  approved 50 (`666b7a52…`).
+- **Dependencies:** Database owner / migration history.
+- **Resolution:** Reconcile applied migrations vs the approved baseline; do not
+  modify migrations during audit.
+- **Verification:** Applied migration list matches the approved baseline (or a
+  documented, approved reconciliation).
+
+### H5. No authenticated E2E, browser, load or concurrency testing
+- **User impact:** Real user flows, multi-user isolation under load, and
+  concurrency are unverified.
+- **Technical impact:** No E2E framework; tests are unit/integration with
+  mocks/rollback; README states concurrency is untested.
+- **Dependencies:** Network-enabled staging, test accounts.
+- **Resolution:** Add browser E2E and load/concurrency tests; run in staging.
+- **Verification:** E2E journeys pass in staging; load/concurrency tests pass.
+
+### H6. No scheduler, observability or monitoring deployed
+- **User impact:** Discovery never runs automatically; failures are invisible.
+- **Technical impact:** Ingestion requires an external scheduler (GitHub
+  workflow disabled); only a read-only readiness page; no alerting.
+- **Dependencies:** Scheduler platform, monitoring stack.
+- **Resolution:** Deploy a scheduler and monitoring/alerting; verify failure
+  visibility.
+- **Verification:** Scheduled runs occur and are observable; failures alert.
+
+### H7. AI gateway lacks resilience and cost controls
+- **User impact:** A single provider failure breaks AI features; costs are
+  unbounded beyond a per-user hourly counter.
+- **Technical impact:** No retries, no fallback, no health monitoring, no cost
+  caps; usage not billing-grade.
+- **Dependencies:** Provider config, cost policy.
+- **Resolution:** Add retries/fallback/health monitoring and cost budgets.
+- **Verification:** Provider failure degrades gracefully; costs are capped and
+  measured.
+
+### H8. Privacy, retention and legal foundation incomplete
+- **User impact:** Privacy obligations (access, erasure, retention) and legal
+  documents are incomplete; provider data-processing terms unverified.
+- **Technical impact:** Export partial/non-transactional; deletion disabled; no
+  retention policy; no privacy notice/terms.
+- **Dependencies:** Legal/privacy review, provider terms.
+- **Resolution:** Author privacy notice/terms; complete export/erasure; define
+  retention; verify provider data terms.
+- **Verification:** Legal/privacy review passes; export/erasure workflows are
+  verified.
+
+## MEDIUM
+
+### M1. Profile completeness and conversational editing missing
+- **User impact:** No guidance on profile completeness; no conversational editing.
+- **Technical impact:** No completeness engine; `ProfileForm` is a plain form.
+- **Resolution:** Add a completeness score/guide; evaluate conversational edit.
+- **Verification:** Completeness guidance is accurate; conversational edit
+  persists correctly.
+
+### M2. No privacy/notification/agent/autopilot controls
+- **User impact:** Users cannot control notifications, privacy, agent
+  permissions, or future autopilot.
+- **Technical impact:** No notification preferences; no granular privacy
+  controls; no agent permission model.
+- **Resolution:** Build a settings/controls surface.
+- **Verification:** Controls are honored end to end.
+
+### M3. Document quality and ATS compatibility unverified
+- **User impact:** Generated CVs/cover letters may not be ATS-compatible or
+  accurate.
+- **Technical impact:** AI drafts with disclaimers only; no grounding
+  enforcement; no ATS validation.
+- **Resolution:** Validate outputs against ATS expectations; add grounding.
+- **Verification:** Generated docs pass ATS parsing checks; grounding verified.
+
+### M4. No structured logging or incident response
+- **User impact:** No detection/forensic trail for abuse or failures.
+- **Technical impact:** `console.error` only; no structured logs/alerts.
+- **Resolution:** Add structured, PII-aware logging and an IR runbook.
+- **Verification:** Logs/alerts are produced and the runbook is exercised.
+
+### M5. AI usage observations not billing-grade
+- **User impact:** Usage cannot be trusted for billing.
+- **Technical impact:** RPCs callable by signed-in users; data can be missing.
+- **Resolution:** Treat as observational; add integrity/reconciliation if needed
+  for billing.
+- **Verification:** Usage is tamper-resistant and reconciled.
+
+### M6. No application-level rate limiting
+- **User impact:** Brute-force/abuse possible up to provider limits.
+- **Technical impact:** Only the AI hourly counter exists.
+- **Resolution:** Add edge/app rate limiting for auth, checkout, upload, etc.
+- **Verification:** Abuse attempts are throttled.
+
+### M7. Critical transitive dependency vulnerability
+- **User impact:** Supply-chain risk (Windows-specific injection in
+  `cross-spawn`).
+- **Technical impact:** `npm audit` critical; not fixed (out of scope).
+- **Resolution:** Apply `npm audit fix` in a controlled change and re-audit.
+- **Verification:** Audit clean.
+
+### M8. Accessibility effectively untested
+- **User impact:** Accessibility risk; compliance exposure.
+- **Technical impact:** One accessibility test only.
+- **Resolution:** Add accessibility tests and remediate.
+- **Verification:** Accessibility checks pass.
+
+### M9. Structured profile/job fields missing (language, salary, employment type)
+- **User impact:** Cannot match or filter on language, salary, or employment
+  type; global matching is weaker.
+- **Technical impact:** No structured fields; extracted only as free text.
+- **Resolution:** Add structured fields and extraction.
+- **Verification:** Fields persist and drive matching/filtering.
+
+### M10. Google/Microsoft OAuth live-untested; disconnect does not revoke
+- **User impact:** Connections unverified; revoked-access semantics unclear.
+- **Technical impact:** Mock-tested only; disconnect removes stored tokens but
+  not provider authorization.
+- **Resolution:** Live staging + privacy review; document manual revocation.
+- **Verification:** OAuth flows verified live; revocation documented.
+
+### M11. SmartRecruiters descriptions empty
+- **User impact:** SmartRecruiters jobs cannot be matched (empty description).
+- **Technical impact:** No per-job detail fetch implemented.
+- **Resolution:** Implement SmartRecruiters per-job detail fetch.
+- **Verification:** SmartRecruiters descriptions are populated.
+
+## LOW
+
+### L1. Career goals not modeled
+- **User impact:** Goals are limited to `desired_roles`.
+- **Technical impact:** No dedicated goals model.
+- **Resolution:** Add a career-goals model if product requires it.
+- **Verification:** Goals persist and influence matching.
+
+### L2. Preference matching is AI-only
+- **User impact:** Preferences influence AI commentary but not deterministic
+  ranking.
+- **Technical impact:** No deterministic preference scoring.
+- **Resolution:** Add deterministic preference-weighted ranking.
+- **Verification:** Preferences demonstrably change ranked results.
+
+### L3. No in-app background job framework
+- **User impact:** Agent/async work has no durable in-app queue.
+- **Technical impact:** Only external-script ingestion exists.
+- **Resolution:** Add a durable job queue for agent work (or document the
+  external-scheduler model).
+- **Verification:** Jobs are durable, retried, and observable.
+
+### L4. Legacy pre-namespacing imports need reconciliation
+- **User impact:** Old imports may duplicate/conflict with new source IDs.
+- **Technical impact:** Source IDs are now `${board}:${id}`; old records may
+  collide.
+- **Resolution:** Reconcile or migrate legacy imports before enabling the new
+  worker.
+- **Verification:** No duplicate/colliding records after reconciliation.
+
+### L5. Legal documents not authored
+- **User impact:** No terms/privacy notice for users.
+- **Technical impact:** Missing docs.
+- **Resolution:** Author terms and privacy notice (with legal review).
+- **Verification:** Published and reviewed.
+
+### L6. No analytics
+- **User impact:** No product telemetry for growth/retention decisions.
+- **Technical impact:** No analytics integration.
+- **Resolution:** Add privacy-respecting analytics.
+- **Verification:** Events flow with consent.

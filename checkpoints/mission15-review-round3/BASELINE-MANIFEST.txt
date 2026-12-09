@@ -1,0 +1,6 @@
+# Mission015 Review Round 3 — Baseline manifest
+# Protected hash: f2c038d0067b6ef233fe7b6efcbd97343b43c93687e58fab72dc9131570e85a5 (src/lib/jobs/match.ts)
+# Migration digest: f7395af079433743f9016866901eb1889d78e5c635c3ceded4c8a6516f8d6b1d (40 migrations)
+#
+# These values are unchanged from Mission006 acceptance.
+# Verified EXACT MATCH on 2026-12-07T13:32:42Z.

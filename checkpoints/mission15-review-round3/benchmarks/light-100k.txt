@@ -1,0 +1,19 @@
+Mission015 benchmark — scale: 100,000, mode: light
+NOTE: This is a synthetic in-memory benchmark against the
+InMemoryJobRepository test double. It does NOT represent
+production throughput (which depends on Supabase + network).
+Theoretical unique-key capacity: 518,400
+  (200 employers × 12 titles × (12 countries × 18 cities))
+
+Running scale 100,000 (mode: light)...
+  Duration: 3590ms (27,855 rec/sec)
+  raw_fetched: 100,000
+  unique_canonical: 86,903
+  duplicate_count: 13,097 (rate: 0.131)
+  accepted: 86,903, merged: 13,097, rejected: 0
+  capacity invariant: PASS (86,903 <= 518,400)
+  Heap used: 302.6MB
+  Search latency: 63ms (100 results)
+  Checkpoint save: 0ms
+
+Benchmark output written to checkpoints/mission15-review-round2/benchmark-output.json

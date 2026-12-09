@@ -1,0 +1,17 @@
+# Mission008 validation log — npm audit
+# Command: npm audit --audit-level=high
+# npm audit report
+
+cross-spawn  7.0.0 - 7.0.6
+Severity: critical
+cross-spawn: Command injection on Windows when spawning batch files - https://github.com/advisories/GHSA-ghv9-86vm-4v8m
+cross-spawn: Argument injection on Windows via backslashes before a double quote - https://github.com/advisories/GHSA-m6qr-m48x-3xhh
+fix available via `npm audit fix`
+node_modules/cross-spawn
+
+1 critical severity vulnerability
+
+To address all issues, run:
+  npm audit fix
+
+npm_audit_exit=1

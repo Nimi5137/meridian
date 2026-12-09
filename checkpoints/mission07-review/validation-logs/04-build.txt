@@ -1,0 +1,9 @@
+  └ other shared chunks (total)            1.9 kB
+
+
+ƒ Middleware                              94.9 kB
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+
+build exit=0

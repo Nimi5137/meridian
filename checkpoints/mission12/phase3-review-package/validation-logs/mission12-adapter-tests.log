@@ -1,0 +1,20 @@
+COMMAND: npx vitest run tests/mission12-jobtech-adapter.test.ts tests/mission12-usajobs-adapter.test.ts tests/mission12-nav-adapter.test.ts tests/mission12-global-adapters.test.ts
+DATE: 2026-12-07T07:02:05Z
+--- stdout/stderr ---
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.1.1 [39m[90m/home/user/meridian[39m
+
+ [32m✓[39m tests/mission12-global-adapters.test.ts [2m([22m[2m19 tests[22m[2m)[22m[32m 128[2mms[22m[39m
+ [32m✓[39m tests/mission12-nav-adapter.test.ts [2m([22m[2m23 tests[22m[2m)[22m[32m 87[2mms[22m[39m
+ [32m✓[39m tests/mission12-usajobs-adapter.test.ts [2m([22m[2m22 tests[22m[2m)[22m[32m 97[2mms[22m[39m
+ [32m✓[39m tests/mission12-jobtech-adapter.test.ts [2m([22m[2m20 tests[22m[2m)[22m[32m 105[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m4 passed[39m[22m[90m (4)[39m
+[2m      Tests [22m [1m[32m84 passed[39m[22m[90m (84)[39m
+[2m   Start at [22m 07:02:06
+[2m   Duration [22m 1.40s[2m (tests 45%, transform 37%, import 16%, worker 2%)[22m
+
+[2m    Isolate [22m [33m4 workers spawned[39m[2m · ~108ms startup each (spawn + environment, per file)[22m
+[2m            [22m [2mat least ~323ms faster with [22m[33misolate: false[39m[2m — reuses workers across files instead of one per file[22m
+
+EXIT CODE: 0

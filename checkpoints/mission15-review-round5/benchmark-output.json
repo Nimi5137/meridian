@@ -1,0 +1,48 @@
+{
+  "results": [
+    {
+      "scale": 10000,
+      "mode": "multi-provider",
+      "durationMs": 538,
+      "recordsPerSec": 18587,
+      "heapUsedMB": 41.5,
+      "rawFetched": 10000,
+      "uniqueCanonical": 1988,
+      "duplicateCount": 8012,
+      "duplicateRate": 0.801,
+      "acceptedCount": 1988,
+      "mergedCount": 8012,
+      "rejectedCount": 0,
+      "skippedCount": 0,
+      "unchangedCount": 0,
+      "searchLatencyMs": 4,
+      "searchResultsCount": 0,
+      "checkpointSaveMs": 0,
+      "theoreticalKeyCapacity": 518400,
+      "capacityInvariantHolds": true,
+      "multiProviderMetrics": {
+        "raw_fetched": 10000,
+        "distinct_canonicals": 1988,
+        "distinct_provider_reps": 10000,
+        "multi_provider_canonicals": 1351,
+        "excess_same_provider_reps": 5351,
+        "total_provenance_links": 10000,
+        "cross_provider_duplicates": 1351,
+        "same_provider_duplicates": 2225,
+        "definitions": {
+          "raw_fetched": "total provider listing representations received from adapters",
+          "distinct_canonicals": "distinct canonical job records after deduplication",
+          "distinct_provider_reps": "distinct (provider_id, source_job_id) pairs received",
+          "multi_provider_canonicals": "canonical records with >1 distinct provider in provenance",
+          "excess_same_provider_reps": "excess representations beyond the first per (canonical, provider) pair",
+          "total_provenance_links": "sum of provenance links across all canonical records",
+          "cross_provider_duplicates": "canonicals reported by >1 DIFFERENT provider",
+          "same_provider_duplicates": "canonicals with >1 source_job_id from the SAME provider"
+        }
+      },
+      "note": "Synthetic in-memory benchmark against InMemoryJobRepository test double. NOT production throughput."
+    }
+  ],
+  "generatedAt": "2026-12-07T15:26:19.305Z",
+  "theoreticalKeyCapacity": 518400
+}

@@ -1,0 +1,822 @@
+ * identity. Category compatibility (Defect E) stops an experience positive from  
+ * contradicting a proficiency denial and a credential positive from  
+ * contradicting an unrelated category.  
+ */  
+function clauseHasPositivePredicate(  
+  scope: string,  
+  required: string[],  
+  claimCategoryTokens: Set<string>,  
+): boolean {  
+  if (required.length === 0) return false;  
+  const requiredCanon = required.map(canonicalToken);  
+  return clausePredicates(scope).some((p) => {  
+    if (!isGenuinePositivePredicate(p)) return false;  
+    // The object span must contain the COMPLETE required subject identity.  
+    const objectCanon = canonicalObjectSpan(p);  
+    if (!requiredCanon.every((t) => objectCanon.has(t))) return false;  
+    const qualified = new Set(  
+      [...p.objectSpan].filter((t) => QUALIFICATION_CATEGORY_TOKENS.has(t)),  
+    );  
+    return categoryTokensCompatible(qualified, claimCategoryTokens, p.isPossession);  
+  });  
+}  
+  
+/**  
+ * Mission 06ZB (Defect B) / Mission 06ZC (Defect B): the coherent evidence scope  
+ * for a negation — the SENTENCE of the negation's statement that actually carries  
+ * the negated predicate. Positive evidence in a DIFFERENT sentence must never  
+ * establish a contradiction, while positive evidence in the SAME sentence (even  
+ * in a different clause, e.g. split on "but"/",") still does.  
+ *  
+ * Mission 06ZC (Defect B): the association is PRECISE. A sentence is the  
+ * negation's sentence only when one of its predicates is negated AND that  
+ * predicate's object span carries the negation's COMPLETE scope — every  
+ * subject token AND the category token(s) of the negation. A single shared  
+ * token is never sufficient: "I use AWS. I do not have AWS experience." must  
+ * not let the AWS token in the first sentence associate the experience negation  
+ * with it. The negated clause may itself span sentences (splitClauses does not  
+ * split on sentence boundaries), so the containing sentence is identified by  
+ * matching the negated predicate's object span, not by a verbatim clause  
+ * substring.  
+ */  
+function negationSentence(neg: NegationStatement): string {  
+  const negScope = new Set(neg.scopeTokens.map((t) => canonicalToken(t)));  
+  const sentences = splitSentences(neg.statement);  
+  for (const sentence of sentences) {  
+    const preds = clausePredicates(sentence);  
+    if (  
+      preds.some(  
+        (p) =>  
+          p.negated &&  
+          scopeTokensCovered(p.objectSpan, negScope),  
+      )  
+    ) {  
+      return sentence;  
+    }  
+  }  
+  // Fallback: the sentence that verbatim contains the negated clause, else the  
+  // clause itself.  
+  return sentences.find((s) => s.includes(neg.clause)) ?? neg.clause;  
+}  
+  
+/**  
+ * Mission 06ZC (Defect B): does a predicate object span carry the negation's  
+ * complete scope? Every scope token (subject + category) must appear in the  
+ * object span (canonicalized on both sides so alias forms compare equal). A  
+ * predicate that merely shares ONE token with the scope does not carry the  
+ * negation.  
+ */  
+function scopeTokensCovered(objectSpan: Set<string>, negScope: Set<string>): boolean {  
+  for (const t of negScope) {  
+    let found = false;  
+    for (const s of objectSpan) {  
+      if (canonicalToken(s) === t) { found = true; break; }  
+    }  
+    if (!found) return false;  
+  }  
+  return true;  
+}  
+  
+/**  
+ * Mission 06ZC (Defect C, E): is a predicate's qualified category  
+ * COMPATIBLE with the denied claim's category tokens for a same-field  
+ * conflict upgrade? A certification-possession positive upgrades an  
+ * experience-family denial ("experience"/"expert"); a same-category positive  
+ * upgrades a same-category denial. A certification positive does NOT upgrade a  
+ * proficiency denial (the claims are separate — Defect E), and an  
+ * experience-context positive never upgrades anything.  
+ */  
+function categoryTokensCompatible(  
+  positiveQualified: Set<string>,  
+  claimCategoryTokens: Set<string>,  
+  positiveIsCertPossession: boolean,  
+): boolean {  
+  for (const t of positiveQualified) {  
+    if (claimCategoryTokens.has(t)) return true;  
+  }  
+  if (positiveIsCertPossession) {  
+    return [...claimCategoryTokens].some((t) => t === 'experience' || t === 'expert');  
+  }  
+  return false;  
+}  
+  
+/**  
+ * Mission 06ZC (Defect D, E): does the SAME field/entry as the negation carry  
+ * a GENUINE positive predicate that upgrades the denial to a contradiction?  
+ * The positive must NOT be the exact denied claim itself (a direct  
+ * positive+negative conflict on the same claim across sentences is handled  
+ * conservatively), and its category must be compatible with the denied  
+ * claim's category. Positives in other fields/entries never upgrade.  
+ */  
+function hasFieldLevelGenuinePositive(  
+  neg: NegationStatement,  
+  required: string[],  
+  claimCategoryTokens: Set<string>,  
+  evidence: CandidateEvidence,  
+): boolean {  
+  const requiredCanon = required.map(canonicalToken);  
+  const items = allItems(evidence).filter(  
+    (item) =>  
+      item.field === neg.field &&  
+      (item.entryId ?? undefined) === (neg.entryId ?? undefined),  
+  );  
+  for (const item of items) {  
+    for (const clause of splitClauses(item.statement)) {  
+      for (const p of clausePredicates(clause)) {  
+        if (!isGenuinePositivePredicate(p)) continue;  
+        const objectCanon = canonicalObjectSpan(p);  
+        // The positive must be about the SAME subject as the negation (Defect  
+        // F: a positive about a different subject never upgrades a denial).  
+        if (!requiredCanon.every((t) => objectCanon.has(t))) continue;  
+        const qualified = new Set(  
+          [...p.objectSpan].filter((t) => QUALIFICATION_CATEGORY_TOKENS.has(t)),  
+        );  
+        // The exact denied claim itself (same subject + same category) is a  
+        // direct conflict, not an upgrade — handled conservatively.  
+        const isExactClaim =  
+          requiredCanon.every((t) => objectCanon.has(t)) &&  
+          [...claimCategoryTokens].every((t) => objectCanon.has(t));  
+        if (isExactClaim) continue;  
+        if (categoryTokensCompatible(qualified, claimCategoryTokens, p.isPossession)) {  
+          return true;  
+        }  
+      }  
+    }  
+  }  
+  return false;  
+}  
+  
+/**  
+ * Assess a SINGLE qualification component (e.g. "AWS certification", "experience  
+ * with Python") against structured evidence.  
+ *  
+ * Grounding uses the explicit-association model: the subject AND the category  
+ * qualifier must co-occur in the SAME clause (a coherent statement), never merely  
+ * in one sentence or across fields. A contradiction is a negation clause that  
+ * names the same subject AND category.  
+ */  
+function assessOneQualification(  
+  claim: string,  
+  category: 'certification' | 'experience' | 'education' | 'skill' | 'responsibility' | 'constraint',  
+  evidence: CandidateEvidence,  
+): ClaimAssessment {  
+  const required = subjectTokens(claim);  
+  if (required.length === 0) return unverified('Claim has no groundable subject tokens.');  
+  
+  // Mission 06ZB (Defect A): the claim's OWN canonical category tokens, used for  
+  // attribute-precise negation matching (experience vs proficiency vs skill).  
+  const claimCategoryTokens = claimCategoryTokenSet(claim, category);  
+  const claimCategoryCarried = claimCategoryTokens.size > 0;  
+  
+  // Contradiction: a negation clause scoped to the same subject + category.  
+  // A formal certification claim is CONTRADICTED by an explicit denial of  
+  // possession. A negated skill/constraint claim is  
+  // unverified (not supported) rather than a hard contradiction, so "not  
+  // proficient" never reads as a contradiction of an unmentioned skill.  
+  // (A LONE negative EXPERIENCE predicate yields `unverified` / fail-closed,  
+  // not `contradicted`. `contradicted` for experience fires only when the  
+  // negating scope ALSO carries a GENUINE positive predicate — same sentence  
+  // (Mission 06ZB) or same field with a compatible category (Mission 06ZC,  
+  // cases 37/40/42/44) — so a deliberate positive+negative conflict is a  
+  // contradiction, while a bare absence or a non-genuine positive is not.)  
+  if (category === 'certification') {  
+    const directNegated = evidence.negations.some((n) =>  
+      negationContradictsClaim(n, required, category, claimCategoryTokens),  
+    );  
+    if (directNegated) {  
+      return contradicted(  
+        `Your profile explicitly denies "${claim}" in a single statement; this claim is contradicted.`,  
+      );  
+    }  
+  } else if (category === 'experience') {  
+    // Mission 06ZB (Defect A/B) / Mission 06ZC (Defects C, D, E): an explicit  
+    // experience denial about the subject is a deliberate negative. It yields  
+    // `contradicted` ONLY when the SAME sentence carries a GENUINE positive  
+    // predicate about the subject (a deliberate positive+negative conflict,  
+    // e.g. "I hold AWS certification and do not have AWS experience"), or when  
+    // the SAME field/entry carries a genuine positive of a compatible category  
+    // (cases 37/40/42/44). Otherwise it fails CLOSED to `unverified` — a bare  
+    // skill/use/know positive, a credential-training/study/intent context, a  
+    // positive in an unrelated field, or a direct same-claim conflict across  
+    // sentences must never upgrade an explicit denial.  
+    const contradicting = evidence.negations.filter((n) =>  
+      negationContradictsClaim(n, required, category, claimCategoryTokens),  
+    );  
+    const sameScopeConflict = contradicting.some((n) =>  
+      clauseHasPositivePredicate(negationSentence(n), required, claimCategoryTokens),  
+    );  
+    if (sameScopeConflict) {  
+      return contradicted(  
+        `Your profile explicitly denies "${claim}" while affirming a related qualification; this claim is contradicted.`,  
+      );  
+    }  
+    const fieldConflict = contradicting.some((n) =>  
+      hasFieldLevelGenuinePositive(n, required, claimCategoryTokens, evidence),  
+    );  
+    if (fieldConflict) {  
+      return contradicted(  
+        `Your profile explicitly denies "${claim}" while affirming a genuine related qualification in the same field; this claim is contradicted.`,  
+      );  
+    }  
+    if (contradicting.length > 0) {  
+      return unverified(  
+        `Your profile explicitly denies "${claim}"; this claim is not established.`,  
+      );  
+    }  
+  }  
+  
+  // Grounding. For a CERTIFICATION claim, grounding requires an explicit  
+  // credential-POSSESSION relationship (Mission 06W Defect B) — category  
+  // co-occurrence alone is never sufficient. Other categories keep the  
+  // explicit-association model (subject + category in the same clause).  
+  const items = allItems(evidence);  
+  let groundedItem: EvidenceItem | null = null;  
+  let groundedExplanation = '';  
+  let groundedKind: 'exact' | 'alias' = 'exact';  
+  
+  for (const item of items) {  
+    if (category === 'certification') {  
+      const fieldImplied = item.origin === 'certifications' || item.origin === 'licenses';  
+      const clauses = analyzeItemClauses(item);  
+      for (const clause of clauses) {  
+        const res = assessCredentialPossession(clause, required, fieldImplied);  
+        if (res.status === 'supported') {  
+          groundedItem = item;  
+          groundedExplanation = res.explanation;  
+          groundedKind = itemGroundingKind(item, required) ?? 'exact';  
+          break;  
+        }  
+      }  
+    } else {  
+      if (explicitAssociationClauses(item, required, category).length > 0) {  
+        groundedItem = item;  
+        groundedExplanation = `Grounded in a single statement from "${item.field}" (${item.origin}).`;  
+        groundedKind = itemGroundingKind(item, required) ?? 'exact';  
+        break;  
+      }  
+    }  
+    if (groundedItem) break;  
+  }  
+  
+  if (groundedItem) {  
+    // Mission 06ZC: the final status set is SUPPORTED / CONTRADICTED /  
+    // UNVERIFIED. A ground reached via the narrow alias equivalence rule  
+    // (k8s -> kubernetes, postgres -> postgresql) is a SUPPORTED ground; the  
+    // equivalence rule itself (and its provenance in the rationale) is  
+    // preserved.  
+    return supported(  
+      groundedKind === 'alias'  
+        ? `Grounded via the explicit narrow alias equivalence rule in a single statement from "${groundedItem.field}" (${groundedItem.origin}).`  
+        : groundedExplanation,  
+    );  
+  }  
+  
+  // Partial overlap diagnostics — informational only, never verifies the claim.  
+  const partialSubject = items.filter((item) =>  
+    required.some((t) => canonicalSet(item.statement).has(canonicalToken(t))),  
+  );  
+  if (partialSubject.length > 0) {  
+    if (claimCategoryCarried) {  
+      return unverified(  
+        `The subject appears in your profile, but no single clause explicitly associates it with the required ${category} term; fields/clauses cannot be combined to establish this claim.`,  
+      );  
+    }  
+    return unverified(  
+      `The subject appears in your profile but not in a single coherent clause establishing "${claim}".`,  
+    );  
+  }  
+  
+  return unverified(`No candidate evidence establishes "${claim}".`);  
+}  
+  
+/**  
+ * Assess a qualification/skill claim (e.g. "AWS certification", "experience  
+ * with Python", or a compound "PostgreSQL experience and AWS certification").  
+ *  
+ * A compound claim is DECOMPOSED into its material components; each component is  
+ * grounded only in a SINGLE coherent evidence item (the boundary rule). The  
+ * compound is supported only when EVERY component is grounded; a missing or  
+ * contradicted component makes the whole claim unverified/contradicted. This  
+ * prevents a compound claim from being verified by partial keyword overlap.  
+ */  
+export function assessQualificationClaim(  
+  claim: string,  
+  category: 'certification' | 'experience' | 'education' | 'skill' | 'responsibility' | 'constraint',  
+  evidence: CandidateEvidence,  
+): ClaimAssessment {  
+  const components = splitCompound(claim);  
+  if (components.length <= 1) {  
+    return assessOneQualification(claim, category, evidence);  
+  }  
+  
+  const results = components.map((c) => assessOneQualification(c, requirementCategory(c), evidence));  
+  if (results.some((r) => r.assessment === 'contradicted')) {  
+    return contradicted(  
+      `A material component of the compound claim is contradicted by your profile: ${claim}.`,  
+    );  
+  }  
+  if (results.every((r) => r.assessment === 'supported' || r.assessment === 'equivalent')) {  
+    return supported(  
+      `All material components of the compound claim are grounded in single statements: ${claim}.`,  
+    );  
+  }  
+  return unverified(  
+    `Compound claim not fully verified — a material component is missing: ${claim}.`,  
+  );  
+}  
+  
+/**  
+ * Mission 06W (Defect A): the category/predicate tokens actually present in a  
+ * claim component. Used to scope a negation to the specific attribute it denies  
+ * (so "not proficient in AWS" negates a proficiency claim but not an experience  
+ * claim). Empty when the component carries no category term (a bare skill).  
+ */  
+function componentPredicateTokens(component: string): Set<string> {  
+  const cat = requirementCategory(component);  
+  const cats = CATEGORY_TOKEN_SETS[cat] ?? [];  
+  const set = canonicalSet(component);  
+  return new Set([...set].filter((t) => cats.includes(t)));  
+}  
+  
+/**  
+ * Mission 06W (Defect A): does a negation explicitly negate a claim component?  
+ * The negation scope must contain every subject token AND, when the component  
+ * carries a predicate/category, at least one matching predicate token. This is  
+ * what stops "not proficient in AWS" from negating a separate "AWS experience"  
+ * claim, and stops a negative about one attribute from negating every attribute.  
+ */  
+function negationNegatesComponent(  
+  neg: NegationStatement,  
+  subjectTokensArr: string[],  
+  predicateTokens: Set<string>,  
+): boolean {  
+  const scope = new Set(neg.scopeTokens.map((t) => canonicalToken(t)));  
+  if (!subjectTokensArr.every((t) => scope.has(canonicalToken(t)))) return false;  
+  if (predicateTokens.size > 0) {  
+    return [...predicateTokens].some((p) => scope.has(canonicalToken(p)));  
+  }  
+  // Mission 06ZA (Defect B): bare skill claim (no category tokens). The negation  
+  // must be a PURE skill negation — its scope must not carry a qualified-category  
+  // token (certification/experience/education). Otherwise it is a cross-category  
+  // negation (e.g. a credential denial) and must not contaminate the skill.  
+  return ![...QUALIFICATION_CATEGORY_TOKENS].some((c) => scope.has(c));  
+}  
+  
+/**  
+ * Mission 06ZA (Defect B): does a CLAUSE negate a SPECIFIC subject for a  
+ * SPECIFIC category? Negation is associated with a predicate and its  
+ * subject/object relationship AND its category — never applied to the whole  
+ * clause merely because a cue exists somewhere in it, and never allowed to  
+ * cross categories.  
+ *  
+ * A clause negates a subject+category when:  
+ *   - a NEGATED predicate's object span governs the subject AND carries the  
+ *     SAME category tokens, OR  
+ *   - no predicate governs the subject at all but the clause carries a negation  
+ *     cue (a bare negation such as "lack AWS experience").  
+ *  
+ * A POSITIVE (non-negated) predicate governing the subject AND carrying the same  
+ * category means the clause does NOT negate it, even if an unrelated predicate  
+ * in the same clause is negated. If a predicate governs the subject but carries  
+ * a DIFFERENT category, the negation (if any) is cross-category and must not  
+ * contaminate this subject's claim. This is what lets "I do not hold AWS  
+ * certification and have AWS experience" support the AWS experience while  
+ * still denying the AWS certification.  
+ *  
+ * `categoryTokens` is the set of category tokens the claim carries (empty for a  
+ * bare skill claim).  
+ */  
+function clauseNegatesSubject(  
+  clause: string,  
+  subjectTokensArr: string[],  
+  categoryTokens: Set<string>,  
+  category?: string,  
+): boolean {  
+  const predicates = clausePredicates(clause);  
+  const subjectCanon = subjectTokensArr.map(canonicalToken);  
+  const governs = (p: Predicate) =>  
+    subjectCanon.length > 0 && subjectCanon.every((t) => p.objectSpan.has(t));  
+  // A predicate "carries" the claim's category. For a claim that carries  
+  // category tokens, the predicate's object span must contain at least one of  
+  // them. A work-experience relationship verb (Mission 06ZC, Defect C) also  
+  // carries the experience category — "I did not work with AWS" negates the  
+  // AWS experience claim even though the object span carries no "experience"  
+  // token. For a BARE SKILL claim (no category tokens), the predicate "carries"  
+  // the skill category only when its object span carries NO qualified-category  
+  // token — i.e. it is a pure skill predicate, not a credential/experience one.  
+  const carries = (p: Predicate): boolean => {  
+    if (categoryTokens.size > 0) {  
+      if ([...categoryTokens].some((c) => p.objectSpan.has(c))) return true;  
+      if (category === 'experience' && EXPERIENCE_RELATION_VERBS.has(p.verb)) return true;  
+      return false;  
+    }  
+    return ![...QUALIFICATION_CATEGORY_TOKENS].some((c) => p.objectSpan.has(c));  
+  };  
+  // A negated predicate governing the subject AND carrying the same category  
+  // negates it.  
+  if (predicates.some((p) => p.negated && governs(p) && carries(p))) return true;  
+  // A positive predicate governing the subject AND carrying the same category  
+  // means the clause does not negate it (an unrelated negation elsewhere must  
+  // not contaminate).  
+  if (predicates.some((p) => !p.negated && governs(p) && carries(p))) return false;  
+  // Some predicate governs the subject but none carries this category: the  
+  // negation (if any) is about a DIFFERENT category and must not contaminate  
+  // this subject's claim.  
+  if (predicates.some((p) => governs(p))) return false;  
+  // No predicate governs the subject: a bare negation fragment — fail closed if  
+  // the clause carries a negation cue.  
+  return hasNegation(clause);  
+}  
+  
+/**  
+ * Mission 06W (Defect A): does a single clause positively establish a subject?  
+ * Only a NON-negated clause counts, and it must contain every subject token.  
+ * Subject tokens from one clause are never combined with a predicate from  
+ * another clause, and different evidence fields are never combined.  
+ *  
+ * Mission 06Z (Defect B): "non-negated" is predicate-scoped via  
+ * clauseNegatesSubject, so an unrelated negation in the same clause does not  
+ * block a positive predicate that governs the subject.  
+ *  
+ * Mission 06ZA (Defect B): the negation scope is ALSO category-scoped, so a  
+ * negative credential statement does not invalidate a positive experience or  
+ * skill statement about the same subject.  
+ */  
+function clauseEstablishesSubject(  
+  clause: ClauseRecord,  
+  subjectTokensArr: string[],  
+  categoryTokens: Set<string>,  
+): boolean {  
+  if (clauseNegatesSubject(clause.text, subjectTokensArr, categoryTokens)) return false;  
+  return subjectTokensArr.every((t) => clause.tokens.has(canonicalToken(t)));  
+}  
+  
+/**  
+ * Assess a general/compound claim (e.g. "AWS and Python but not Kubernetes").  
+ *  
+ * Conservative, clause-level model (Mission 06W Defect A):  
+ *   - A compound claim is decomposed into its material components.  
+ *   - Each positive component is evaluated CLAUSE BY CLAUSE. A clause is  
+ *     positive evidence only if it is non-negated and contains the subject  
+ *     tokens. Whole-item token co-occurrence is never sufficient.  
+ *   - A negation negates a component only when scoped to the same subject AND  
+ *     predicate; a negated skill/experience/constraint component is unverified  
+ *     (never contradicted). Explicit denial of a formal certification is  
+ *     handled by assessOneQualification (contradicted).  
+ *   - Equivalent wording is accepted only via the narrow canonical alias rule.  
+ */  
+export function assessGeneralClaim(claim: string, evidence: CandidateEvidence): ClaimAssessment {  
+  const claimTokens = canonicalSet(claim);  
+  if (claimTokens.size === 0) return unverified('Claim has no groundable tokens.');  
+  
+  // Decompose on connectives into conjunctive components.  
+  const components = claim  
+    .split(/\s+(?:and|but|yet|also|plus|,)\s+/i)  
+    .map((c) => c.trim())  
+    .filter(Boolean);  
+  const parts = components.length > 1 ? components : [claim];  
+  
+  // Negative components ("not X", "without X").  
+  const negatives: string[] = [];  
+  const positives: string[] = [];  
+  for (const part of parts) {  
+    const negated = /\b(not|without|never|no)\b/i.test(part);  
+    const cleaned = part.replace(/\b(not|without|never|no)\b/gi, ' ').replace(/\s+/g, ' ').trim();  
+    if (negated) negatives.push(cleaned); else positives.push(part);  
+  }  
+  
+  const items = allItems(evidence);  
+  
+  // Verify each positive component CLAUSE BY CLAUSE (Defect A).  
+  const unverifiedComponents: string[] = [];  
+  const supportedComponents: string[] = [];  
+  let anyAliasGrounded = false;  
+  for (const comp of positives) {  
+    const toks = subjectTokens(comp);  
+    if (toks.length === 0) { unverifiedComponents.push(comp); continue; }  
+    const predicateTokens = componentPredicateTokens(comp);  
+  
+    // Negation scoped to this subject AND predicate -> not supported (unverified).  
+    const negated = evidence.negations.some((n) =>  
+      negationNegatesComponent(n, toks, predicateTokens),  
+    );  
+    if (negated) {  
+      unverifiedComponents.push(comp);  
+      continue;  
+    }  
+  
+    // Clause-level positive grounding: a non-negated clause containing the  
+    // subject tokens. Never whole-item, never cross-clause/cross-field.  
+    let groundedItem: EvidenceItem | null = null;  
+    for (const item of items) {  
+      const clauses = analyzeItemClauses(item);  
+      // Mission 06ZA (Defect B): pass the component's category tokens so clause  
+      // negation is category-scoped (a negative credential does not invalidate a  
+      // positive experience/skill statement about the same subject).  
+      if (clauses.some((c) => clauseEstablishesSubject(c, toks, predicateTokens))) {  
+        groundedItem = item;  
+        break;  
+      }  
+    }  
+    if (groundedItem) {  
+      if (itemGroundingKind(groundedItem, toks) === 'alias') anyAliasGrounded = true;  
+      supportedComponents.push(comp);  
+    } else {  
+      unverifiedComponents.push(comp);  
+    }  
+  }  
+  
+  // A negative component is "handled" when the candidate has an explicit  
+  // negation scoped to that subject, OR when the subject is absent (missing  
+  // info is unverified, not contradicted). We do NOT treat a negative claim as  
+  // contradicted by unrelated evidence.  
+  const contradiction =  
+    unverifiedComponents.length > 0  
+      ? `Compound claim is not fully verified: material component(s) not grounded in a single clause [${unverifiedComponents.join(', ')}].`  
+      : null;  
+  
+  if (contradiction) return unverified(contradiction);  
+  if (negatives.length && supportedComponents.length === 0) {  
+    return unverified('Claim asserts only absences; no positive grounding to verify.');  
+  }  
+  const basis = `All material components grounded in single clauses: [${[...supportedComponents, ...negatives].join(', ')}].`;  
+  // Mission 06ZC: alias-grounded components are SUPPORTED (final status set is  
+  // SUPPORTED / CONTRADICTED / UNVERIFIED); the narrow alias rule is preserved.  
+  return anyAliasGrounded  
+    ? supported(`${basis} Grounded via the explicit narrow alias equivalence rule.`)  
+    : supported(basis);  
+}  
+  
+/**  
+ * Dispatch a claim to the appropriate assessor based on its category. A claim  
+ * that names a certification/experience/education category is assessed as a  
+ * qualification claim (subject + category token in one statement); otherwise it  
+ * is assessed as a general/compound claim.  
+ */  
+export function assessClaim(claim: string, evidence: CandidateEvidence): ClaimAssessment {  
+  const category = requirementCategory(claim);  
+  if (category === 'certification' || category === 'experience' || category === 'education') {  
+    return assessQualificationClaim(claim, category, evidence);  
+  }  
+  return assessGeneralClaim(claim, evidence);  
+}  
+  
+// ---------------------------------------------------------------------------  
+// Requirement assessment (Part C)  
+// ---------------------------------------------------------------------------  
+  
+/**  
+ * Assess a single extracted requirement against the candidate evidence.  
+ * Missing candidate data yields 'unverified' (never 'contradicted'); an explicit  
+ * scoped negation yields 'contradicted'.  
+ */  
+export function assessRequirement(  
+  requirement: ExtractedRequirement,  
+  evidence: CandidateEvidence,  
+): ClaimAssessment {  
+  // Responsibilities describe the role, not candidate qualifications. They are  
+  // never "verified" as a candidate strength; treat as unverified candidate fit.  
+  if (requirement.category === 'responsibility') {  
+    return unverified('This is a role responsibility, not a candidate qualification to verify.');  
+  }  
+  if (requirement.ambiguous && requirement.kind === 'mandatory') {  
+    return unverified('Ambiguous wording (mixed mandatory and preferred signals); treated as unverified, not as a clean mandatory.');  
+  }  
+  if (requirement.category === 'constraint') {  
+    return assessGeneralClaim(requirement.text, evidence);  
+  }  
+  return assessQualificationClaim(requirement.text, requirement.category, evidence);  
+}  
+  
+// ---------------------------------------------------------------------------  
+// Evidence schema (Part A/C)  
+// ---------------------------------------------------------------------------  
+  
+const requirementSchema = z.object({  
+  kind: z.enum(['mandatory', 'preferred', 'qualification', 'responsibility', 'constraint']),  
+  category: z.enum(['certification', 'experience', 'education', 'skill', 'responsibility', 'constraint']).optional(),  
+  text: z.string(),  
+  quote: z.string(),  
+  ambiguous: z.boolean().optional(),  
+});  
+  
+export const matchEvidenceSchema = z.object({  
+  requirements: z.array(requirementSchema),  
+  scoreCap: z.number().min(0).max(100),  
+  reasons: z.array(z.string()),  
+  unverifiedMandatory: z.array(z.string()),  
+  unverifiedPreferred: z.array(z.string()).optional(),  
+  contradictedMandatory: z.array(z.string()),  
+  contradictedClaims: z.array(z.string()),  
+  unverifiedClaims: z.array(z.string()),  
+  unsupportedClaims: z.array(z.string()).optional(),  
+  candidateEvidence: z.unknown().optional(),  
+});  
+  
+// ---------------------------------------------------------------------------  
+// Evidence sufficiency guard + scoring (Parts A/B/C)  
+// ---------------------------------------------------------------------------  
+  
+/**  
+ * Compute the score cap from the most serious evidence limitation. The score and  
+ * the displayed evidence state can never contradict: a contradicted mandatory  
+ * caps the score at 15, unverified mandatory at 40, contradicted/unsupported  
+ * claims at 50, ambiguous mandatory at 30, insufficient evidence at 20.  
+ */  
+function computeScoreCap(input: {  
+  contradictedMandatory: string[];  
+  unverifiedMandatory: string[];  
+  contradictedClaims: string[];  
+  unsupportedClaims: string[];  
+  ambiguousMandatory: string[];  
+  insufficient: boolean;  
+  lowSignal: boolean;  
+}): { cap: number; reasons: string[] } {  
+  const reasons: string[] = [];  
+  let cap = 100;  
+  if (input.contradictedMandatory.length) {  
+    cap = Math.min(cap, MATCH_CONTRADICTED_EVIDENCE_SCORE_CAP);  
+    reasons.push('The score is capped because a mandatory requirement is contradicted by your profile.');  
+  }  
+  if (input.ambiguousMandatory.length) {  
+    cap = Math.min(cap, MATCH_AMBIGUOUS_MANDATORY_CAP);  
+    reasons.push('The score is capped because a mandatory requirement has ambiguous wording and could not be cleanly verified.');  
+  }  
+  if (input.unverifiedMandatory.length) {  
+    cap = Math.min(cap, MATCH_MISSING_REQUIREMENT_EVIDENCE_CAP);  
+    reasons.push('The score is capped because mandatory requirements could not be confirmed against your profile.');  
+  }  
+  if (input.contradictedClaims.length) {  
+    cap = Math.min(cap, MATCH_CONTRADICTED_EVIDENCE_SCORE_CAP);  
+    reasons.push('The score is capped because a claimed strength is contradicted by your profile.');  
+  }  
+  if (input.unsupportedClaims.length) {  
+    cap = Math.min(cap, MATCH_UNSUPPORTED_CLAIM_SCORE_CAP);  
+    reasons.push('The score is capped because a claimed strength is unsupported by your profile.');  
+  }  
+  if (input.insufficient || input.lowSignal) {  
+    cap = Math.min(cap, input.insufficient ? MATCH_INSUFFICIENT_EVIDENCE_SCORE_CAP : MATCH_LOW_SIGNAL_SCORE_CAP);  
+    reasons.push('The score is capped because the evidence is insufficient or low-signal to assess this listing reliably.');  
+  }  
+  return { cap, reasons };  
+}  
+  
+/**  
+ * Apply the evidence-sufficiency guard to a raw analysis. This re-derives the  
+ * requirements from the description and re-assesses every strength against the  
+ * structured candidate evidence, so the guard is authoritative rather than  
+ * trusting the LLM's own claims. Unsupported/contradicted strengths are removed  
+ * from the displayed strengths and reported transparently.  
+ */  
+export function applyEvidenceSufficiencyGuard(input: {  
+  description: string;  
+  analysis: MatchAnalysis;  
+  candidateEvidence: CandidateEvidence;  
+}): {  
+  score: number;  
+  strengths: string[];  
+  gaps: string[];  
+  eligibility_concerns: string[];  
+  opportunities: string[];  
+  explanation: string;  
+  evidence: ReturnType<typeof matchEvidenceSchema.parse>;  
+} {  
+  const { description, analysis, candidateEvidence } = input;  
+  const requirements = extractRequirements(description);  
+  
+  const keptStrengths: string[] = [];  
+  const contradictedClaims: string[] = [];  
+  const unverifiedClaims: string[] = [];  
+  const unsupportedClaims: string[] = [];  
+  
+  for (const strength of analysis.strengths ?? []) {  
+    const result = assessClaim(strength, candidateEvidence);  
+    if (result.assessment === 'supported' || result.assessment === 'equivalent') {  
+      keptStrengths.push(strength);  
+    } else if (result.assessment === 'contradicted') {  
+      contradictedClaims.push(strength);  
+    } else {  
+      // 'unverified' on a claimed strength means it is NOT established -> unsupported.  
+      unsupportedClaims.push(strength);  
+      unverifiedClaims.push(strength);  
+    }  
+  }  
+  
+  const unverifiedMandatory: string[] = [];  
+  const unverifiedPreferred: string[] = [];  
+  const contradictedMandatory: string[] = [];  
+  const ambiguousMandatory: string[] = [];  
+  
+  for (const req of requirements) {  
+    const result = assessRequirement(req, candidateEvidence);  
+    if (req.kind === 'mandatory') {  
+      if (req.ambiguous) ambiguousMandatory.push(req.text);  
+      if (result.assessment === 'contradicted') contradictedMandatory.push(req.text);  
+      else if (result.assessment === 'unverified') unverifiedMandatory.push(req.text);  
+    } else if (req.kind === 'preferred') {  
+      if (result.assessment === 'unverified') unverifiedPreferred.push(req.text);  
+    }  
+  }  
+  
+  const signal = assessDescriptionSignal(description);  
+  const { cap, reasons } = computeScoreCap({  
+    contradictedMandatory,  
+    unverifiedMandatory,  
+    contradictedClaims,  
+    unsupportedClaims,  
+    ambiguousMandatory,  
+    insufficient: signal === 'insufficient',  
+    lowSignal: signal === 'low_signal',  
+  });  
+  
+  const score = Math.max(0, Math.min(analysis.score ?? 0, cap));  
+  
+  const evidence = matchEvidenceSchema.parse({  
+    requirements: requirements.map((r) => ({  
+      kind: r.kind,  
+      category: r.category,  
+      text: r.text,  
+      quote: r.quote,  
+      ambiguous: r.ambiguous,  
+    })),  
+    scoreCap: cap,  
+    reasons,  
+    unverifiedMandatory,  
+    unverifiedPreferred,  
+    contradictedMandatory,  
+    contradictedClaims,  
+    unverifiedClaims,  
+    unsupportedClaims,  
+  });  
+  
+  const gaps = [  
+    ...(analysis.gaps ?? []),  
+    ...(unverifiedMandatory.length  
+      ? [`The following mandatory requirements could not be confirmed against your profile: ${unverifiedMandatory.join('; ')}.`]  
+      : []),  
+    ...contradictedClaims.map((c) => `Contradicted by your profile: ${c}`),  
+    ...unsupportedClaims.map((c) => `Not established by your profile: ${c}`),  
+  ];  
+  
+  return {  
+    score,  
+    strengths: keptStrengths,  
+    gaps,  
+    eligibility_concerns: analysis.eligibility_concerns ?? [],  
+    opportunities: analysis.opportunities ?? [],  
+    explanation: analysis.explanation ?? '',  
+    evidence,  
+  };  
+}  
+  
+// ---------------------------------------------------------------------------  
+// LLM analysis schema + assessment (preserve public API)  
+// ---------------------------------------------------------------------------  
+  
+/**  
+ * Instruction appended to the matching system prompt. It directs the model to  
+ * ground every claimed strength in the candidate evidence and to avoid  
+ * fabricating qualifications from combined or unrelated fields.  
+ */  
+export const matchInstruction =  
+  'Ground every claimed strength in the candidate profile and career entries. ' +  
+  'Do not combine a subject from one field with a qualification term from an unrelated field. ' +  
+  'Do not assert a qualification that is not explicitly stated in a single coherent statement. ' +  
+  'Treat missing candidate information as unverified, not as a contradiction.';  
+  
+export const llmMatchAnalysisSchema = z.object({  
+  score: z.number().min(0).max(100),  
+  strengths: z.array(z.string()),  
+  gaps: z.array(z.string()),  
+  eligibility_concerns: z.array(z.string()),  
+  opportunities: z.array(z.string()),  
+  explanation: z.string(),  
+  evidence: matchEvidenceSchema.optional(),  
+});  
+  
+export const llmMatchInputSchema = z.object({  
+  jobTitle: z.string(),  
+  company: z.string().optional(),  
+  location: z.string().optional(),  
+  description: z.string(),  
+  profile: z.record(z.string(), z.unknown()).optional(),  
+  careerEntries: z.array(z.record(z.string(), z.unknown())).optional(),  
+});  
+  
+export const matchSchema = z.object({  
+  score: z.number().min(0).max(100),  
+  strengths: z.array(z.string()),  
+  gaps: z.array(z.string()),  
+  eligibility_concerns: z.array(z.string()),  
+  opportunities: z.array(z.string()),  
+  explanation: z.string(),  
+  evidence: matchEvidenceSchema.optional(),  
+});  
+  
+export function assessMatch(value: unknown): { success: true; value: z.infer<typeof matchSchema> } | { success: false; error: string } {  
+  const parsed = llmMatchAnalysisSchema.safeParse(value);  
+  if (!parsed.success) {  
+    return { success: false, error: `Invalid match analysis: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}` };  
+  }  
+  return { success: true, value: parsed.data };  
+}  

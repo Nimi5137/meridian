@@ -1,0 +1,46 @@
+# Full relevant filesystem manifest
+# Generated: 2026-12-03T15:44:55Z
+# Path | Size (bytes) | SHA256
+# Covers: engine source, production boundary, tests, docs, configs, checkpoints.
+
+src/lib/jobs/match.ts | 65082 | 9f4196a59edb03c568a2e57f0d4fb6b11a2622949e81d82f971aeca57c97c6ae
+src/app/jobs/match-actions.ts | 2975 | 81724842c08a9d6bb2dcb610b49645521b652a4a80b55b6b8e5d22ba04e8c73a
+src/app/jobs/page.tsx | 5972 | b09758c86bd47402a33daccce1b012be40f328fddcdfe1222cdab891c947f875
+src/app/jobs/[id]/page.tsx | 4253 | fad7633e3c19a32f9c0a9f98b828b63db09bb996605c809b311b5fd4e695b359
+src/lib/auth.ts | 288 | 385697133f4b0a14fdbfbf47b3ffa0da2c367e08b06451b2615d34fe03d1ff28
+src/lib/ai/service.ts | 8841 | 890ba3fc6a94ca01c856926f3a027fd056798aca34809cbd1a720cd280a60422
+src/lib/ai/config.ts | 261 | 97da716269d3760931d65f5c75ecddb32310256251fbb8a49fc078c6a5fe78c7
+src/lib/ai/usage.ts | 1669 | 6889e81b93ddd5b62038d4625f7721e40b734fff4fac220f921cc15852f1b429
+src/lib/billing/access.ts | 553 | 46b6c4ff3a5bd25863a2d32a59a1be9fc1d810de01e82e125fe5b67f79aa93ec
+src/lib/jobs/connectors.ts | 6691 | 6bcb399e73700da470a0d1e8e4daeaf8a45b88bc4bda1531035d196a6b4f6afa
+src/lib/jobs/monitoring.ts | 1621 | e2ed2b68c59863352cce142ab186d70bab66e37c50723acae474d1c8192c3b35
+src/lib/jobs/search.ts | 1224 | 3ee8d30cfa5973d48d3da529927dd5f0883d9c824cdbedf998bd646dad6e5f45
+src/lib/jobs/worker.ts | 2642 | e8def5dcb036856b6186441f0482231bd107dc732e44c7c27712eb9efa77f2bd
+tests/match.test.ts | 636 | 3ca8bac12e5bc8443fc5a682bda06a31e04fd33556141ef7b957792ab2fdc278
+tests/mission06-adversarial-suite.test.ts | 23772 | cdf6ac29316daff5aa05881b55c8f6484c6a289a9a451da4e685f0de9ce7b2dd
+tests/mission06-bare-skill-conflicts.test.ts | 5560 | 25c3bd41a6dd41a037f7ca582d7ff3a31b794b795bd786447073d22167bd3973
+tests/mission06-canonical-contradiction.test.ts | 22594 | 6f7f4935a68fb591ee431fde915849a6ea4158a2725a2aaf7af550001ec06e64
+tests/mission06-context-separation.test.ts | 10010 | f4ab9e5a215af79b340269528485ae2c610d8a0e54fccfaa945d69fa8887c935
+tests/mission06-evidence-guard.test.ts | 8118 | dff47474787b5db22fd8097df7417a63e5bcafad3526cefc77d29ec588c29506
+tests/mission06-negation-contractions.test.ts | 9788 | 43a8f3de481af3fd9ade7180dc08d7f7f8979753833a16f810fb9f443cf61f3f
+tests/mission06-requirement-extraction.test.ts | 8128 | fb3d7fe4304bd9b5da1d29a6643620675b8d8dd347cf2f096b3a21bb2bee6738
+docs/mission06-change-report.md | 7806 | c9d5abb766e14d71d9c8113c24b036546b78a5224d3c92fa736717f2967f2952
+docs/mission06-semantic-decisions.md | 16780 | 30a71e887f30fe1a1dc4ce7d2b15dbbc42a6ae8090a14ab9f388e346e88caa9d
+docs/mission06-acceptance-matrix.md | 16879 | bb0805e06a1ab395a190b2ce82f9ad38d03be1510ae05f608ef0b21e464ee391
+docs/mission06-acceptance-report.md | 6230 | c5959181340a41740acb809ca5817357ee9dfbc0c2b097330470df8b18adf193
+docs/mission07-08-readiness.md | 1871 | 9ef950695f23ea041e08b7796460c6a63ee8eebe980d4570f1e3e3adc14f3ce0
+package.json | 1430 | db0d89779eb58f41afa3249d7c1122f9939e5287df4e5c0f6b09b9569fa5f243
+package-lock.json | 264352 | d2a64cde1a46db71250b39430c1e8dbd45232feda846dd4cf3738e3f476eac79
+tsconfig.json | 465 | c04879e1266043587881531f21f514e868f5e27c89cdf152852137b1f5c34ca8
+eslint.config.mjs | 300 | 4a726ce37737d75cd418242aa730896d7d1c960a255a22dcbf4ca253d4dc86a2
+vitest.config.mts | 316 | d202aa223674fffa79c72e5c8373e05b3d9dd37945c328e6a83458fcedea655b
+next.config.ts | 549 | aaa71704a8cdcbc3359762cc91b20c1f465bc10f17a7449e24e548d8e1aff6a5
+.nvmrc | 3 | f14b4987904bcb5814e4459a057ed4d20f58a633152288a761214dcd28780b56
+recovery-06zc/RECOVERY_MANIFEST.md | 6222 | 4cb44aa533cf6e836e9088a0c7780ec9b93f3133f6acf021e43f71846b99bbbf
+
+# Checkpoint archives:
+checkpoints/mission06-pre-correction/mission06-pre-correction.zip | 34337 | e1fe77f3eecfb0f732d171474d06f768d1191996bbe95b9a7342cf9319aee674
+checkpoints/mission06-impl/mission06-impl.zip | 28487 | 6b46323d36cecdcae11ec00e2967c985c1631d6080ed3730f2686f46365619b3
+checkpoints/mission06-post-correction/mission06-post-correction.zip | 45303 | 8b82d54015412bc94a3653375e8740dffa625cce716250de1efcde682f1d12b4
+checkpoints/mission06-review/mission06-review.zip | 196305 | 8dd2f6ff850fbb3491c499f8700a50afc6de0a5d2e4d7069ac14cecf501609e2
+checkpoints/mission06-post-correction-round2/mission06-post-correction-round2.zip | 51628 | c3facb63c8c5f8b0af88a198cf5b3e6bcce536a8f4fe5141ebb771728c117636

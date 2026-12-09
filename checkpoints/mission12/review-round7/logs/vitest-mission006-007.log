@@ -1,0 +1,25 @@
+
+ RUN  v5.1.1 /home/user/meridian
+
+ ✓ tests/mission07-integration.test.ts (47 tests) 150ms
+ ✓ tests/mission06-canonical-contradiction.test.ts (72 tests) 46ms
+ ✓ tests/mission06-adversarial-suite.test.ts (79 tests) 44ms
+ ✓ tests/mission06-round4-skill-level-attitude-compound.test.ts (35 tests) 37ms
+ ✓ tests/mission06-round5-years-predicate-context.test.ts (19 tests) 36ms
+ ✓ tests/mission06-round3-skill-and-negation-scope.test.ts (24 tests) 33ms
+ ✓ tests/mission06-context-separation.test.ts (23 tests) 29ms
+ ✓ tests/mission06-evidence-guard.test.ts (13 tests) 32ms
+ ✓ tests/mission06-negation-contractions.test.ts (27 tests) 25ms
+ ✓ tests/mission06-requirement-extraction.test.ts (19 tests) 20ms
+ ✓ tests/mission06-bare-skill-conflicts.test.ts (17 tests) 14ms
+ ✓ tests/match.test.ts (2 tests) 6ms
+
+ Test Files  12 passed (12)
+      Tests  377 passed (377)
+   Start at  13:41:22
+   Duration  3.32s (import 66%, tests 29%, worker 3%, transform 2%)
+
+    Isolate  12 workers spawned · ~116ms startup each (spawn + environment, per file)
+             at least ~1.27s faster with isolate: false — reuses workers across files instead of one per file
+
+m006-007 exit: 0

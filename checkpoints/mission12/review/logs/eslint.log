@@ -1,0 +1,8 @@
+### eslint ###
+command: ./node_modules/.bin/eslint .
+cwd: /home/user/meridian
+timestamp: 2026-12-06T07:39:30Z
+node: v22.22.3
+--- output ---
+--- end output ---
+exit_code: 0

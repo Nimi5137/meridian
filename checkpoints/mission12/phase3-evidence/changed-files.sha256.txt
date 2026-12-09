@@ -1,0 +1,25 @@
+# Mission012 Phase 3 — changed-file manifest (SHA-256)
+# Generated: 2026-12-06T23:35:22Z
+
+## New files
+acee8bba2df1ed23dc1daa50f204754a1ee9e0af707f06afe21b461e2efe14c8  src/lib/jobs/provider-http.ts
+6167ed39bf5f1cc7c3f3e93fff9277c4f90b0a04d1795fa61edfcdedbe2d489c  src/lib/jobs/ai-policy.ts
+25f51245a46397d11bb5f7dc426de41947cafa70029fece26a4289c512545658  src/lib/jobs/blocked-source.ts
+55af5b851453dc624040c26326e5b8d0cec2be00b3e1f47363c6547eb630f873  src/lib/jobs/jobtech.ts
+248ccdfc160e316a37ca0ecfcfab8f66464939379347b35aa85999992dd55aff  src/lib/jobs/usajobs.ts
+1b37172c3460dd19e8dec2b2aa504163bfa848dea6220649a4625eb5d4d070d2  src/lib/jobs/nav.ts
+16350db252c2aa8510e39a988ec19aab7ad2074bcedcdced02ba12a52636ae98  tests/helpers/provider-mocks.ts
+577193c25bf62cdcc9d99900bcd1d0284fd908816c4bd71c6c9d59a1ed890c96  tests/mission12-jobtech-adapter.test.ts
+6441d3e8034836c9d2c9a380ec53e4da095885dd34c69dede45353a6230dee56  tests/mission12-usajobs-adapter.test.ts
+63e98821d80e18c4c35d5aada7331e74c68aca392bfa8fa9cff9eeec990d130e  tests/mission12-nav-adapter.test.ts
+9f22e6bab2dbe051d77287657ed3e2839adeb5c324a3d6a231cc86dc3e3a227e  tests/mission12-global-adapters.test.ts
+
+## Modified files
+b464f9ec25e186b0b9c750926800c2c89b6cb8380c63be0cacff94476ae2f5a8  src/lib/jobs/sources.ts
+1a0c37ebde963492690450fdfa92be345bc007944229a213eac6e5e0937a1cc5  src/lib/jobs/source-registry.ts
+b32b0a1a18cb854c1cd1b3297c418fe7b21dcbc0b5a1a330b4685bd1ba7506e6  src/lib/jobs/normalize.ts
+881581d450f1a8520cb726ab2d760895073993007098a714052113fbe8b440f7  src/lib/jobs/enrichment.ts
+8112c4495a2b6cad2bc3f777c3daaff4f069d6e97eef2e8ca92f5befdffc0336  src/lib/jobs/pipeline.ts
+42e56696400119a0f3c06dad4e5ab8c3d11f3575b730747c659cb5c5676948b5  src/lib/jobs/worker.ts
+4444e0439d2954de5bd635853cedeedd885f5d21be89a73b673c2fa1ca965ecd  scripts/ingestion-worker.ts
+6250c5b3b6e2e134f6cec8a99388153478e71afbe8c96fbbd996990f0c3e5129  .env.example

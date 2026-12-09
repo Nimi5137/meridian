@@ -1,0 +1,13 @@
+Archive:  checkpoints/campaign-pre/workspace-pre-campaign.zip
+  Length      Date    Time    Name
+---------  ---------- -----   ----
+       11  2026-12-02 21:33   README.md
+     6222  2026-12-02 21:48   recovery-06zc/RECOVERY_MANIFEST.md
+    37552  2026-12-02 21:44   recovery-06zc/match.ts.PART2-FINAL-822-LINES.INCOMPLETE.txt
+     1953  2026-12-02 21:44   recovery-06zc/DIFF_mission06zc_tests.patch.recovered
+     7270  2026-12-02 21:44   recovery-06zc/ACCEPTANCE_MATRIX_52.log.recovered
+    80796  2026-12-02 21:44   recovery-06zc/tests/mission06r-match-guard-adversarial.test.ts
+    22702  2026-12-02 21:44   recovery-06zc/tests/mission06z-extended-adversarial.test.ts
+    76040  2026-12-02 22:09   checkpoints/campaign-pre/workspace-pre-campaign.zip
+---------                     -------
+   232546                     8 files

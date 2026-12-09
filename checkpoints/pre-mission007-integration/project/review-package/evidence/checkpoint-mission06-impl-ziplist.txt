@@ -1,0 +1,11 @@
+Archive:  checkpoints/mission06-impl/mission06-impl.zip
+  Length      Date    Time    Name
+---------  ---------- -----   ----
+    50928  2026-12-02 22:50   src/lib/jobs/match.ts
+    22594  2026-12-02 22:30   tests/mission06-canonical-contradiction.test.ts
+    23772  2026-12-02 22:50   tests/mission06-adversarial-suite.test.ts
+     7970  2026-12-02 22:51   docs/mission06-acceptance-matrix.md
+    10459  2026-12-02 22:51   docs/mission06-semantic-decisions.md
+     4345  2026-12-02 22:15   checkpoints/campaign-pre/STATE_REPORT.md
+---------                     -------
+   120068                     6 files

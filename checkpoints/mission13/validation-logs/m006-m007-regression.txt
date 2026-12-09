@@ -1,0 +1,11 @@
+# Mission006 + Mission007 regression (baseline)
+# Timestamp: 2026-12-05T19:19:10Z
+[2m Test Files [22m [1m[32m12 passed[39m[22m[90m (12)[39m
+[2m      Tests [22m [1m[32m377 passed[39m[22m[90m (377)[39m
+[2m   Start at [22m 19:19:10
+[2m   Duration [22m 1.95s[2m (import 61%, tests 30%, transform 6%, worker 4%)[22m
+
+[2m    Isolate [22m [33m12 workers spawned[39m[2m · ~70ms startup each (spawn + environment, per file)[22m
+[2m            [22m [2mat least ~769ms faster with [22m[33misolate: false[39m[2m — reuses workers across files instead of one per file[22m
+
+M006_M007_EXIT=0

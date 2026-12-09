@@ -1,0 +1,99 @@
+=== 1. Structural ===
+[PASS] 49 populated source rows — got 49
+[PASS] 35 inventory columns — got 35
+[PASS] all cells populated
+
+=== 2. Status totals ===
+[PASS] status totals match — {'AVAILABLE, APPROVAL REQUIRED': 6, 'RESTRICTED': 12, 'PUBLIC ACCESS, RIGHTS UNCLEAR': 26, 'VERIFIED COMMERCIAL ACCESS': 3, 'UNVERIFIED': 2}
+
+=== 3. Supply-category totals ===
+[PASS] supply categories match — {'B — Conditional supply': 18, 'C — Technical potential': 28, 'A — Legally cleared': 3}
+
+=== 4. Exact permission-distribution assertions ===
+[PASS] commercial_usage_verified exact distribution — actual={'Conditional': 12, 'Unclear': 28, 'No — prohibited': 6, 'Yes': 3} expected={'Yes': 3, 'No — prohibited': 6, 'Unclear': 28, 'Conditional': 12}
+[PASS] structured_metadata_storage_verified exact distribution — actual={'Conditional': 3, 'Unclear': 37, 'No — prohibited': 6, 'Yes': 3} expected={'Yes': 3, 'No — prohibited': 6, 'Unclear': 37, 'Conditional': 3}
+[PASS] full_description_storage_verified exact distribution — actual={'No — prohibited': 8, 'Conditional': 2, 'Unclear': 36, 'Yes': 3} expected={'Yes': 3, 'No — prohibited': 8, 'Unclear': 36, 'Conditional': 2}
+[PASS] user_facing_display_verified exact distribution — actual={'Conditional': 5, 'Unclear': 33, 'No — prohibited': 6, 'Yes': 5} expected={'Yes': 5, 'No — prohibited': 6, 'Unclear': 33, 'Conditional': 5}
+[PASS] user_facing_republication_verified exact distribution — actual={'Conditional': 6, 'Unclear': 28, 'No — prohibited': 11, 'Yes': 4} expected={'Yes': 4, 'No — prohibited': 11, 'Unclear': 28, 'Conditional': 6}
+[PASS] third_party_redistribution_or_sublicensing_verified exact distribution — actual={'No — prohibited': 17, 'Unclear': 28, 'Conditional': 2, 'Yes': 2} expected={'Yes': 2, 'No — prohibited': 17, 'Unclear': 28, 'Conditional': 2}
+[PASS] ai_processing_verified exact distribution — actual={'Conditional': 4, 'Unclear': 36, 'No — prohibited': 7, 'Yes': 2} expected={'Yes': 2, 'No — prohibited': 7, 'Unclear': 36, 'Conditional': 4}
+
+=== 5. Exact onboarding-distribution assertions ===
+[PASS] discretionary_approval_required exact distribution — actual={'Yes': 20, 'No': 27, 'Unclear': 2} expected={'Yes': 20, 'No': 27, 'Unclear': 2}
+[PASS] terms_acceptance_required exact distribution — actual={'Yes': 45, 'Unclear': 3, 'No': 1} expected={'Yes': 45, 'No': 1, 'Unclear': 3}
+[PASS] credentials_registration_required exact distribution — actual={'Yes': 25, 'No': 19, 'Unclear': 5} expected={'Yes': 25, 'No': 19, 'Unclear': 5}
+
+=== 6. NAV-specific permissions and onboarding fields ===
+[PASS] NAV user_facing_republication = Yes
+[PASS] NAV third_party_redistribution = Unclear
+[PASS] NAV ai_processing = Conditional
+[PASS] NAV discretionary_approval = No
+[PASS] NAV terms_acceptance = Yes
+[PASS] NAV credentials_registration = Yes
+[PASS] NAV operational_eligibility = Not verified
+[PASS] NAV production_verification = Not verified
+
+=== 7. Source-identity validation (against independent fixture) ===
+[PASS] exactly 49 non-empty source_id values — got 49
+[PASS] exactly 49 unique source_id values — got 49
+[PASS] no duplicated source_id — []
+[PASS] CSV unique IDs == independent golden fixture (49 IDs) — missing=[] unexpected=[]
+[PASS] golden fixture has exactly 49 IDs — got 49
+
+=== 8. Documented scenario composition vs independent fixture ===
+[PASS] Scenario 1 documented composition parsed — got {'norway_nav', 'sweden_jobtech', 'usajobs'}
+[PASS] Scenario 1 documented == independent expected 3-source set — documented=['norway_nav', 'sweden_jobtech', 'usajobs'] expected=['norway_nav', 'sweden_jobtech', 'usajobs']
+[PASS] Scenario 1 documented sources all Category A — non-A=[]
+[PASS] Scenario 2 documented composition parsed — got {'finland_jmf', 'cleanjobdata', 'jooble', 'usajobs', 'adzuna', 'jobkorea', 'norway_nav', 'sweden_jobtech', 'careerjet'}
+[PASS] Scenario 2 documented == independent expected 9-source set — documented=['adzuna', 'careerjet', 'cleanjobdata', 'finland_jmf', 'jobkorea', 'jooble', 'norway_nav', 'sweden_jobtech', 'usajobs'] expected=['adzuna', 'careerjet', 'cleanjobdata', 'finland_jmf', 'jobkorea', 'jooble', 'norway_nav', 'sweden_jobtech', 'usajobs']
+[PASS] Scenario 2 contains exactly 9 sources — got 9
+[PASS] Scenario 2 Category A subset == the three Category A IDs — A-subset=['norway_nav', 'sweden_jobtech', 'usajobs']
+[PASS] Scenario 2 Category B subset all in Category B — B-subset=['adzuna', 'careerjet', 'cleanjobdata', 'finland_jmf', 'jobkorea', 'jooble']
+[PASS] Scenario 2 contains no Category C ID — overlap=[]
+[PASS] Scenario 3 documented as all 49 sources — got ALL49
+[PASS] Scenario 3 CSV unique IDs == independent golden fixture (49 IDs) — missing=[] unexpected=[]
+[PASS] Scenario 3 covers all 49 golden IDs (no missing) — missing=[]
+[PASS] Scenario 3 has no unexpected IDs — unexpected=[]
+
+=== 9. Scenario arithmetic (independently computed) ===
+    inputs: overlap=0.55, freshness_retention=0.65, dedup multiplier (1-overlap)=0.45, central yield=0.2925
+[PASS] Scenario 1 rights-cleared: 450,000 × 0.44999999999999996 × 0.65 — computed=131,625.0 expected=131,625 diff=0.0 tolerance=1,000
+[PASS] Scenario 2 conditional/licensed: 1,935,000 × 0.44999999999999996 × 0.65 — computed=565,987.5 expected=566,000 diff=12.5 tolerance=2,830
+[PASS] Scenario 3 technical potential: 4,200,000 × 0.44999999999999996 × 0.65 — computed=1,228,500.0 expected=1,228,500 diff=0.0 tolerance=6,142
+
+=== 10. 1M / 5M / 10M sensitivity (correctly labeled) ===
+[PASS] 1M requires approximately 3.42M gross centrally — computed=3,418,803
+[PASS] 5M requires approximately 17.1M gross centrally — computed=17,094,017
+[PASS] 10M requires approximately 34.2M gross centrally — computed=34,188,034
+
+=== 11. Cross-document active-unique consistency ===
+[PASS] '131,625' present in docs — in ['GLOBAL-COVERAGE-MODEL.md', 'STRATEGY-EXECUTIVE-SUMMARY.md', 'GLOBAL-SOURCE-STRATEGY.md', 'ASSUMPTIONS-AND-LIMITATIONS.md']
+[PASS] '566,000' present in docs — in ['GLOBAL-COVERAGE-MODEL.md', 'STRATEGY-EXECUTIVE-SUMMARY.md', 'GLOBAL-SOURCE-STRATEGY.md', 'ASSUMPTIONS-AND-LIMITATIONS.md']
+[PASS] '1,228,500' present in docs — in ['GLOBAL-COVERAGE-MODEL.md', 'STRATEGY-EXECUTIVE-SUMMARY.md', 'GLOBAL-SOURCE-STRATEGY.md', 'ASSUMPTIONS-AND-LIMITATIONS.md']
+
+=== 12. No stale figures (unless labeled superseded) ===
+[PASS] GLOBAL-COVERAGE-MODEL.md: no unmarked stale figures — []
+[PASS] STRATEGY-EXECUTIVE-SUMMARY.md: no unmarked stale figures — []
+[PASS] GLOBAL-SOURCE-STRATEGY.md: no unmarked stale figures — []
+[PASS] INFRASTRUCTURE-AND-ECONOMICS.md: no unmarked stale figures — []
+[PASS] ASSUMPTIONS-AND-LIMITATIONS.md: no unmarked stale figures — []
+
+=== 13. NAV AI cost excluded from AI-cleared scenario ===
+[PASS] economics states NAV AI enrichment EXCLUDED
+[PASS] economics states AI token cost includes USAJOBS + Sweden only
+[PASS] economics labels NAV AI as conditional future add-on
+[PASS] explicitly AI-cleared sources == {usajobs, sweden_jobtech} — ['usajobs', 'sweden_jobtech']
+[PASS] NAV is NOT in the AI-cleared set
+
+=== 14. 1M/5M/10M conclusion consistency ===
+[PASS] '3.42M' present in scenario docs — in ['GLOBAL-COVERAGE-MODEL.md', 'STRATEGY-EXECUTIVE-SUMMARY.md', 'GLOBAL-SOURCE-STRATEGY.md', 'ASSUMPTIONS-AND-LIMITATIONS.md']
+[PASS] '17.1M' present in scenario docs — in ['GLOBAL-COVERAGE-MODEL.md', 'STRATEGY-EXECUTIVE-SUMMARY.md', 'ASSUMPTIONS-AND-LIMITATIONS.md']
+[PASS] '34.2M' present in scenario docs — in ['GLOBAL-COVERAGE-MODEL.md', 'STRATEGY-EXECUTIVE-SUMMARY.md', 'ASSUMPTIONS-AND-LIMITATIONS.md']
+[PASS] qualified conclusions present (not impossible)
+
+=== 15. Category C excluded from licensed production estimate ===
+[PASS] Category C exclusion stated
+[PASS] Scenario 2 licensed set contains no Category C source
+
+=== RESULT ===
+ALL CHECKS PASSED

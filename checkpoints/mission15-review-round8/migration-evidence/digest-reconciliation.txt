@@ -1,0 +1,21 @@
+=== Migration Digest Reconciliation ===
+Method: cat of all migration files in filename order, then sha256
+
+Round 8 recomputed digest:
+f7395af079433743f9016866901eb1889d78e5c635c3ceded4c8a6516f8d6b1d  -
+
+Baseline (pre-Mission007) digest:
+## Canonical content digest (cat of all migration files, in filename order, then sha256)
+
+Per-file comparison:
+ALL 40 PER-FILE HASHES MATCH
+
+File count: 40
+
+40-vs-50 discrepancy: UNRESOLVED
+The 40-file inventory is verified and reproducible. The 50-file baseline
+mentioned in earlier rounds could not be independently verified from the
+current workspace; no independent evidence resolves this discrepancy.
+
+Protected hash: src/lib/jobs/match.ts
+f2c038d0067b6ef233fe7b6efcbd97343b43c93687e58fab72dc9131570e85a5  src/lib/jobs/match.ts

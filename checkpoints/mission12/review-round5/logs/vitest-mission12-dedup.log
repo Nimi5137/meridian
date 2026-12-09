@@ -1,0 +1,20 @@
+
+ RUN  v5.1.1 /home/user/meridian
+
+ ✓ tests/mission12-store.test.ts (30 tests) 192ms
+stderr | tests/mission12-worker.test.ts > runMission12Ingestion (durable worker) > is idempotent across retries after a partial failure
+Task failure could not be recorded; lease recovery will retry
+
+ ✓ tests/mission12-worker.test.ts (17 tests) 152ms
+ ✓ tests/mission12-pipeline-integration.test.ts (17 tests) 43ms
+ ✓ tests/mission12-collecting-store.test.ts (7 tests) 12ms
+
+ Test Files  4 passed (4)
+      Tests  71 passed (71)
+   Start at  12:56:09
+   Duration  1.27s (tests 53%, import 42%, worker 2%, transform 2%)
+
+    Isolate  4 workers spawned · ~114ms startup each (spawn + environment, per file)
+             at least ~341ms faster with isolate: false — reuses workers across files instead of one per file
+
+dedup exit: 0

@@ -1,0 +1,28 @@
+
+ RUN  v5.1.1 /home/user/meridian
+
+ ✓ tests/mission12-sql-pgmem.test.ts (47 tests) 9608ms
+   ✓ proposed migration — canonical-ID view (pg-mem, round 7) (4)
+     ✓ paginates the view by job_id with no duplicates across page boundaries 2979ms
+   ✓ proposed migration — keyset pagination semantics (pg-mem, round 8) (4)
+     ✓ pages by job_id > cursor with no duplicates or omissions 1563ms
+     ✓ insert BEFORE the cursor is deferred (not re-yielded, no skip) 1413ms
+     ✓ insert AFTER the cursor is included in the current crawl (policy) 1419ms
+     ✓ deletes before/after the cursor cause no skip or repeat 1505ms
+ ✓ tests/mission12-store.test.ts (48 tests) 1629ms
+   ✓ SupabaseRecordStore — keyset pagination under concurrent changes (round 8) (9)
+     ✓ 7. bounded memory: 2000 canonicals paged in 4 pages, each yielded once 562ms
+stderr | tests/mission12-worker.test.ts > runMission12Ingestion (durable worker) > is idempotent across retries after a partial failure
+Task failure could not be recorded; lease recovery will retry
+
+ ✓ tests/mission12-worker.test.ts (17 tests) 152ms
+ ✓ tests/mission12-collecting-store-stream.test.ts (5 tests) 43ms
+ ✓ tests/mission12-pipeline-integration.test.ts (17 tests) 53ms
+ ✓ tests/mission12-collecting-store.test.ts (7 tests) 13ms
+
+ Test Files  6 passed (6)
+      Tests  141 passed (141)
+   Start at  14:10:46
+   Duration  13.02s (tests 94%, import 5%)
+
+mission12 exit: 0

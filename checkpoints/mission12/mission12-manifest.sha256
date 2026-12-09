@@ -1,0 +1,24 @@
+# Mission012 independent-review package SHA-256 manifest
+# Generated: 2026-12-06T07:48:45Z
+# Protected baselines (verified):
+#   match.ts = f2c038d0067b6ef233fe7b6efcbd9743b43c93687e58fab72dc9131570e85a5
+#   migrations concat digest = f7395af079433743f9016866901eb1889d78e5c635c3ceded4c8a6516f8d6b1d
+
+## ZIP archives
+dac10d4178a2e8325600ba2d3253a8d1284e5f4422eb52fb018f5799b512a9b5  checkpoints/mission12/mission12-review.zip
+438516c7c1f03c3ce587bb13196428617fb324f177d7fb3f035cb7c96159d4dc  checkpoints/mission12/mission12-source-review.zip
+
+## Top-level review documents (upload set)
+6bc8988c2edbabc04c8e2400f73cbb7d6a4158aa62cd1766b03d99ba4659d80f  checkpoints/mission12/review/mission12-executive-summary.md
+5e408357250b7026b9181bcd8e29cc9bc1191453fcd000613e249054a38ab815  checkpoints/mission12/review/mission12-independent-review-notes.md
+06bf3db21294fc4730c731a7c30516e48d831b35a6f17a930026383398ed53eb  checkpoints/mission12/review/mission12-source-review-index.md
+a8f421656b4bb42b5f28efbb8636612a6602a2312d27d457754b678e2a864966  checkpoints/mission12/review/mission12-test-results.md
+
+## Other review documents
+2a4a632a9a70ffaf7a5879e089621e91c3063702228ef5990732b1f88c60a0de  checkpoints/mission12/review/README.md
+5e408357250b7026b9181bcd8e29cc9bc1191453fcd000613e249054a38ab815  checkpoints/mission12/review/INDEPENDENT-REVIEW-NOTES.md
+06bf3db21294fc4730c731a7c30516e48d831b35a6f17a930026383398ed53eb  checkpoints/mission12/review/SOURCE-REVIEW-INDEX.md
+731cc9eda11ffc80d2adbf42ccfee33d1b3e7ba68138cbcbfee7c631d415f0b9  checkpoints/mission12/review/HONEST-GLOBAL-COVERAGE-REPORT.md
+
+## Source snapshots manifest
+4290b32620ca10453c94d4042639a5b8fdeab4d1f605b382cb83df499abcf124  checkpoints/mission12/review/source-snapshots.sha256
