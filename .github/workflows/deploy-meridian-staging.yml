@@ -1,0 +1,198 @@
+name: Deploy Meridian Staging Database
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Preview, reconcile the known bootstrap history, or apply migrations to Meridian Staging"
+        required: true
+        type: choice
+        options:
+          - dry-run
+          - reconcile
+          - apply
+        default: dry-run
+      confirm_target:
+        description: "For reconcile/apply, enter the staging project ref exactly"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: meridian-staging-database-migrations
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Verify and deploy staging migrations
+    runs-on: ubuntu-latest
+    environment: meridian-staging
+    env:
+      PROJECT_REF: wtvjlrjjwpzfcttkrizu
+      SOURCE_SHA: 221b64dae82755b22e24357bff9afefd8026d5ba
+      MODE: ${{ inputs.mode }}
+      CONFIRM_TARGET: ${{ inputs.confirm_target }}
+    steps:
+      - name: Check out the reviewed migration source
+        uses: actions/checkout@v4
+        with:
+          ref: 221b64dae82755b22e24357bff9afefd8026d5ba
+          persist-credentials: false
+
+      - name: Validate immutable target and migration set
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$PROJECT_REF" = "wtvjlrjjwpzfcttkrizu"
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          if [[ "$MODE" == "apply" || "$MODE" == "reconcile" ]]; then
+            if [[ "$CONFIRM_TARGET" != "$PROJECT_REF" ]]; then
+              echo "Operation blocked: confirm_target must exactly match the staging project ref."
+              exit 1
+            fi
+          fi
+          mapfile -t migrations < <(find supabase/migrations -maxdepth 1 -type f -name "*.sql" -printf "%f\n" | sort)
+          count="${#migrations[@]}"
+          if [[ "$count" -ne 59 ]]; then
+            echo "Expected exactly 59 SQL migrations; found $count."
+            exit 1
+          fi
+          versions="$(printf "%s\n" "${migrations[@]}" | cut -d_ -f1 | sort -u | wc -l | tr -d " ")"
+          if [[ "$versions" -ne 59 ]]; then
+            echo "Migration version prefixes are not unique."
+            exit 1
+          fi
+          printf "Validated %s unique migration files at source commit %s.\n" "$count" "$SOURCE_SHA"
+          printf "%s\n" "${migrations[@]}" | tail -n 4
+
+      - name: Install Supabase CLI v2
+        uses: supabase/setup-cli@v3
+        with:
+          version: v2.stable
+
+      - name: Initialize Supabase CLI project config
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -f supabase/config.toml && ! -f supabase/config.json && ! -f supabase/config.jsonc ]]; then
+            supabase init
+          fi
+          test -f supabase/config.toml -o -f supabase/config.json -o -f supabase/config.jsonc
+
+      - name: Link only to Meridian Staging
+        shell: bash
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_ACCESS_TOKEN"
+          test -n "$SUPABASE_DB_PASSWORD"
+          supabase link --project-ref "$PROJECT_REF"
+
+      - name: Show remote migration status before operation
+        shell: bash
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: supabase migration list
+
+      - name: Reconcile the nine verified bootstrap migration records
+        if: inputs.mode == 'reconcile'
+        shell: bash
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test "$PROJECT_REF" = "wtvjlrjjwpzfcttkrizu"
+
+          expected_remote="$(printf '%s\n' \
+            20261210193427 20261210193429 20261210193430 \
+            20261210193431 20261210193432 20261210193433 \
+            20261210193435 20261210193436 20261210193437 | sort)"
+          actual_remote="$(supabase migration list | awk -F'|' 'NR > 2 { v=$2; gsub(/[^0-9]/, "", v); if (v != "") print v }' | sort)"
+
+          if [[ "$actual_remote" != "$expected_remote" ]]; then
+            echo "Refusing to repair: remote migration history is not exactly the nine audited bootstrap records."
+            echo "Expected:"
+            printf '%s\n' "$expected_remote"
+            echo "Found:"
+            printf '%s\n' "$actual_remote"
+            exit 1
+          fi
+
+          for version in \
+            20261121142105 20261121142236 20261121142608 \
+            20261121142803 20261121142916 20261121142929 \
+            20261121161340 20261121161408 20261121161620; do
+            test -f "supabase/migrations/${version}_"*.sql
+          done
+
+          supabase migration repair \
+            20261210193427 20261210193429 20261210193430 \
+            20261210193431 20261210193432 20261210193433 \
+            20261210193435 20261210193436 20261210193437 \
+            --status reverted --linked --yes
+
+          supabase migration repair \
+            20261121142105 20261121142236 20261121142608 \
+            20261121142803 20261121142916 20261121142929 \
+            20261121161340 20261121161408 20261121161620 \
+            --status applied --linked --yes
+
+      - name: Verify reconciled migration history
+        if: inputs.mode == 'reconcile'
+        shell: bash
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          supabase migration list
+          echo "The nine existing schema migrations now use the repository's canonical versions."
+
+      - name: Preview pending migrations (no schema changes)
+        if: inputs.mode != 'apply'
+        shell: bash
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: supabase db push --dry-run
+
+      - name: Preview pending migrations before apply
+        if: inputs.mode == 'apply'
+        shell: bash
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: supabase db push --dry-run
+
+      - name: Apply migrations to Meridian Staging
+        if: inputs.mode == 'apply'
+        shell: bash
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: supabase db push --yes
+
+      - name: Verify migration history after apply
+        if: inputs.mode == 'apply'
+        shell: bash
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: supabase migration list
+
+      - name: State the operation performed
+        if: always()
+        shell: bash
+        run: |
+          case "$MODE" in
+            reconcile) echo "Reconcile mode only changes the migration history records for the nine audited bootstrap migrations; it does not execute their SQL." ;;
+            apply) echo "Apply mode was selected. Review the preceding migration and verification steps." ;;
+            *) echo "Dry-run mode only. No database migrations were applied." ;;
+          esac
