@@ -23,7 +23,7 @@ This update supersedes any older status statements below where they conflict. Th
 - **Dependency risk (M7):** resolved. `cross-spawn` and `minimatch` were updated in `package-lock.json`; `npm audit --audit-level=high` now reports zero vulnerabilities.
 - **Profile persistence:** a live staging test exposed and then verified the repair of a missing value in `save_profile_sections`; normalized languages, work authorization and employment preferences now save successfully.
 - **Ingestion persistence:** live staging tests exposed and verified fixes for timestamp cast precedence, boolean casting and the `job_id` enrichment variable collision. The lease-fenced batch, provenance and enrichment paths now pass rollback-only SQL tests.
-- **Automated CI:** latest main CI passed lint, all 2,128 tests (132 files), production build, TypeScript typecheck, and npm audit.
+- **Automated CI:** latest main CI passed lint, all 2,134 tests (132 files), production build, TypeScript typecheck, and npm audit.
 
 ### Remaining launch blockers
 
