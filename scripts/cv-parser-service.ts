@@ -16,10 +16,11 @@ const MAX_TOKEN_BYTES=256;
 const server=createServer(socket=>{
  let data=Buffer.alloc(0),started=false,settled=false,active=false;
  const release=()=>{if(active){active=false;activeRequests=Math.max(0,activeRequests-1);}};
- const send=(response:string)=>{if(settled)return;settled=true;socket.end(response);};
- socket.setTimeout(45000,()=>send('{"error":"timeout"}\n'));
- socket.on('error',()=>{if(!started){settled=true;release();}});
- socket.once('close',()=>{if(!started){settled=true;release();}});
+ const deadline=setTimeout(()=>send('{"error":"timeout"}\n'),45000);
+ const send=(response:string)=>{if(settled)return;settled=true;clearTimeout(deadline);socket.end(response);};
+ socket.setTimeout(15000,()=>send('{"error":"timeout"}\n'));
+ socket.on('error',()=>{clearTimeout(deadline);if(!started){settled=true;release();}});
+ socket.once('close',()=>{clearTimeout(deadline);if(!started){settled=true;release();}});
  socket.on('data',chunk=>{
   if(started||settled)return;
   data=Buffer.concat([data,chunk]);
@@ -38,6 +39,7 @@ const server=createServer(socket=>{
   if(data.length<expectedLength)return;
   if(activeRequests>=1){send('{"error":"busy"}\n');return;}
   started=true;active=true;activeRequests++;
+  socket.setTimeout(0);
   const input=data.subarray(headerStart+5);
   data=Buffer.alloc(0);
   void extractCvText(input,type===1?'pdf':'docx')
