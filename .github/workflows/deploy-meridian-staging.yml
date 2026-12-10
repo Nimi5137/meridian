@@ -54,19 +54,19 @@ jobs:
               exit 1
             fi
           fi
-          mapfile -t migrations < <(find supabase/migrations -maxdepth 1 -type f -name "*.sql" -printf "%f\\n" | sort)
+          mapfile -t migrations < <(find supabase/migrations -maxdepth 1 -type f -name "*.sql" -printf "%f\n" | sort)
           count="${#migrations[@]}"
           if [[ "$count" -ne 59 ]]; then
             echo "Expected exactly 59 SQL migrations; found $count."
             exit 1
           fi
-          versions="$(printf "%s\\n" "${migrations[@]}" | cut -d_ -f1 | sort -u | wc -l | tr -d " ")"
+          versions="$(printf "%s\n" "${migrations[@]}" | cut -d_ -f1 | sort -u | wc -l | tr -d " ")"
           if [[ "$versions" -ne 59 ]]; then
             echo "Migration version prefixes are not unique."
             exit 1
           fi
-          printf "Validated %s unique migration files at source commit %s.\\n" "$count" "$SOURCE_SHA"
-          printf "%s\\n" "${migrations[@]}" | tail -n 4
+          printf "Validated %s unique migration files at source commit %s.\n" "$count" "$SOURCE_SHA"
+          printf "%s\n" "${migrations[@]}" | tail -n 4
 
       - name: Install Supabase CLI v2
         uses: supabase/setup-cli@v3
@@ -110,7 +110,7 @@ jobs:
           set -euo pipefail
           test "$PROJECT_REF" = "wtvjlrjjwpzfcttkrizu"
 
-          expected_remote="$(printf '%s\\n' \
+          expected_remote="$(printf '%s\n' \
             20261210193427 20261210193429 20261210193430 \
             20261210193431 20261210193432 20261210193433 \
             20261210193435 20261210193436 20261210193437 | sort)"
@@ -119,9 +119,9 @@ jobs:
           if [[ "$actual_remote" != "$expected_remote" ]]; then
             echo "Refusing to repair: remote migration history is not exactly the nine audited bootstrap records."
             echo "Expected:"
-            printf '%s\\n' "$expected_remote"
+            printf '%s\n' "$expected_remote"
             echo "Found:"
-            printf '%s\\n' "$actual_remote"
+            printf '%s\n' "$actual_remote"
             exit 1
           fi
 
