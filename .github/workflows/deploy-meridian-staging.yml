@@ -1,0 +1,122 @@
+name: Deploy Meridian Staging Database
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Preview the migrations, or apply them to Meridian Staging"
+        required: true
+        type: choice
+        options:
+          - dry-run
+          - apply
+        default: dry-run
+      confirm_target:
+        description: "For apply only, enter the staging project ref exactly"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: meridian-staging-database-migrations
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Verify and deploy staging migrations
+    runs-on: ubuntu-latest
+    environment: meridian-staging
+    env:
+      PROJECT_REF: wtvjlrjjwpzfcttkrizu
+      SOURCE_SHA: 15077ff0391666dc132d3a724876a04ea83fc4d2
+      MODE: ${{ inputs.mode }}
+      CONFIRM_TARGET: ${{ inputs.confirm_target }}
+    steps:
+      - name: Check out the reviewed migration source
+        uses: actions/checkout@v4
+        with:
+          ref: 15077ff0391666dc132d3a724876a04ea83fc4d2
+          persist-credentials: false
+
+      - name: Validate immutable target and migration set
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$PROJECT_REF" = "wtvjlrjjwpzfcttkrizu"
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          if [[ "$MODE" == "apply" && "$CONFIRM_TARGET" != "$PROJECT_REF" ]]; then
+            echo "Apply blocked: confirm_target must exactly match the staging project ref."
+            exit 1
+          fi
+          mapfile -t migrations < <(find supabase/migrations -maxdepth 1 -type f -name "*.sql" -printf "%f\n" | sort)
+          count="${#migrations[@]}"
+          if [[ "$count" -ne 59 ]]; then
+            echo "Expected exactly 59 SQL migrations; found $count."
+            exit 1
+          fi
+          versions="$(printf "%s\n" "${migrations[@]}" | cut -d_ -f1 | sort -u | wc -l | tr -d " ")"
+          if [[ "$versions" -ne 59 ]]; then
+            echo "Migration version prefixes are not unique."
+            exit 1
+          fi
+          printf "Validated %s unique migration files at source commit %s.\n" "$count" "$SOURCE_SHA"
+          printf "%s\n" "${migrations[@]}" | tail -n 4
+
+      - name: Install Supabase CLI v2
+        uses: supabase/setup-cli@v3
+        with:
+          version: v2.stable
+
+      - name: Link only to Meridian Staging
+        shell: bash
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_ACCESS_TOKEN"
+          test -n "$SUPABASE_DB_PASSWORD"
+          supabase link --project-ref "$PROJECT_REF"
+
+      - name: Show remote migration status
+        shell: bash
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: supabase migration list
+
+      - name: Preview pending migrations (no database changes)
+        shell: bash
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: supabase db push --dry-run
+
+      - name: Apply migrations to Meridian Staging
+        if: inputs.mode == 'apply'
+        shell: bash
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: supabase db push --yes
+
+      - name: Verify migration history after apply
+        if: inputs.mode == 'apply'
+        shell: bash
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: supabase migration list
+
+      - name: State the operation performed
+        if: always()
+        shell: bash
+        run: |
+          if [[ "$MODE" == "apply" ]]; then
+            echo "Apply mode was selected. Review the preceding migration and verification steps."
+          else
+            echo "Dry-run mode only. No database migrations were applied."
+          fi
