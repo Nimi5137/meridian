@@ -79,6 +79,20 @@ The following checks passed on main after the dependency remediation:
 
 The dependency fix updated only `package-lock.json`, patching `cross-spawn` and `minimatch`.
 
+## Web hosting investigation
+
+A Vercel project named `meridian-staging` exists:
+- Project ID: `prj_ilmGCxTXdGOMDZPAGrbBOfWdcrZV`
+- Team: Hobby plan, SSO protection enabled for deployments.
+- Node.js: 22.x.
+- Preview/Development have the staging Supabase URL and publishable key.
+- The initial deployment failed with `git_info_fail`; the Vercel team currently has no GitHub namespace/installation available, so the repository is not connected. No live web deployment resulted.
+- GitHub branch `staging` was created from the CI-verified main commit `4c66d80f387c1cad78bf9eabbce1a0723501944f`.
+
+Before connecting GitHub in Vercel, set the project's **Production Branch** to `staging`. This prevents pushes to `main` from deploying to the staging project's production target. Then connect the GitHub App to `Nimi5137/meridian` and grant access to this repository. Do not connect it until the branch setting is confirmed.
+
+Vercel can host the Next.js web application, but it cannot host the current local Unix-socket ClamAV and isolated parser services inside serverless functions. CV upload remains fail-closed until those services are hosted in a container-capable environment or the transport is redesigned as authenticated network services. The Railway integration is a candidate for the container-host path.
+
 ## Important limitations — staging is not launch-ready
 
 The database being deployed does not mean the product has been validated end to end.
