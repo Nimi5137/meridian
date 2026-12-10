@@ -94,6 +94,7 @@ const MIGRATIONS = [
   'supabase/migrations/2026112133200_notification_dedup.sql',
   'supabase/migrations/20261210220000_fix_profile_preferences_save.sql',
   'supabase/migrations/20261210230000_fix_ingestion_timestamp_casts.sql',
+  'supabase/migrations/20261210233000_fix_ingestion_job_id_ambiguity.sql',
 ];
 
 /** Split a SQL script into top-level statements (respecting $$ and quotes). */
@@ -437,6 +438,17 @@ describe('backend-sprint migration DDL executes cleanly', () => {
     expect(src).toMatch(/\(enr->>'enriched_at'\)::timestamptz/);
     expect(src).toMatch(/coalesce\(\(job_elem->>'active'\)::boolean, true\)/);
     expect(src).not.toMatch(/->>'[^']+'::timestamptz/);
+  });
+
+  it('ingestion batch RPC uses an unambiguous canonical job id variable', () => {
+    const src = readFileSync(
+      'supabase/migrations/20261210233000_fix_ingestion_job_id_ambiguity.sql',
+      'utf8',
+    );
+    expect(src).toMatch(/canonical_job_id uuid/);
+    expect(src).toMatch(/returning id into canonical_job_id/);
+    expect(src).toMatch(/on conflict \(job_id, content_hash\)/);
+    expect(src).not.toMatch(/\bjob_id uuid;/);
   });
 
 });
