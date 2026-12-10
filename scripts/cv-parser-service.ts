@@ -16,9 +16,8 @@ const MAX_TOKEN_BYTES=256;
 const server=createServer(socket=>{
  let data=Buffer.alloc(0),started=false,settled=false,active=false;
  const release=()=>{if(active){active=false;activeRequests=Math.max(0,activeRequests-1);}};
- let deadline:ReturnType<typeof setTimeout>|undefined;
- const send=(response:string)=>{if(settled)return;settled=true;if(deadline)clearTimeout(deadline);socket.end(response);};
- deadline=setTimeout(()=>send('{"error":"timeout"}\n'),45000);
+ const deadline=setTimeout(()=>{if(settled)return;settled=true;socket.end('{"error":"timeout"}\n');},45000);
+ const send=(response:string)=>{if(settled)return;settled=true;clearTimeout(deadline);socket.end(response);};
  socket.setTimeout(15000,()=>send('{"error":"timeout"}\n'));
  socket.on('error',()=>{clearTimeout(deadline);if(!started){settled=true;release();}});
  socket.once('close',()=>{clearTimeout(deadline);if(!started){settled=true;release();}});
