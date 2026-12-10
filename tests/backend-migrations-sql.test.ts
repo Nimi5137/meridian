@@ -92,6 +92,7 @@ const MIGRATIONS = [
   'supabase/migrations/2026112133000_gdpr_export_completeness.sql',
   'supabase/migrations/2026112133100_fix_ai_task_finish_column.sql',
   'supabase/migrations/2026112133200_notification_dedup.sql',
+  'supabase/migrations/20261210220000_fix_profile_preferences_save.sql',
 ];
 
 /** Split a SQL script into top-level statements (respecting $$ and quotes). */
@@ -413,4 +414,16 @@ describe('backend-sprint migration DDL executes cleanly', () => {
     expect(fn).toMatch(/do nothing/);
     expect(src).toMatch(/grant execute on function public\.notify_user/);
   });
+  it('profile preference RPCs populate every normalized preference field', () => {
+    const src = readFileSync(
+      'supabase/migrations/20261210220000_fix_profile_preferences_save.sql',
+      'utf8',
+    );
+    // remote_preference is a required target column and must have a matching
+    // expression in VALUES; workplace_type is the fallback in the current UI model.
+    expect(src).toMatch(/coalesce\(p_employment_preferences->>'remote_preference',\s*p_employment_preferences->>'workplace_type',''\)/);
+    expect(src).toMatch(/remote_preference = excluded\.remote_preference/);
+    expect(src).toMatch(/coalesce\(row\.employment_preferences->>'remote_preference',\s*row\.employment_preferences->>'workplace_type',''\)/);
+  });
+
 });
