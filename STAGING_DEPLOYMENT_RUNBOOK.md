@@ -156,9 +156,11 @@ Do not add production credentials to this staging project. Configure staging-onl
 
 ## CV scanner/parser topology constraint
 
-The current application clients use local Unix sockets (`CV_SCANNER_SOCKET`, `CV_PARSER_SOCKET`). Unix sockets are filesystem-local; independent Railway services cannot connect to another service's socket. The existing `services/cv-parser/Dockerfile` therefore cannot simply be deployed as a separate Railway service and expected to work with the Next.js app.
+At the time of the original implementation, the web app and parser used local Unix sockets, which cannot cross Railway service boundaries. The branch `feat/railway-cv-private-transport` now proposes a private TCP design: ClamAV on port 3310 using its native `INSTREAM` protocol, and the parser on port 8081 using a shared-token handshake. The target topology and controls are specified in `CV_SECURITY.md`.
 
-Before deploying CV services, redesign the transport for private service-to-service networking and authentication, or deliberately package all processes in one container with a documented security model. Prefer separate, private-only services with authenticated requests and explicit resource limits. Never expose ClamAV or the parser on a public domain. Until the new transport is implemented and tested, keep CV uploads fail-closed.
+Railway private networking supports internal TCP service-to-service traffic over encrypted WireGuard tunnels and isolates networks by project/environment. The intended internal hostnames are `clamav.railway.internal` and `cv-parser.railway.internal`. Neither service may have a public domain or TCP proxy. The parser token must be a unique staging secret stored only in the web and parser service secret stores.
+
+This transport refactor is not yet merged or deployed. Keep CV uploads fail-closed until CI passes, all services are deployed privately, parser resource limits are verified, and the complete upload → scan → store → extract journey passes.
 
 ## Vercel connection state
 
