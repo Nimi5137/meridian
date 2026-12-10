@@ -47,6 +47,8 @@ The web service also needs its ordinary staging Supabase URL, publishable key, s
 
 ### Parser service variables
 
+- Railway service name: `cv-parser`.
+- Set the service root directory to the repository root (`/`) and the Dockerfile path to `services/cv-parser/Dockerfile`; the Dockerfile intentionally copies the root `package.json` and lockfile.
 - `CV_PARSER_HOST=0.0.0.0`
 - `CV_PARSER_PORT=8081`
 - `CV_PARSER_TOKEN=<the same unique random secret>`
