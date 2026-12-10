@@ -8,7 +8,7 @@ The intended staging topology is three separate services in the same Railway pro
 
 1. `meridian-web` — Next.js application. Holds the Supabase service-role credential and the parser shared token.
 2. `clamav` — official ClamAV daemon image `clamav/clamav:1.4.7`. Accepts ClamAV `INSTREAM` traffic on private TCP port 3310. It has no public domain.
-3. `cv-parser` — the dedicated parser image in `services/cv-parser/Dockerfile`. Accepts the authenticated Meridian parser protocol on private TCP port 8081. It has no public domain and receives no Supabase, AI, Stripe, OAuth, or application credentials.
+3. `cv-parser` — the dedicated parser image in `services/cv-parser/Dockerfile`. Accepts the authenticated Meridian parser protocol on private TCP port 8081. It has no public domain and receives no Supabase, AI, Stripe, OAuth, or service-role credentials; it receives only the parser shared token.
 
 Railway private networking provides per-project/per-environment internal DNS and encrypted WireGuard service-to-service traffic. The intended internal endpoints are:
 
