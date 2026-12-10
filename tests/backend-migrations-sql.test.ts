@@ -95,6 +95,7 @@ const MIGRATIONS = [
   'supabase/migrations/20261210220000_fix_profile_preferences_save.sql',
   'supabase/migrations/20261210230000_fix_ingestion_timestamp_casts.sql',
   'supabase/migrations/20261210233000_fix_ingestion_job_id_ambiguity.sql',
+  'supabase/migrations/20261210240000_enforce_cv_upload_scan_boundary.sql',
 ];
 
 /** Split a SQL script into top-level statements (respecting $$ and quotes). */
@@ -449,6 +450,14 @@ describe('backend-sprint migration DDL executes cleanly', () => {
     expect(src).toMatch(/returning id into canonical_job_id/);
     expect(src).toMatch(/on conflict \(job_id, content_hash\)/);
     expect(src).not.toMatch(/\bjob_id uuid;/);
+  });
+
+  it('CV storage writes cannot bypass the malware-scanned server action', () => {
+    const src = readFileSync(
+      'supabase/migrations/20261210240000_enforce_cv_upload_scan_boundary.sql',
+      'utf8',
+    );
+    expect(src).toMatch(/drop policy if exists career_document_insert on storage\.objects/i);
   });
 
 });
