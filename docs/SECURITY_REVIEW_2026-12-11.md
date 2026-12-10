@@ -11,7 +11,7 @@ Reviewed:
 - Existing follow-up issue #14.
 - Existing CV security architecture in `CV_SECURITY.md`.
 
-No SQL was changed or applied. No production project was accessed or changed.
+No SQL was applied to the live database. PR #18 proposes a canonical migration and regression tests for SEC-03; its migration-equivalent logic was exercised inside a transaction and rolled back. No production project was accessed or changed.
 
 ## Executive summary
 
@@ -52,7 +52,7 @@ The current loop uses `EXIT WHEN key = ANY(sensitive)`, which stops the entire o
 
 **Impact:** event details may retain nested PII or omit unrelated safe keys depending on key order. This is a privacy/logging hygiene issue.
 
-**Recommended fix:** replace the sanitizer with a recursive depth-, item-, string- and serialized-size-bounded sanitizer. Drop sensitive keys at every object depth; truncate or omit oversized values; never log free-form CV, cover-letter, address, email, phone, credentials or token content. Keep the helper inaccessible to client roles.
+**Proposed patch in PR #18:** replace the sanitizer with a recursive depth-, item-, string- and serialized-size-bounded sanitizer. Drop sensitive keys at every object depth; truncate or omit oversized values; never log free-form CV, cover-letter, address, email, phone, credentials or token content. Keep the helper inaccessible to client roles. The migration-equivalent SQL and assertions passed in a staging transaction that was rolled back; the canonical migration remains unapplied pending complete CI and review.
 
 **Required tests:** sensitive key first/middle/last; nested object; object inside array; case variants; oversized string/object; excessive nesting; safe keys retained independent of key order.
 
