@@ -1,7 +1,7 @@
 # Meridian — Staging Deployment and Verification Runbook
 
 **Status verified:** 2026-12-10  
-**Main commit at verification:** `70228603f54e4ffbf5702251828402ea37b13138`  
+**Main commit at verification:** `8c6f8caf8dd5978c2b1f6dcf7a9bcecdd02e3b4f`  
 **Staging project:** `wtvjlrjjwpzfcttkrizu` (`Meridian Staging`, `eu-west-1`, PostgreSQL 17)  
 **Staging URL:** `https://wtvjlrjjwpzfcttkrizu.supabase.co`
 
@@ -72,7 +72,7 @@ The following checks passed on main after the dependency remediation:
 
 - `npm ci`
 - ESLint
-- Vitest: **2,136 tests across 132 test files**
+- Vitest: **2,138 tests across 132 test files**
 - Next.js production build
 - TypeScript typecheck
 - `npm audit --audit-level=high`: **0 vulnerabilities**
@@ -87,7 +87,7 @@ A Vercel project named `meridian-staging` exists:
 - Node.js: 22.x.
 - Preview/Development have the staging Supabase URL and publishable key.
 - The initial deployment failed with `git_info_fail`; the Vercel team currently has no GitHub namespace/installation available, so the repository is not connected. No live web deployment resulted.
-- GitHub branch `staging` was created from the CI-verified main commit `4c66d80f387c1cad78bf9eabbce1a0723501944f`.
+- GitHub branch `staging` was created from the CI-verified main commit `8c6f8caf8dd5978c2b1f6dcf7a9bcecdd02e3b4f`.
 
 Before connecting GitHub in Vercel, set the project's **Production Branch** to `staging`. This prevents pushes to `main` from deploying to the staging project's production target. Then connect the GitHub App to `Nimi5137/meridian` and grant access to this repository. Do not connect it until the branch setting is confirmed.
 
@@ -150,7 +150,7 @@ A separate private Railway project exists for the container-host path:
 | Environment ID | `841cf809-f886-4e2e-855f-315294af9374` |
 | Services | **0** |
 
-The initial repository-backed deployment was refused because Railway's GitHub App could not read `Nimi5137/meridian`. No Railway service or deployment was created. To proceed, grant Railway's GitHub App access to this repository in Railway's GitHub integration settings, then retry from branch `railway/staging`. That branch was created from main commit `70228603f54e4ffbf5702251828402ea37b13138`.
+The initial repository-backed deployment was refused because Railway's GitHub App could not read `Nimi5137/meridian`. No Railway service or deployment was created. To proceed, grant Railway's GitHub App access to this repository in Railway's GitHub integration settings, then retry from branch `railway/staging`. That branch was created from main commit `8c6f8caf8dd5978c2b1f6dcf7a9bcecdd02e3b4f`.
 
 Do not add production credentials to this staging project. Configure staging-only secrets only after the service topology and deployment source are reviewed.
 
