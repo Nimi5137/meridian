@@ -1,7 +1,7 @@
 # Meridian — Staging Deployment and Verification Runbook
 
 **Status verified:** 2026-12-10  
-**Main commit at verification:** `6dc85efaf07c2addfce8dc4caa08b09b8049bd64`  
+**Main commit at verification:** `4c66d80f387c1cad78bf9eabbce1a0723501944f`  
 **Staging project:** `wtvjlrjjwpzfcttkrizu` (`Meridian Staging`, `eu-west-1`, PostgreSQL 17)  
 **Staging URL:** `https://wtvjlrjjwpzfcttkrizu.supabase.co`
 
@@ -72,7 +72,7 @@ The following checks passed on main after the dependency remediation:
 
 - `npm ci`
 - ESLint
-- Vitest: **2,128 tests across 132 test files**
+- Vitest: **2,136 tests across 132 test files**
 - Next.js production build
 - TypeScript typecheck
 - `npm audit --audit-level=high`: **0 vulnerabilities**
