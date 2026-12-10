@@ -58,7 +58,7 @@ function mockDb(opts: {
         if (table === 'profiles') data = opts.profileData ?? [];
         else if (table === 'career_entries') data = opts.entriesData ?? [];
         else if (table === 'job_matches') data = opts.matchesData ?? [];
-        else if (table === 'agent_messages') data = opts.priorMessages ?? [];
+        else if (table === 'agent_messages') data = [...(opts.priorMessages ?? [])].reverse();
         resolve({ data, error: null });
       }),
     };
