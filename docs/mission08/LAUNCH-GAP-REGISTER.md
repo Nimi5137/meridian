@@ -24,7 +24,7 @@ This update supersedes any older status statements below where they conflict. Th
 - **Profile persistence:** a live staging test exposed and then verified the repair of a missing value in `save_profile_sections`; normalized languages, work authorization and employment preferences now save successfully.
 - **Ingestion persistence:** live staging tests exposed and verified fixes for timestamp cast precedence, boolean casting and the `job_id` enrichment variable collision. The lease-fenced batch, provenance and enrichment paths now pass rollback-only SQL tests.
 - **CV Storage bypass:** resolved for new writes. Authenticated direct inserts into the private CV bucket are denied; the server action now uses its server-only service-role client only after a clean malware-scan verdict. Scanner/parser deployment remains a separate blocker.
-- **Automated CI:** latest main CI passed lint, all 2,136 tests (132 files), production build, TypeScript typecheck, and npm audit.
+- **Automated CI:** latest main CI passed lint, all 2,138 tests (132 files), production build, TypeScript typecheck, and npm audit.
 
 ### Remaining launch blockers
 
@@ -33,7 +33,7 @@ This update supersedes any older status statements below where they conflict. Th
 - **C3 — Notifications:** in-app notification schema/RPCs exist, but real email delivery and reminder/follow-up scheduling are not verified.
 - **C4 — Personalized live opportunity feed:** still incomplete in staging. The database currently has zero job-board configurations and zero job records; a live ingestion run and ranking/feed validation remain required.
 - **C5 — Live integrations:** still blocked pending real staging configuration and authenticated tests for Supabase Auth/email, AI, job sources, Stripe, Google and Microsoft OAuth. A Vercel `meridian-staging` project exists and is SSO-protected, but its first deployment failed with `git_info_fail` because the Vercel team has no GitHub App namespace/installation for this repository. A dedicated GitHub `staging` branch exists; connect GitHub and set it as the Vercel project's Production Branch before enabling deployments.
-- **H2 — CV security boundary:** authenticated direct writes to the private CV bucket are now denied and the server action writes with the service role only after a clean scanner verdict. Hosted ClamAV/parser services and real upload/extraction still need deployment and adversarial verification. Vercel serverless functions cannot host the current local Unix-socket services; use a container host or redesign the scanner/parser transport.
+- **H2 — CV security boundary:** authenticated direct writes to the private CV bucket are now denied and the server action writes with the service role only after a clean scanner verdict. Hosted ClamAV/parser services and real upload/extraction still need deployment and adversarial verification. Vercel serverless functions cannot host the original local Unix-socket services. A follow-up branch proposes private TCP services for Railway; the refactor and hosted validation remain open.
 - **H5 — Authenticated browser E2E and concurrency:** still incomplete. Unit/integration tests are not a substitute for browser journeys against a deployed staging app.
 - **H6 — Scheduler/monitoring:** scheduled ingestion is opt-in and not verified running; monitoring and alerting still need operational setup.
 - **H8 — Privacy/legal:** legal notices, retention policy, provider data-processing review and complete live GDPR export/erasure verification remain necessary.
