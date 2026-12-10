@@ -37,7 +37,7 @@ jobs:
       CONFIRM_TARGET: ${{ inputs.confirm_target }}
     steps:
       - name: Check out the reviewed migration source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: 50892912a09287ebb795aa3e8509485e0b996ffd
           persist-credentials: false
@@ -98,7 +98,7 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-        run: supabase migration list
+        run: supabase migration list --linked
 
       - name: Reconcile the nine verified bootstrap migration records
         if: inputs.mode == 'reconcile'
@@ -114,7 +114,7 @@ jobs:
             20261210193427 20261210193429 20261210193430 \
             20261210193431 20261210193432 20261210193433 \
             20261210193435 20261210193436 20261210193437 | sort)"
-          actual_remote="$(supabase migration list | awk -F'|' 'NR > 2 { v=$2; gsub(/[^0-9]/, "", v); if (v != "") print v }' | sort)"
+          actual_remote="$(supabase migration list --linked | awk -F'|' 'NR > 2 { v=$2; gsub(/[^0-9]/, "", v); if (v != "") print v }' | sort)"
 
           if [[ "$actual_remote" != "$expected_remote" ]]; then
             echo "Refusing to repair: remote migration history is not exactly the nine audited bootstrap records."
@@ -152,7 +152,7 @@ jobs:
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
         run: |
           set -euo pipefail
-          supabase migration list
+          supabase migration list --linked
           echo "The nine existing schema migrations now use the repository's canonical versions."
 
       - name: Preview pending migrations (no schema changes)
@@ -161,7 +161,7 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-        run: supabase db push --dry-run
+        run: supabase db push --dry-run --linked
 
       - name: Preview pending migrations before apply
         if: inputs.mode == 'apply'
@@ -169,7 +169,7 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-        run: supabase db push --dry-run
+        run: supabase db push --dry-run --linked
 
       - name: Apply migrations to Meridian Staging
         if: inputs.mode == 'apply'
@@ -177,7 +177,7 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-        run: supabase db push --yes
+        run: supabase db push --yes --linked
 
       - name: Verify migration history after apply
         if: inputs.mode == 'apply'
@@ -185,7 +185,7 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-        run: supabase migration list
+        run: supabase migration list --linked
 
       - name: State the operation performed
         if: always()
