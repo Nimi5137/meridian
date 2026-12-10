@@ -101,7 +101,13 @@ export default async function AgentPage() {
       .eq('user_id', user.id)
       .order('created_at', { ascending: false })
       .limit(20),
-    db.rpc('list_agent_conversation'),
+    db
+      .from('agent_messages')
+      .select('role,text,grounding,provider,model,created_at')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .limit(10),
   ]);
 
   const profile = profileFromRaw((profileRow.data ?? null) as Record<string, unknown> | null);
@@ -141,7 +147,7 @@ export default async function AgentPage() {
     Array.isArray(conversation.data) &&
     conversation.data.length > 0
   ) {
-    initialTurns = (conversation.data as Array<Record<string, unknown>>)
+    initialTurns = ([...conversation.data].reverse() as Array<Record<string, unknown>>)
       .filter((row) => row.role === 'user' || row.role === 'agent')
       .map((row) => ({
         role: row.role as AgentTurn['role'],
