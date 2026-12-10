@@ -110,7 +110,7 @@ begin
   -- Licenses
   delete from public.profile_licenses where user_id = uid;
   insert into public.profile_licenses(user_id, name, authority, issue_date, expiry_date, verified, source, updated_at)
-  select uid, l->>'name', coalesce(l->>'authority',''), l->>'issue_date'::date, l->>'expires_at'::date,
+  select uid, l->>'name', coalesce(l->>'authority',''), (l->>'issue_date')::date, (l->>'expires_at')::date,
     (l->>'verified')::boolean, 'user', clock_timestamp()
   from jsonb_array_elements(p_licenses) l
   where l->>'name' is not null;
@@ -118,7 +118,7 @@ begin
   -- Certifications
   delete from public.profile_certifications where user_id = uid;
   insert into public.profile_certifications(user_id, name, authority, issue_date, expiry_date, verified, source, updated_at)
-  select uid, c->>'name', coalesce(c->>'authority',''), c->>'issue_date'::date, c->>'expires_at'::date,
+  select uid, c->>'name', coalesce(c->>'authority',''), (c->>'issue_date')::date, (c->>'expires_at')::date,
     (c->>'verified')::boolean, 'user', clock_timestamp()
   from jsonb_array_elements(p_certifications) c
   where c->>'name' is not null;
@@ -177,17 +177,16 @@ begin
     'languages','licenses','certifications','work_authorization',
     'employment_preferences','salary_expectations','career_goals','additional_qualifications'
   ] loop
-    if created or old_values->section is distinct from
-      case section
-        when 'languages' then p_languages
-        when 'licenses' then p_licenses
-        when 'certifications' then p_certifications
-        when 'work_authorization' then p_work_authorization
-        when 'employment_preferences' then p_employment_preferences
-        when 'salary_expectations' then to_jsonb(coalesce(p_salary_expectations, ''))
-        when 'career_goals' then to_jsonb(coalesce(p_career_goals, ''))
-        when 'additional_qualifications' then to_jsonb(coalesce(p_additional_qualifications, ''))
-      end then
+    if created
+      or (section = 'languages' and old_values->'languages' is distinct from p_languages)
+      or (section = 'licenses' and old_values->'licenses' is distinct from p_licenses)
+      or (section = 'certifications' and old_values->'certifications' is distinct from p_certifications)
+      or (section = 'work_authorization' and old_values->'work_authorization' is distinct from p_work_authorization)
+      or (section = 'employment_preferences' and old_values->'employment_preferences' is distinct from p_employment_preferences)
+      or (section = 'salary_expectations' and old_values->'salary_expectations' is distinct from to_jsonb(coalesce(p_salary_expectations, '')))
+      or (section = 'career_goals' and old_values->'career_goals' is distinct from to_jsonb(coalesce(p_career_goals, '')))
+      or (section = 'additional_qualifications' and old_values->'additional_qualifications' is distinct from to_jsonb(coalesce(p_additional_qualifications, '')))
+    then
       insert into public.profile_field_sources(user_id, field, source, import_id, recorded_at)
       values (uid, section, 'manual', null, clock_timestamp())
       on conflict (user_id, field) do update
@@ -220,13 +219,13 @@ begin
 
   delete from public.profile_licenses where user_id = uid;
   insert into public.profile_licenses(user_id, name, expiry_date, verified, source, updated_at)
-  select uid, l->>'name', l->>'expires_at'::date, (l->>'verified')::boolean, 'import', clock_timestamp()
+  select uid, l->>'name', (l->>'expires_at')::date, (l->>'verified')::boolean, 'import', clock_timestamp()
   from jsonb_array_elements(coalesce(row.licenses,'[]'::jsonb)) l
   where l->>'name' is not null;
 
   delete from public.profile_certifications where user_id = uid;
   insert into public.profile_certifications(user_id, name, expiry_date, verified, source, updated_at)
-  select uid, c->>'name', c->>'expires_at'::date, (c->>'verified')::boolean, 'import', clock_timestamp()
+  select uid, c->>'name', (c->>'expires_at')::date, (c->>'verified')::boolean, 'import', clock_timestamp()
   from jsonb_array_elements(coalesce(row.certifications,'[]'::jsonb)) c
   where c->>'name' is not null;
 
