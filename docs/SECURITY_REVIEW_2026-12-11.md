@@ -15,8 +15,8 @@ No SQL was changed or applied. No production project was accessed or changed.
 
 ## Executive summary
 
-- Supabase currently reports **22 public SECURITY DEFINER functions executable by the authenticated role**. This is a warning requiring function-by-function intent review, not proof that all 22 are exploitable.
-- The reviewed functions use an empty `search_path` and check `auth.uid()` in the inspected definitions. The prior catalog review found no public SECURITY DEFINER function executable by `anon`.
+- A fresh catalog query found **22 public SECURITY DEFINER functions executable by `authenticated` and zero executable by `anon`**. Supabase's advisor reports 22 affected entries. This is a warning requiring function-by-function intent review, not proof that all 22 are exploitable.
+- All catalogued public SECURITY DEFINER functions set an empty `search_path`. User-facing functions reviewed here check `auth.uid()`; service-role-only functions use separate trusted callers. A full function-by-function ownership review is still required.
 - No cross-user data access exploit was demonstrated in this review.
 - The most concrete issues are forged agent-role messages, unbounded conversation aggregation, incorrect/non-recursive PII filtering in `log_event`, and incomplete size/type bounds in AI/profile RPCs.
 - Staging has no user or application data to use for realistic end-to-end testing. The health advisor returned no health issues; this does not establish application readiness.
@@ -112,8 +112,10 @@ Flagged functions include:
 - `save_profile_sections`
 - `save_profile_skills`
 - `sync_profile_sections`
+- `transition_application_status`
+- `update_career_entry_if_unchanged`
 
-The advisor reports 22 affected entries; the list above reflects the function names returned in the current detailed output. Re-query the advisor before closing the review to reconcile the count and any omitted entries.
+The independent catalog query confirmed 22 unique public SECURITY DEFINER functions executable by `authenticated`, with none executable by `anon`.
 
 ## Existing controls observed
 
