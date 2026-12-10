@@ -87,6 +87,7 @@ export async function askCareerAgent(
       .select('role,text,grounding,provider,model')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
       .limit(10);
     if (!loaded.error && Array.isArray(loaded.data) && loaded.data.length > 0) {
       priorTurns.length = 0;
