@@ -28,7 +28,7 @@ begin
   end if;
   select jsonb_build_object(
     'exported_at', to_jsonb(now()),
-    'profiles', to_jsonb(select array_agg(row_to_json(r)) from (select * from public.profiles where user_id = p_user_id) r),
+    'profiles', to_jsonb((select array_agg(row_to_json(r)) from (select * from public.profiles where user_id = p_user_id) r)),
     'profile_skills', to_jsonb((select array_agg(row_to_json(r)) from (select * from public.profile_skills where user_id = p_user_id) r)),
     'profile_languages', to_jsonb((select array_agg(row_to_json(r)) from (select * from public.profile_languages where user_id = p_user_id) r)),
     'profile_work_authorizations', to_jsonb((select array_agg(row_to_json(r)) from (select * from public.profile_work_authorizations where user_id = p_user_id) r)),
