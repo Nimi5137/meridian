@@ -1,7 +1,7 @@
 # Meridian — Staging Deployment and Verification Runbook
 
 **Status verified:** 2026-12-10  
-**Main commit at verification:** `4c66d80f387c1cad78bf9eabbce1a0723501944f`  
+**Main commit at verification:** `70228603f54e4ffbf5702251828402ea37b13138`  
 **Staging project:** `wtvjlrjjwpzfcttkrizu` (`Meridian Staging`, `eu-west-1`, PostgreSQL 17)  
 **Staging URL:** `https://wtvjlrjjwpzfcttkrizu.supabase.co`
 
@@ -136,3 +136,30 @@ Do not claim launch readiness until the relevant items above have been tested an
 ---
 **Last verified by:** read-only GitHub/Supabase inspection plus rollback-only live staging SQL tests.  
 **Production project was not accessed for modification.**
+
+
+## Railway staging environment — verified 2026-12-10
+
+A separate private Railway project exists for the container-host path:
+
+| Item | Value |
+|---|---|
+| Project | `Meridian Staging` |
+| Project ID | `76462173-0263-4145-a9e3-9627e7e1db29` |
+| Environment | `staging` |
+| Environment ID | `841cf809-f886-4e2e-855f-315294af9374` |
+| Services | **0** |
+
+The initial repository-backed deployment was refused because Railway's GitHub App could not read `Nimi5137/meridian`. No Railway service or deployment was created. To proceed, grant Railway's GitHub App access to this repository in Railway's GitHub integration settings, then retry from branch `railway/staging`. That branch was created from main commit `70228603f54e4ffbf5702251828402ea37b13138`.
+
+Do not add production credentials to this staging project. Configure staging-only secrets only after the service topology and deployment source are reviewed.
+
+## CV scanner/parser topology constraint
+
+The current application clients use local Unix sockets (`CV_SCANNER_SOCKET`, `CV_PARSER_SOCKET`). Unix sockets are filesystem-local; independent Railway services cannot connect to another service's socket. The existing `services/cv-parser/Dockerfile` therefore cannot simply be deployed as a separate Railway service and expected to work with the Next.js app.
+
+Before deploying CV services, redesign the transport for private service-to-service networking and authentication, or deliberately package all processes in one container with a documented security model. Prefer separate, private-only services with authenticated requests and explicit resource limits. Never expose ClamAV or the parser on a public domain. Until the new transport is implemented and tested, keep CV uploads fail-closed.
+
+## Vercel connection state
+
+The existing `meridian-staging` Vercel project was inspected through the connected account. It is not live; its latest deployment is in `ERROR`. The Vercel team currently has no GitHub namespace or linked Git projects, so the repository is not connected. Do not treat the Vercel project as a working staging deployment.
