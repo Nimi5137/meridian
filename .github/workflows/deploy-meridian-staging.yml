@@ -162,7 +162,7 @@ jobs:
           echo "The nine existing schema migrations now use the repository's canonical versions."
 
       - name: Preview pending migrations (no schema changes)
-        if: inputs.mode != 'apply'
+        if: env.MODE != 'apply'
         shell: bash
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
@@ -170,7 +170,7 @@ jobs:
         run: supabase db push --dry-run --linked
 
       - name: Preview pending migrations before apply
-        if: inputs.mode == 'apply'
+        if: env.MODE == 'apply'
         shell: bash
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
@@ -178,7 +178,7 @@ jobs:
         run: supabase db push --dry-run --linked
 
       - name: Apply migrations to Meridian Staging
-        if: inputs.mode == 'apply'
+        if: env.MODE == 'apply'
         shell: bash
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
@@ -186,7 +186,7 @@ jobs:
         run: supabase db push --yes --linked
 
       - name: Verify migration history after apply
-        if: inputs.mode == 'apply'
+        if: env.MODE == 'apply'
         shell: bash
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
