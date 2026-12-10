@@ -45,8 +45,9 @@ Hard rules:
  * deterministic fact from AI interpretation.
  *
  * Durable history: conversation turns are persisted to the
- * `agent_conversations` / `agent_messages` tables via the SECURITY DEFINER
- * RPCs (append_agent_message, list_agent_conversation). The client passes the
+ * `agent_conversations` / `agent_messages` tables. New turns use the
+ * user-scoped append RPC; recent history is read directly through the
+ * authenticated user's RLS-protected table query. The client passes the
  * previous state for immediate rendering, but the server also loads the
  * persisted conversation and appends to it, so history survives page
  * reloads and navigation. The `previous` argument is used as a fallback only
@@ -63,7 +64,7 @@ export async function askCareerAgent(
     return { ...previous, message: 'Please enter a question for the Career Agent.' };
   }
 
-  // Load the persisted conversation so history is durable across sessions.
+  // Load a bounded persisted conversation window so history survives sessions.
   // Best-effort: a DB read failure falls back to the client-passed `previous`
   // state rather than blocking the conversation.
   const priorTurns: AgentTurn[] = Array.isArray(previous.turns)
