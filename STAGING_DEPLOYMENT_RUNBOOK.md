@@ -51,7 +51,7 @@ The following tests ran against the hosted PostgreSQL staging database in explic
 - All 18 repository SQL smoke fixtures passed on staging; each fixture used a rollback-only transaction.
 - Duplicate application creation was rejected.
 - The AI request limit allowed the configured first ten requests and rejected the next.
-- Storage object policies allowed an owner-prefix write/read and rejected a different user's prefix.
+- Authenticated users can read their own CV object metadata but cannot insert directly; the server action writes through service role only after a clean scanner verdict.
 
 The storage bucket is private. The effective storage policies are scoped to `authenticated` and to the first path segment matching `auth.uid()`.
 
