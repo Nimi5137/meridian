@@ -106,6 +106,7 @@ export default async function AgentPage() {
       .select('role,text,grounding,provider,model,created_at')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
       .limit(10),
   ]);
 
