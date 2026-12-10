@@ -63,6 +63,7 @@ const LOCAL_ONLY = [
   '20261210220000_fix_profile_preferences_save.sql',
   '20261210230000_fix_ingestion_timestamp_casts.sql',
   '20261210233000_fix_ingestion_job_id_ambiguity.sql',
+  '20261210240000_enforce_cv_upload_scan_boundary.sql',
 ];
 
 function readMigration(name: string): string {
