@@ -1,20 +1,50 @@
-/** Run only inside the documented isolated container, with no credentials or network access. */
+/** Run only as a private Railway service; never expose a public domain or pass application credentials. */
 import {createServer} from 'node:net';
-import {chmodSync} from 'node:fs';
+import {timingSafeEqual} from 'node:crypto';
 import {extractCvText} from '../src/lib/cv/extract-text';
 
-const path=process.env.CV_PARSER_SOCKET;
-if(!path||!path.startsWith('/')||path.includes('\0')||path.length>100)throw new Error('CV_PARSER_SOCKET must be an absolute Unix socket path');
-let busy=false;
+const host=process.env.CV_PARSER_HOST??'0.0.0.0';
+const port=Number(process.env.CV_PARSER_PORT??'8081');
+const token=process.env.CV_PARSER_TOKEN??'';
+const tokenBytes=Buffer.from(token,'utf8');
+if(!Number.isInteger(port)||port<1||port>65535)throw new Error('CV_PARSER_PORT must be a valid TCP port');
+if(tokenBytes.length<32||tokenBytes.length>256)throw new Error('CV_PARSER_TOKEN must contain 32–256 UTF-8 bytes');
+
+let activeRequests=0;
+const MAX_BYTES=4*1024*1024;
+const MAX_TOKEN_BYTES=256;
 const server=createServer(socket=>{
- if(busy){socket.end('{"error":"busy"}\n');return;}busy=true;let released=false,started=false;let data=Buffer.alloc(0);
- const release=()=>{if(!released){released=true;busy=false;}};
- socket.setTimeout(15000,()=>socket.destroy());socket.on('error',()=>{});socket.once('close',()=>{if(!started)release();});
+ let data=Buffer.alloc(0),started=false,settled=false,active=false;
+ const release=()=>{if(active){active=false;activeRequests=Math.max(0,activeRequests-1);}};
+ const send=(response:string)=>{if(settled)return;settled=true;socket.end(response);};
+ socket.setTimeout(45000,()=>send('{"error":"timeout"}\\n'));
+ socket.on('error',()=>{if(!started){settled=true;release();}});
+ socket.once('close',()=>{if(!started){settled=true;release();}});
  socket.on('data',chunk=>{
-  if(started)return;data=Buffer.concat([data,chunk]);if(data.length<5)return;
-  const type=data[0],length=data.readUInt32BE(1);if((type!==1&&type!==2)||length===0||length>4*1024*1024||data.length>length+5){socket.end('{"error":"invalid"}\n');release();return;}
-  if(data.length===length+5){started=true;const input=data.subarray(5);data=Buffer.alloc(0);void extractCvText(input,type===1?'pdf':'docx').then(text=>socket.end(JSON.stringify({text})+'\n')).catch(()=>socket.end('{"error":"invalid"}\n')).finally(release);}
+  if(started||settled)return;
+  data=Buffer.concat([data,chunk]);
+  if(data.length>MAX_BYTES+2+MAX_TOKEN_BYTES+5){send('{"error":"invalid"}\\n');return;}
+  if(data.length<2)return;
+  const tokenLength=data.readUInt16BE(0);
+  if(tokenLength<32||tokenLength>MAX_TOKEN_BYTES){send('{"error":"unauthorized"}\\n');return;}
+  const headerStart=2+tokenLength;
+  if(data.length<headerStart+5)return;
+  const suppliedToken=data.subarray(2,headerStart);
+  if(suppliedToken.length!==tokenBytes.length||!timingSafeEqual(suppliedToken,tokenBytes)){send('{"error":"unauthorized"}\\n');return;}
+  const type=data[headerStart],length=data.readUInt32BE(headerStart+1);
+  if((type!==1&&type!==2)||length===0||length>MAX_BYTES){send('{"error":"invalid"}\\n');return;}
+  const expectedLength=headerStart+5+length;
+  if(data.length>expectedLength){send('{"error":"invalid"}\\n');return;}
+  if(data.length<expectedLength)return;
+  if(activeRequests>=1){send('{"error":"busy"}\\n');return;}
+  started=true;active=true;activeRequests++;
+  const input=data.subarray(headerStart+5);
+  data=Buffer.alloc(0);
+  void extractCvText(input,type===1?'pdf':'docx')
+    .then(text=>send(JSON.stringify({text})+'\\n'))
+    .catch(()=>send('{"error":"invalid"}\\n'))
+    .finally(release);
  });
 });
 server.maxConnections=10;
-server.listen(path,()=>{chmodSync(path,0o660);process.stdout.write('CV parser socket ready\n');});
+server.listen(port,host,()=>process.stdout.write(`CV parser private TCP service ready on ${host}:${port}\\n`));
