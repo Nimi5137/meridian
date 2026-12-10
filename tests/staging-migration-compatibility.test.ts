@@ -60,6 +60,7 @@ const LOCAL_ONLY = [
   '2026112133400_mission12_job_schema.sql',
   '2026112133500_ingestion_batch_provenance.sql',
   '20261121340000_notification_cron_hardening.sql',
+  '20261210220000_fix_profile_preferences_save.sql',
 ];
 
 function readMigration(name: string): string {
