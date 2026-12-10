@@ -27,3 +27,5 @@ jobs:
       - run: npm run build
       - run: npm run typecheck
       - run: npm audit --audit-level=high
+      - name: Build isolated CV parser container
+        run: docker build --pull --file services/cv-parser/Dockerfile --tag meridian-cv-parser:test .
