@@ -1,7 +1,7 @@
 # Meridian — Staging Deployment and Verification Runbook
 
 **Status verified:** 2026-12-10  
-**Main commit at verification:** `8c6f8caf8dd5978c2b1f6dcf7a9bcecdd02e3b4f`  
+**Main commit at verification:** `038fcefcc7ec9914c26a8e414f38f092c1d6b00b`  
 **Staging project:** `wtvjlrjjwpzfcttkrizu` (`Meridian Staging`, `eu-west-1`, PostgreSQL 17)  
 **Staging URL:** `https://wtvjlrjjwpzfcttkrizu.supabase.co`
 
@@ -156,11 +156,11 @@ Do not add production credentials to this staging project. Configure staging-onl
 
 ## CV scanner/parser topology constraint
 
-At the time of the original implementation, the web app and parser used local Unix sockets, which cannot cross Railway service boundaries. The branch `feat/railway-cv-private-transport` now proposes a private TCP design: ClamAV on port 3310 using its native `INSTREAM` protocol, and the parser on port 8081 using a shared-token handshake. The target topology and controls are specified in `CV_SECURITY.md`.
+At the time of the original implementation, the web app and parser used local Unix sockets, which cannot cross Railway service boundaries. The private TCP refactor is merged in `038fcefcc7ec9914c26a8e414f38f092c1d6b00b`: ClamAV on port 3310 using its native `INSTREAM` protocol, and the parser on port 8081 using a shared-token handshake. The target topology and controls are specified in `CV_SECURITY.md`.
 
 Railway private networking supports internal TCP service-to-service traffic over encrypted WireGuard tunnels and isolates networks by project/environment. The intended internal hostnames are `clamav.railway.internal` and `cv-parser.railway.internal`. Neither service may have a public domain or TCP proxy. The parser token must be a unique staging secret stored only in the web and parser service secret stores.
 
-This transport refactor is not yet merged or deployed. Keep CV uploads fail-closed until CI passes, all services are deployed privately, parser resource limits are verified, and the complete upload → scan → store → extract journey passes.
+The refactor passes CI, including a parser Docker image build, but neither CV service is deployed. Keep CV uploads fail-closed until both services are deployed privately, parser resource limits are verified, and the complete upload → scan → store → extract journey passes.
 
 ## Vercel connection state
 
