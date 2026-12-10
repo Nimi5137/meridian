@@ -22,23 +22,23 @@ hosted-storage results and the private TCP transport refactor.
   for DOCX); MIME set explicitly; filename sanitized (control chars, path
   separators stripped, 200-char cap).
 - **Malware scanning** (`src/lib/cv/malware-scan.ts`): ClamAV `INSTREAM` over a
-  local Unix socket; **fail-closed** — unknown responses, timeouts, connection
+  private TCP connection; **fail-closed** — unknown responses, timeouts, connection
   errors, absent config, or out-of-range size all resolve to `unavailable`,
   which disables upload/extraction. No clean verdict is inferred on errors and
   no CV contents or signatures are logged. Verified against a **real local
-  Unix-socket server** (`tests/malware-scan.test.ts`).
+  TCP test server** (`tests/malware-scan.test.ts`).
 - **Parser isolation** (`src/lib/cv/isolated-parser.ts`,
   `scripts/cv-parser-service.ts`, `services/cv-parser/Dockerfile`,
   `CV_SECURITY.md`): extraction is delegated to a **separate parser process**
   over authenticated private TCP with **no in-process fallback**, and fails closed on
   invalid documents and an unavailable service. The **separate-process
   architecture** is verified by spawning the **real parser process**
-  (`tests/isolated-parser.test.ts`) — but that is a local socket/process test,
+  (`tests/isolated-parser.test.ts`) — but that is a local TCP/process test,
   **not a sandbox**. The intended **deployment restrictions** (unprivileged
-  `node` user, no secrets/network/app-data mounts, restrictive socket
-  ownership/mode, read-only rootfs, dropped capabilities, no-new-privileges,
-  seccomp/AppArmor, `--network none`, bounded PID/memory/CPU limits, external
-  watchdog) are documented in the root **`CV_SECURITY.md`**, which the Dockerfile
+  `node` user, no application credentials or app-data mounts, private-only
+  networking, parser shared-token authentication, read-only rootfs, dropped
+  capabilities, no-new-privileges, seccomp/AppArmor where supported, bounded
+  PID/memory/CPU limits, external watchdog) are documented in the root **`CV_SECURITY.md`**, which the Dockerfile
   explicitly points operators to. The **actual deployed container isolation and
   resource limits were not verified** — the image was not built or run in a
   container in this environment (see `SOURCE-EVIDENCE-INDEX.md` §4). The local
@@ -96,7 +96,7 @@ storage — and the storage-layer enforcement itself is unverified live.
 | CV-1 | **CV scanner and parser services are not deployed** in this environment (`CV_SCANNER_HOST` / `CV_PARSER_HOST` / `CV_PARSER_TOKEN` unset). Uploads and extraction **fail closed** (disabled), so this is a readiness gap, not an active exploit. | MEDIUM | Open (environmental) | Deploy the private ClamAV TCP service + authenticated parser container in staging and re-run the upload→scan→store→extract path. |
 | CV-2 | **Content scanning is enforced in the app, not at the storage layer.** Static inspection of the migration SQL indicates authenticated Storage API access is folder-confined by RLS, but **this RLS enforcement is not live-verified** (no hosted DB), and storage does not independently validate magic bytes or scan for malware. A future/alternate upload path would not be scanned. | MEDIUM | Open (defense-in-depth + unverified live) | Add storage-side validation or ensure all writes funnel through `uploadOriginal`; consider a storage webhook/trigger to re-scan. Requires hosted-config change — out of scope here. |
 | CV-3 | **Bucket `allowed_mime_types` relies on the client-supplied `contentType`,** which can be spoofed; the real defense is the app's magic-byte check. Storage RLS does not independently validate content. **Whether the deployed bucket enforces the declared MIME list is not verified.** | LOW | Acknowledged | Keep magic-byte validation as the authoritative gate; do not rely on MIME alone. |
-| CV-4 | **Parser resource limits are enforced in code** (4 MiB input, 200 KB response, 15s scanner / 30s parser client timeout, `maxConnections=10`, single-flight) and the separate-process architecture is verified locally. **However, the parser's intended deployment isolation (read-only rootfs, dropped capabilities, `--network none`, PID/memory/CPU limits, watchdog) is documented in `CV_SECURITY.md` but NOT verified** — the container was not built or run here, so deployed container isolation and hard resource limits remain unverified. No in-process parsing of untrusted bytes in the app. | INFORMATIONAL | Positive (code); isolation unverified (deployment) | Verify the container profile and resource limits in a staging deployment before treating the parser as resource-isolated. |
+| CV-4 | **Parser resource limits are enforced in code** (4 MiB input, 200 KB response, 15s scanner / 30s parser client timeout, `maxConnections=10`, single-flight) and the separate-process architecture is verified locally. **However, the parser's intended deployment isolation (read-only rootfs, dropped capabilities, private-only network, PID/memory/CPU limits, watchdog) is documented in `CV_SECURITY.md` but NOT verified** — the container was not built or run here, so deployed container isolation and hard resource limits remain unverified. No in-process parsing of untrusted bytes in the app. | INFORMATIONAL | Positive (code); isolation unverified (deployment) | Verify the container profile and resource limits in a staging deployment before treating the parser as resource-isolated. |
 
 ## 2. OAuth / token handling
 
