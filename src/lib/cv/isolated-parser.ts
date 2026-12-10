@@ -1,7 +1,7 @@
 import 'server-only';
 import {createConnection,isIP} from 'node:net';
 const MAX_BYTES=4*1024*1024, MAX_RESPONSE=200_000;
-const HOSTNAME=/^(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:\\.(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))*$/;
+const HOSTNAME=/^(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:\.(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))*$/;
 /** Requests extraction from a separately deployed, private-network parser. Never falls back to in-process parsing. */
 export async function extractIsolated(
  bytes:Uint8Array,
