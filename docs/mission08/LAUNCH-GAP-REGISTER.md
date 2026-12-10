@@ -15,7 +15,7 @@ This update supersedes any older status statements below where they conflict. Th
 
 ### Completed since the original gap audit
 
-- **Staging database baseline:** 63/63 canonical migrations are applied to the isolated `Meridian Staging` project (`wtvjlrjjwpzfcttkrizu`). Production was not modified.
+- **Staging database baseline:** 64/64 canonical migrations are applied to the isolated `Meridian Staging` project (`wtvjlrjjwpzfcttkrizu`). Production was not modified.
 - **RLS:** all 48 public tables have row-level security enabled.
 - **CV storage boundary:** the `career-documents` bucket exists, is private, has a 5 MiB limit, and permits PDF/DOCX MIME types. Rollback-only live SQL tests confirmed owner-prefix access and cross-user denial.
 - **Core database isolation:** rollback-only live staging tests passed for profile and agent-conversation isolation, application event triggers, duplicate application rejection, and the per-user AI request limit.
@@ -23,6 +23,7 @@ This update supersedes any older status statements below where they conflict. Th
 - **Dependency risk (M7):** resolved. `cross-spawn` and `minimatch` were updated in `package-lock.json`; `npm audit --audit-level=high` now reports zero vulnerabilities.
 - **Profile persistence:** a live staging test exposed and then verified the repair of a missing value in `save_profile_sections`; normalized languages, work authorization and employment preferences now save successfully.
 - **Ingestion persistence:** live staging tests exposed and verified fixes for timestamp cast precedence, boolean casting and the `job_id` enrichment variable collision. The lease-fenced batch, provenance and enrichment paths now pass rollback-only SQL tests.
+- **CV Storage bypass:** resolved for new writes. Authenticated direct inserts into the private CV bucket are denied; the server action now uses its server-only service-role client only after a clean malware-scan verdict. Scanner/parser deployment remains a separate blocker.
 - **Automated CI:** latest main CI passed lint, all 2,134 tests (132 files), production build, TypeScript typecheck, and npm audit.
 
 ### Remaining launch blockers
