@@ -70,6 +70,14 @@ jobs:
         with:
           version: v2.stable
 
+      - name: Initialize Supabase CLI project config
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -f supabase/config.toml && ! -f supabase/config.json && ! -f supabase/config.jsonc ]]; then
+            supabase init
+          fi
+          test -f supabase/config.toml -o -f supabase/config.json -o -f supabase/config.jsonc
       - name: Link only to Meridian Staging
         shell: bash
         env:
