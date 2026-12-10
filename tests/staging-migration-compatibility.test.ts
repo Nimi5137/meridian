@@ -62,6 +62,7 @@ const LOCAL_ONLY = [
   '20261121340000_notification_cron_hardening.sql',
   '20261210220000_fix_profile_preferences_save.sql',
   '20261210230000_fix_ingestion_timestamp_casts.sql',
+  '20261210233000_fix_ingestion_job_id_ambiguity.sql',
 ];
 
 function readMigration(name: string): string {
