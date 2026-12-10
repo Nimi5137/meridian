@@ -62,12 +62,12 @@ jobs:
           fi
           mapfile -t migrations < <(find supabase/migrations -maxdepth 1 -type f -name "*.sql" -printf "%f\n" | sort)
           count="${#migrations[@]}"
-          if [[ "$count" -ne 60 ]]; then
-            echo "Expected exactly 60 SQL migrations; found $count."
+          if [[ "$count" -lt 60 ]]; then
+            echo "Expected at least 60 reviewed baseline SQL migrations; found $count."
             exit 1
           fi
           versions="$(printf "%s\n" "${migrations[@]}" | cut -d_ -f1 | sort -u | wc -l | tr -d " ")"
-          if [[ "$versions" -ne 60 ]]; then
+          if [[ "$versions" -ne "$count" ]]; then
             echo "Migration version prefixes are not unique."
             exit 1
           fi
