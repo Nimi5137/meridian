@@ -59,7 +59,7 @@ begin
     return false;
   end if;
   delete from public.job_requirements where job_id = p_job_id;
-  foreach item in select jsonb_array_elements(p_requirements) do
+  for item in select jsonb_array_elements(p_requirements) loop
     if jsonb_typeof(item->'text') is distinct from 'string' or length(item->>'text') not between 1 and 2000 then
       continue;
     end if;
