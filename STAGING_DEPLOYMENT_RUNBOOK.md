@@ -21,7 +21,7 @@ The staging database deployment is complete.
 
 | Check | Verified result |
 |---|---:|
-| Canonical migrations applied | **60 / 60** |
+| Canonical migrations applied | **61 / 61** |
 | Public tables | **48** |
 | Public tables with RLS enabled | **48 / 48** |
 | Private `career-documents` bucket | Present |
@@ -33,7 +33,7 @@ The staging database deployment is complete.
 | Cron configuration rows | 3 |
 | AI model configuration rows | 6 |
 
-The final migration is `20261210204920_staging_security_hardening.sql`. It sets the two exposed views to `security_invoker`, removes anonymous execution from trigger-only functions, restricts backend-only notification and ingestion RPCs to `service_role`, and hardens the application transition helper.
+The security-hardening migration `20261210204920_staging_security_hardening.sql` sets the two exposed views to `security_invoker`, removes anonymous execution from trigger-only functions, restricts backend-only notification and ingestion RPCs to `service_role`, and hardens the application transition helper. The latest migration, `20261210220000_fix_profile_preferences_save.sql`, fixes a missing `remote_preference` value in the profile normalization RPCs. A live rollback-only profile-save test now passes.
 
 The nine initial Supabase bootstrap migration records were reconciled to the repository's canonical versions before applying the remaining migrations. That reconciliation changed migration-history metadata only; it did not rerun the original schema SQL.
 
@@ -45,6 +45,7 @@ The following tests ran against the hosted PostgreSQL staging database in explic
 - A user could not read another user's agent messages or conversation.
 - The authenticated agent-message RPC could write and read back the current user's own message.
 - Application creation produced the expected activity event.
+- Full profile save plus normalized language, work authorization and preference writes passed after the profile RPC repair.
 - Duplicate application creation was rejected.
 - The AI request limit allowed the configured first ten requests and rejected the next.
 - Storage object policies allowed an owner-prefix write/read and rejected a different user's prefix.
