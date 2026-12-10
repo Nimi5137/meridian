@@ -272,7 +272,7 @@ begin
     'employment_preferences','salary_expectations','career_goals','additional_qualifications'
   ] loop
     if created or old_values->section is distinct from
-      case section
+      (case section
         when 'languages' then p_languages
         when 'licenses' then p_licenses
         when 'certifications' then p_certifications
@@ -281,7 +281,7 @@ begin
         when 'salary_expectations' then to_jsonb(coalesce(p_salary_expectations, ''))
         when 'career_goals' then to_jsonb(coalesce(p_career_goals, ''))
         when 'additional_qualifications' then to_jsonb(coalesce(p_additional_qualifications, ''))
-      end then
+      end) then
       insert into public.profile_field_sources(user_id, field, source, import_id, recorded_at)
       values (uid, section, 'manual', null, clock_timestamp())
       on conflict (user_id, field) do update
