@@ -76,7 +76,6 @@ create table public.ai_usage_observations (
   created_at timestamptz, finished_at timestamptz
 );
 create table public.profiles (user_id uuid primary key, full_name text);
-create table public.profile_sections (user_id uuid, section text, data jsonb);
 create table public.profile_field_sources (user_id uuid, field text, source text);
 `;
 
@@ -281,7 +280,7 @@ describe('backend-sprint migration DDL executes cleanly', () => {
     expect(src).toMatch(/enable row level security/i);
     // SECURITY DEFINER record function.
     expect(src).toMatch(/create function public\.record_ingestion_dead_letter\s*\(/);
-    expect(src).toMatch(/security defineer/i);
+    expect(src).toMatch(/security definer/i);
     // Payload sanitization: the jsonb_build_object inside the function body
     // must contain only source_job_id, canonical_url, and title. Extract the
     // function body and assert it does NOT construct a description field.
@@ -319,7 +318,7 @@ describe('backend-sprint migration DDL executes cleanly', () => {
     expect(src).toMatch(/create function public\.append_agent_message\s*\(/);
     expect(src).toMatch(/create function public\.list_agent_conversation\s*\(\)/);
     expect(src).toMatch(/create function public\.clear_agent_conversation\s*\(\)/);
-    expect(src).toMatch(/security defineer/i);
+    expect(src).toMatch(/security definer/i);
     // Role validation in the append function body.
     const fnStart = src.indexOf('function public.append_agent_message');
     const fnEnd = src.indexOf('end $$;', fnStart);
@@ -342,7 +341,7 @@ describe('backend-sprint migration DDL executes cleanly', () => {
       'utf8',
     );
     expect(src).toMatch(/create or replace function public\.gdpr_export_user/);
-    expect(src).toMatch(/security defineer/i);
+    expect(src).toMatch(/security definer/i);
     // The originally-missing user-owned tables must be represented.
     expect(src).toMatch(/'agent_conversations'/);
     expect(src).toMatch(/'agent_messages'/);
@@ -381,7 +380,7 @@ describe('backend-sprint migration DDL executes cleanly', () => {
       'utf8',
     );
     expect(src).toMatch(/create or replace function public\.finish_ai_task/);
-    expect(src).toMatch(/security defineer/i);
+    expect(src).toMatch(/security definer/i);
     const fn = src.slice(
       src.indexOf('function public.finish_ai_task'),
       src.indexOf('end $', src.indexOf('function public.finish_ai_task')),

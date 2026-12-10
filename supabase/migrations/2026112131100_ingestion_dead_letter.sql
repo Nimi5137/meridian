@@ -52,7 +52,7 @@ create function public.record_ingestion_dead_letter(
   p_payload jsonb
 ) returns uuid
 language plpgsql
-security defineer
+security definer
 set search_path = ''
 as $$
 declare
@@ -88,7 +88,7 @@ end $$;
 -- Mark a dead-letter entry resolved (operator action after inspection).
 create function public.resolve_ingestion_dead_letter(p_id uuid) returns boolean
 language plpgsql
-security defineer
+security definer
 set search_path = ''
 as $$
 declare

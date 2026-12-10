@@ -25,7 +25,7 @@ create or replace function public.save_profile_sections(
   p_additional_qualifications text
 ) returns jsonb
 language plpgsql
-security defineer
+security definer
 set search_path = ''
 as $$
 declare
@@ -201,7 +201,7 @@ end $$;
 -- Backfill: same dedup fix applied to sync_profile_sections.
 create or replace function public.sync_profile_sections() returns boolean
 language plpgsql
-security defineer
+security definer
 set search_path = ''
 as $$
 declare

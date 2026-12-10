@@ -90,7 +90,7 @@ on conflict (name) do nothing;
 -- notify without exposing a direct write path to clients.
 create or replace function public.notify_user(p_user_id uuid, p_type text, p_title text, p_message text) returns uuid
 language plpgsql
-security defineer
+security definer
 set search_path = ''
 as $$
 declare
@@ -113,7 +113,7 @@ grant execute on function public.notify_user(uuid, text, text, text) to authenti
 -- Mark notifications read (bulk).
 create or replace function public.mark_notifications_read() returns integer
 language plpgsql
-security defineer
+security definer
 set search_path = ''
 as $$
 declare
@@ -130,7 +130,7 @@ grant execute on function public.mark_notifications_read() to authenticated;
 -- Record an AI task lifecycle. Returns the task id.
 create or replace function public.begin_ai_task(p_type text, p_input text) returns uuid
 language plpgsql
-security defineer
+security definer
 set search_path = ''
 as $$
 declare
@@ -150,7 +150,7 @@ grant execute on function public.begin_ai_task(text, text) to authenticated;
 
 create or replace function public.finish_ai_task(p_id uuid, p_success boolean, p_model text, p_provider text, p_output text, p_error text) returns boolean
 language plpgsql
-security defineer
+security definer
 set search_path = ''
 as $$
 begin
@@ -171,7 +171,7 @@ grant execute on function public.finish_ai_task(uuid, boolean, text, text, text,
 -- Record a cron job run result.
 create or replace function public.record_cron_run(p_name text, p_status text, p_error text) returns boolean
 language plpgsql
-security defineer
+security definer
 set search_path = ''
 as $$
 begin

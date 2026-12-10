@@ -18,9 +18,9 @@ create or replace function public.finish_ai_task(
   p_error text
 ) returns boolean
 language plpgsql
-security defineer
+security definer
 set search_path = ''
-as $
+as $$
 begin
   if auth.uid() is null or p_id is null or p_success is null then return false; end if;
   update public.ai_tasks
@@ -32,7 +32,7 @@ begin
         end_time = clock_timestamp()
   where task_id = p_id and user_id = auth.uid() and status = 'running';
   return found;
-end $;
+end $$;
 
 revoke all on function public.finish_ai_task(uuid, boolean, text, text, text, text) from public;
 grant execute on function public.finish_ai_task(uuid, boolean, text, text, text, text) to authenticated;

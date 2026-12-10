@@ -44,7 +44,7 @@ alter table public.ai_usage_observations
 -- config-stored pricing for the provider/model at finish time.
 create or replace function public.finish_ai_usage(p_id uuid, p_success boolean, p_input integer, p_output integer) returns boolean
 language plpgsql
-security defineer
+security definer
 set search_path = ''
 as $$
 declare
@@ -87,7 +87,7 @@ create or replace function public.seed_model_config(
   p_tier text, p_fallback boolean
 ) returns boolean
 language plpgsql
-security defineer
+security definer
 set search_path = ''
 as $$
 begin
@@ -128,7 +128,7 @@ grant execute on function public.seed_model_config(text, text, numeric, numeric,
 -- Aggregate per-user spend helper for quota checks.
 create or replace function public.user_ai_spend_usd(p_user_id uuid, p_since timestamptz) returns numeric
 language plpgsql
-security defineer
+security definer
 set search_path = ''
 as $$
 declare

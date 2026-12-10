@@ -17,7 +17,7 @@
 
 create or replace function public.gdpr_export_user(p_user_id uuid) returns jsonb
 language plpgsql
-security defineer
+security definer
 set search_path = ''
 as $$
 declare
@@ -29,7 +29,6 @@ begin
   select jsonb_build_object(
     'exported_at', to_jsonb(now()),
     'profiles', to_jsonb(select array_agg(row_to_json(r)) from (select * from public.profiles where user_id = p_user_id) r),
-    'profile_sections', to_jsonb((select array_agg(row_to_json(r)) from (select * from public.profile_sections where user_id = p_user_id) r)),
     'profile_skills', to_jsonb((select array_agg(row_to_json(r)) from (select * from public.profile_skills where user_id = p_user_id) r)),
     'profile_languages', to_jsonb((select array_agg(row_to_json(r)) from (select * from public.profile_languages where user_id = p_user_id) r)),
     'profile_work_authorizations', to_jsonb((select array_agg(row_to_json(r)) from (select * from public.profile_work_authorizations where user_id = p_user_id) r)),
@@ -39,21 +38,21 @@ begin
     'profile_field_sources', to_jsonb((select array_agg(row_to_json(r)) from (select * from public.profile_field_sources where user_id = p_user_id) r)),
     'career_entries', to_jsonb((select array_agg(row_to_json(r)) from (select id,user_id,kind,title,organization,start_date,end_date,description,created_at,updated_at from public.career_entries where user_id = p_user_id) r)),
     'original_cvs', to_jsonb((select array_agg(row_to_json(r)) from (select id,user_id,storage_path,filename,size_bytes,created_at from public.original_cvs where user_id = p_user_id) r)),
-    'applications', to_jsonb((select array_agg(row_to_json(r)) from (select id,user_id,job_id,status,current_title,company,form_data,job_description,external_ref,updated_at from public.applications where user_id = p_user_id) r)),
-    'application_documents', to_jsonb((select array_agg(row_to_json(r)) from (select id,user_id,application_id,kind,content,provider,model,usage_id,version_number,claims_json,approved_flag,approved_at,created_at,updated_at from public.application_documents where user_id = p_user_id) r)),
+    'applications', to_jsonb((select array_agg(row_to_json(r)) from (select id,user_id,job_id,status,notes,questions_version,created_at,updated_at from public.applications where user_id = p_user_id) r)),
+    'application_documents', to_jsonb((select array_agg(row_to_json(r)) from (select id,user_id,application_id,kind,content,provider,model,input_tokens,output_tokens,version_number,claims_json,approved_flag,approved_at,created_at from public.application_documents where user_id = p_user_id) r)),
     'application_questions', to_jsonb((select array_agg(row_to_json(r)) from (select id,user_id,application_id,question,answer,sensitive,confirmed,created_at,updated_at from public.application_questions where user_id = p_user_id) r)),
     'reusable_answers', to_jsonb((select array_agg(row_to_json(r)) from (select id,user_id,question,answer,sensitive,created_at,updated_at from public.reusable_answers where user_id = p_user_id) r)),
     'interviews', to_jsonb((select array_agg(row_to_json(r)) from (select id,user_id,application_id,title,starts_at,timezone,location,notes,version,created_at,updated_at from public.interviews where user_id = p_user_id) r)),
     'agent_conversations', to_jsonb((select array_agg(row_to_json(r)) from (select id,user_id,created_at,updated_at from public.agent_conversations where user_id = p_user_id) r)),
     'agent_messages', to_jsonb((select array_agg(row_to_json(r)) from (select id,conversation_id,user_id,role,text,grounding,provider,model,created_at from public.agent_messages where user_id = p_user_id) r)),
     'integration_connections', to_jsonb((select array_agg(row_to_json(r)) from (select user_id,kind,account_email,connected_at from public.integration_connections where user_id = p_user_id) r)),
-    'job_matches', to_jsonb((select array_agg(row_to_json(r)) from (select id,user_id,job_id,match_score,stale,created_at,updated_at from public.job_matches where user_id = p_user_id) r)),
+    'job_matches', to_jsonb((select array_agg(row_to_json(r)) from (select id,user_id,job_id,analysis,provider,model,profile_updated_at,job_verified_at,created_at from public.job_matches where user_id = p_user_id) r)),
     'notifications', to_jsonb((select array_agg(row_to_json(r)) from (select notif_id,type,title,message,read_flag,created_at from public.notifications where user_id = p_user_id) r)),
     'ai_usage', to_jsonb((select array_agg(row_to_json(r)) from (select task,provider,model,input_tokens,output_tokens,estimated_cost_usd,outcome,created_at,finished_at from public.ai_usage_observations where user_id = p_user_id) r)),
     'ai_tasks', to_jsonb((select array_agg(row_to_json(r)) from (select task_id,type,status,model_used,provider,created_at,end_time from public.ai_tasks where user_id = p_user_id) r)),
     'ai_rate_windows', to_jsonb((select array_agg(row_to_json(r)) from (select user_id,window_start,requests from public.ai_rate_windows where user_id = p_user_id) r)),
     'billing', to_jsonb((select array_agg(row_to_json(r)) from (select user_id,stripe_customer_id,created_at from public.billing_customers where user_id = p_user_id) r)),
-    'billing_subscriptions', to_jsonb((select array_agg(row_to_json(r)) from (select user_id,subscription_id,stripe_customer_id,status,price_id,current_period_end,updated_at from public.billing_subscriptions where user_id = p_user_id) r))
+    'billing_subscriptions', to_jsonb((select array_agg(row_to_json(r)) from (select user_id,stripe_subscription_id,stripe_customer_id,status,price_id,current_period_end,updated_at from public.billing_subscriptions where user_id = p_user_id) r))
   ) into result;
   return result;
 end $$;
@@ -66,7 +65,7 @@ grant execute on function public.gdpr_export_user(uuid) to service_role;
 -- auth.users; these counts are best-effort bookkeeping.
 create or replace function public.gdpr_delete_user(p_user_id uuid) returns integer
 language plpgsql
-security defineer
+security definer
 set search_path = ''
 as $$
 declare

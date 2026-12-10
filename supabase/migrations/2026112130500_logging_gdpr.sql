@@ -31,7 +31,7 @@ create or replace function public.log_event(
   p_level text, p_module text, p_event text, p_detail jsonb default null
 ) returns uuid
 language plpgsql
-security defineer
+security definer
 set search_path = ''
 as $$
 declare
@@ -68,7 +68,7 @@ grant execute on function public.log_event(text, text, text, jsonb) to service_r
 -- jsonb object the caller serialises for the data subject.
 create or replace function public.gdpr_export_user(p_user_id uuid) returns jsonb
 language plpgsql
-security defineer
+security definer
 set search_path = ''
 as $$
 declare
@@ -80,7 +80,6 @@ begin
   select jsonb_build_object(
     'exported_at', to_jsonb(now()),
     'profiles', to_jsonb(select array_agg(row_to_json(r)) from (select * from public.profiles where user_id = p_user_id) r),
-    'profile_sections', to_jsonb((select array_agg(row_to_json(r)) from (select * from public.profile_sections where user_id = p_user_id) r)),
     'profile_skills', to_jsonb((select array_agg(row_to_json(r)) from (select * from public.profile_skills where user_id = p_user_id) r)),
     'profile_languages', to_jsonb((select array_agg(row_to_json(r)) from (select * from public.profile_languages where user_id = p_user_id) r)),
     'profile_work_authorizations', to_jsonb((select array_agg(row_to_json(r)) from (select * from public.profile_work_authorizations where user_id = p_user_id) r)),
@@ -88,9 +87,9 @@ begin
     'profile_licenses', to_jsonb((select array_agg(row_to_json(r)) from (select * from public.profile_licenses where user_id = p_user_id) r)),
     'profile_preferences', to_jsonb((select array_agg(row_to_json(r)) from (select * from public.profile_preferences where user_id = p_user_id) r)),
     'profile_field_sources', to_jsonb((select array_agg(row_to_json(r)) from (select * from public.profile_field_sources where user_id = p_user_id) r)),
-    'applications', to_jsonb((select array_agg(row_to_json(r)) from (select id,user_id,job_id,status,current_title,company,form_data,job_description,external_ref,updated_at from public.applications where user_id = p_user_id) r)),
-    'application_documents', to_jsonb((select array_agg(row_to_json(r)) from (select id,user_id,application_id,kind,content,provider,model,usage_id,version_number,claims_json,approved_flag,approved_at,created_at,updated_at from public.application_documents where user_id = p_user_id) r)),
-    'job_matches', to_jsonb((select array_agg(row_to_json(r)) from (select id,user_id,job_id,match_score,stale,created_at,updated_at from public.job_matches where user_id = p_user_id) r)),
+    'applications', to_jsonb((select array_agg(row_to_json(r)) from (select id,user_id,job_id,status,notes,questions_version,created_at,updated_at from public.applications where user_id = p_user_id) r)),
+    'application_documents', to_jsonb((select array_agg(row_to_json(r)) from (select id,user_id,application_id,kind,content,provider,model,input_tokens,output_tokens,version_number,claims_json,approved_flag,approved_at,created_at from public.application_documents where user_id = p_user_id) r)),
+    'job_matches', to_jsonb((select array_agg(row_to_json(r)) from (select id,user_id,job_id,analysis,provider,model,profile_updated_at,job_verified_at,created_at from public.job_matches where user_id = p_user_id) r)),
     'notifications', to_jsonb((select array_agg(row_to_json(r)) from (select notif_id,type,title,message,read_flag,created_at from public.notifications where user_id = p_user_id) r)),
     'ai_usage', to_jsonb((select array_agg(row_to_json(r)) from (select task,provider,model,input_tokens,output_tokens,estimated_cost_usd,outcome,created_at,finished_at from public.ai_usage_observations where user_id = p_user_id) r)),
     'ai_tasks', to_jsonb((select array_agg(row_to_json(r)) from (select task_id,type,status,model_used,provider,created_at,end_time from public.ai_tasks where user_id = p_user_id) r))
@@ -105,7 +104,7 @@ grant execute on function public.gdpr_export_user(uuid) to service_role;
 -- number of rows removed as a signal.
 create or replace function public.gdpr_delete_user(p_user_id uuid) returns integer
 language plpgsql
-security defineer
+security definer
 set search_path = ''
 as $$
 declare

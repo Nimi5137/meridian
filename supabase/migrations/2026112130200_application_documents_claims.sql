@@ -35,7 +35,7 @@ alter table public.applications
 -- state machine the submission workflow enforces.
 create or replace function public.can_transition_application(p_from text, p_to text) returns boolean
 language plpgsql
-security defineer
+security definer
 set search_path = ''
 as $$
 begin
@@ -50,11 +50,11 @@ begin
     or (p_from = 'action_required' and p_to in ('APPROVED','READY_FOR_REVIEW','preparing','withdrawn','archived'))
     or (p_from = 'APPROVED' and p_to in ('SUBMISSION_ATTEMPTED','SUBMISSION_CONFIRMED','SUBMISSION_FAILED','action_required','withdrawn','archived'))
     or (p_from = 'SUBMISSION_ATTEMPTED' and p_to in ('SUBMISSION_CONFIRMED','SUBMISSION_FAILED','APPROVED','withdrawn','archived'))
-    or (p_from = 'SUBMISSION_CONFIRMED' and p_to in ('INTERVIEW','OFFER','REJECTED','SUBMISSION_FAILED','withdrawn','archived','screening','assessment'))
+    or (p_from = 'SUBMISSION_CONFIRMED' and p_to in ('interview','offer','rejected','SUBMISSION_FAILED','withdrawn','archived','screening','assessment'))
     or (p_from = 'SUBMISSION_FAILED' and p_to in ('APPROVED','SUBMISSION_ATTEMPTED','withdrawn','archived'))
-    or (p_from = 'INTERVIEW' and p_to in ('OFFER','REJECTED','withdrawn','archived'))
-    or (p_from = 'OFFER' and p_to in ('REJECTED','withdrawn','archived'))
-    or (p_from = 'REJECTED' and p_to in ('withdrawn','archived'))
+    or (p_from = 'interview' and p_to in ('offer','rejected','withdrawn','archived'))
+    or (p_from = 'offer' and p_to in ('rejected','withdrawn','archived'))
+    or (p_from = 'rejected' and p_to in ('withdrawn','archived'))
     or (p_from = 'withdrawn' and p_to in ('archived'))
     or (p_from = 'archived' and p_to in ('saved'))
     -- Legacy statuses keep their previous freedom for backward compatibility.
@@ -68,7 +68,7 @@ end $$;
 -- new status or 'invalid_transition' / 'not_found'.
 create or replace function public.transition_application_status(p_id uuid, p_to text) returns text
 language plpgsql
-security defineer
+security definer
 set search_path = ''
 as $$
 declare
@@ -94,7 +94,7 @@ grant execute on function public.transition_application_status(uuid, text) to au
 -- additionally checks the content matches the stored row.
 create or replace function public.approve_document_version(p_id uuid, p_expected_version integer) returns text
 language plpgsql
-security defineer
+security definer
 set search_path = ''
 as $$
 declare

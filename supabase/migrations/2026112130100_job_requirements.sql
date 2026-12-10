@@ -42,7 +42,7 @@ grant select on public.job_requirements to authenticated;
 -- the application layer before reaching this function.
 create or replace function public.replace_job_requirements(p_job_id uuid, p_requirements jsonb) returns boolean
 language plpgsql
-security defineer
+security definer
 set search_path = ''
 as $$
 declare

@@ -58,7 +58,7 @@ create function public.append_agent_message(
   p_model text
 ) returns uuid
 language plpgsql
-security defineer
+security definer
 set search_path = ''
 as $$
 declare
@@ -94,7 +94,7 @@ end $$;
 -- Load the user's Career Agent conversation as an ordered array of messages.
 create function public.list_agent_conversation() returns jsonb
 language plpgsql
-security defineer
+security definer
 set search_path = ''
 as $$
 declare
@@ -117,7 +117,7 @@ end $$;
 -- Reset the conversation (clear all messages) — user-initiated clear.
 create function public.clear_agent_conversation() returns boolean
 language plpgsql
-security defineer
+security definer
 set search_path = ''
 as $$
 declare

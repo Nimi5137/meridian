@@ -22,7 +22,6 @@ create table if not exists public.notifications (
   title text,
   message text,
   read_flag boolean,
-  dedup_key text,
   created_at timestamptz
 );
 
@@ -42,7 +41,7 @@ create or replace function public.notify_user(
   p_dedup_key text default null
 ) returns uuid
 language plpgsql
-security defineer
+security definer
 set search_path = ''
 as $$
 declare

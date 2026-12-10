@@ -136,7 +136,7 @@ create or replace function public.save_profile_sections(
   p_additional_qualifications text
 ) returns jsonb
 language plpgsql
-security defineer
+security definer
 set search_path = ''
 as $$
 declare
@@ -296,7 +296,7 @@ end $$;
 -- run repeatedly; replaces the normalized rows with the current JSONB state.
 create or replace function public.sync_profile_sections() returns boolean
 language plpgsql
-security defineer
+security definer
 set search_path = ''
 as $$
 declare
@@ -369,7 +369,7 @@ end $$;
 -- engine; this table provides the normalized, verifiable representation.
 create or replace function public.save_profile_skills(p_skills jsonb) returns jsonb
 language plpgsql
-security defineer
+security definer
 set search_path = ''
 as $$
 declare

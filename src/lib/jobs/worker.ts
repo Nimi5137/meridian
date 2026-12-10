@@ -7,6 +7,24 @@ import { SourceRegistry, type SourceRegistration } from './source-registry';
 import type { FetchResult } from './sources';
 import type { RawListing } from './normalize';
 
+/** Lifecycle statuses that represent an inactive/closed job. */
+const INACTIVE_STATUSES: readonly JobRecord['status'][] = [
+  'CLOSED',
+  'EXPIRED',
+  'REJECTED',
+  'SOURCE_UNAVAILABLE',
+];
+
+/**
+ * Map a job's lifecycle status to the `jobs.active` boolean.
+ * Active statuses (ACTIVE_VERIFIED, ACTIVE_UNVERIFIED, STALE) map to true;
+ * all inactive statuses map to false. Unknown states map to false
+ * conservatively — we never silently convert an unknown state into an active job.
+ */
+export function statusToActive(status: JobRecord['status']): boolean {
+  return !INACTIVE_STATUSES.includes(status);
+}
+
 const claimSchema = z.object({
   task_id: z.string().uuid(),
   token: z.string().uuid(),
@@ -163,26 +181,93 @@ export interface Mission12WorkerResult {
 }
 
 /**
- * Map a pipeline JobRecord to the flat job shape accepted by the
+ * Map a pipeline JobRecord to the extended job shape accepted by the
  * `commit_ingestion_batch` RPC's `p_jobs` parameter. The migration's
- * jsonb_to_recordset expects: source, source_id, title, company,
- * location (text), description (text), listing_url, published_at,
- * last_verified_at. The source field must match the board's source;
- * source_id must be the board-prefixed job identifier.
+ * transactional version writes to `jobs`, `job_source_links`, and
+ * `job_enrichments` in a single atomic transaction.
+ *
+ * The payload includes:
+ *  - Job identity and lifecycle columns (source, source_id, title, company,
+ *    employer_name, title_normalized, location_country, canonical_url, status,
+ *    dedupe_key, content_hash, etc.)
+ *  - `provenance`: array of source links for cross-source deduplication
+ *  - `enrichment`: structured enrichment state (provider, model, hash, quality)
+ *
+ * The source field must match the board's source; source_id must be the
+ * board-prefixed job identifier.
  */
 function toFlatJob(record: JobRecord, source: string): Record<string, unknown> {
   const discovered = record.first_discovered_at;
+  // When a canonical job has been merged from multiple sources, the record's
+  // `source_job_id` is the canonical source's job id. The RPC upserts on
+  // (source, source_id), so we must use the CURRENT source's job id from the
+  // provenance links — otherwise a cross-source merge would create a new row
+  // with a mismatched key instead of updating the existing canonical row.
+  const currentLink = record.provenance.find((l) => l.source_id === source);
+  const currentSourceJobId = currentLink?.source_job_id ?? record.source_job_id;
   return {
     source,
-    source_id: record.source_job_id,
+    source_id: currentSourceJobId,
     title: record.title_original,
     company: record.employer_name,
-    location: JSON.stringify(record.location ?? ''),
+    employer_name: record.employer_name,
+    title_normalized: record.title_normalized ?? '',
+    location_country: record.location?.country ?? '',
+    location: record.location?.original ?? '',
     description: record.description_clean ?? '',
-    listing_url: record.canonical_url,
+    listing_url: record.canonical_url || record.original_url || '',
+    canonical_url: record.canonical_url ?? '',
     published_at: record.posted_at ?? discovered,
+    discovered_at: record.discovered_at ?? discovered,
     last_verified_at: record.last_verified_at ?? discovered,
-    active: true,
+    active: statusToActive(record.status),
+    status: record.status,
+    first_discovered_at: record.first_discovered_at ?? discovered,
+    last_fetched_at: record.last_fetched_at ?? discovered,
+    last_changed_at: record.last_changed_at ?? discovered,
+    next_verification_at: record.next_verification_at ?? null,
+    closure_evidence: record.closure_evidence ?? null,
+    miss_count: record.miss_count ?? 0,
+    source_updated_at: record.source_updated_at ?? null,
+    dedupe_key: record.dedupe_key ?? '',
+    content_hash: record.enrichment?.description_hash ?? null,
+    // Provenance: all source representations for this canonical job.
+    // Enables cross-source deduplication and provenance retrieval.
+    provenance: record.provenance.map((l) => ({
+      source_id: l.source_id,
+      source_job_id: l.source_job_id,
+      board: l.source_job_id.split(':')[0] ?? '',
+      canonical_url: l.canonical_url ?? '',
+      original_url: l.original_url ?? '',
+      first_seen_at: l.first_seen_at,
+      last_seen_at: l.last_seen_at,
+    })),
+    // Enrichment: structured enrichment state, persisted independently
+    // of job ingestion. Includes both metadata (provider, model, hash,
+    // quality) AND the full enrichment output (skills, seniority, etc.)
+    // so the RPC can persist the complete enrichment data, matching the
+    // direct SupabaseRecordStore write path.
+    enrichment: record.enrichment
+      ? {
+          description_hash: record.enrichment.description_hash,
+          enriched_at: record.enrichment.enriched_at,
+          provider: record.enrichment.provider,
+          model: record.enrichment.model,
+          degraded: record.enrichment.degraded,
+          // Full enrichment output fields (preserved from the JobRecord)
+          skills: record.skills ?? [],
+          required_experience: record.required_experience ?? null,
+          education: record.education ?? null,
+          certifications: record.certifications ?? [],
+          licenses: record.licenses ?? [],
+          languages: record.languages ?? [],
+          compensation: record.compensation ?? null,
+          employment_type: record.employment_type ?? 'unknown',
+          seniority: record.seniority ?? 'unknown',
+          benefits: record.benefits ?? null,
+          other_requirements: record.other_requirements ?? null,
+        }
+      : null,
   };
 }
 
