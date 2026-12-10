@@ -32,14 +32,14 @@ jobs:
     environment: meridian-staging
     env:
       PROJECT_REF: wtvjlrjjwpzfcttkrizu
-      SOURCE_SHA: 221b64dae82755b22e24357bff9afefd8026d5ba
+      SOURCE_SHA: 50892912a09287ebb795aa3e8509485e0b996ffd
       MODE: ${{ inputs.mode }}
       CONFIRM_TARGET: ${{ inputs.confirm_target }}
     steps:
       - name: Check out the reviewed migration source
         uses: actions/checkout@v4
         with:
-          ref: 221b64dae82755b22e24357bff9afefd8026d5ba
+          ref: 50892912a09287ebb795aa3e8509485e0b996ffd
           persist-credentials: false
 
       - name: Validate immutable target and migration set
