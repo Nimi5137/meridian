@@ -1,0 +1,55 @@
+name: Repair audited npm dependencies
+
+on:
+  push:
+    branches:
+      - security/npm-audit-repair
+    paths:
+      - ".github/dependency-repair/request.txt"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: meridian-dependency-repair
+  cancel-in-progress: false
+
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install current lockfile
+        run: npm ci
+      - name: Apply non-breaking npm security updates
+        run: npm audit fix
+      - name: Verify audit
+        run: npm audit --audit-level=high
+      - name: Run application checks
+        env:
+          NEXT_PUBLIC_APP_URL: https://example.org
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: test-placeholder
+        run: |
+          npm ci
+          npm run lint
+          npm test
+          npm run build
+          npm run typecheck
+      - name: Commit updated lockfile
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet -- package-lock.json package.json; then
+            echo "No dependency changes required."
+            exit 0
+          fi
+          git add package-lock.json package.json
+          git commit -m "Fix audited npm dependency vulnerabilities"
+          git push origin HEAD:security/npm-audit-repair
