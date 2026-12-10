@@ -1,8 +1,8 @@
 # Meridian — Staging Deployment Runbook
 
 **Branch:** `arena/260b01b3-meridian`
-**Expected commit:** `20723ce322f4523f942f1e8e6b4736b07122ae81`
-**Last updated:** 2026-11-21
+**Expected commit:** `1b6da421e0ea1adcdf082e65bc1412d2a8d96278`
+**Last updated:** 2026-12-10
 **Supabase staging project ref:** `wtvjlrjjwpzfcttkrizu`
 **Staging URL:** `https://wtvjlrjjwpzfcttkrizu.supabase.co`
 **Region:** `eu-west-1` · **PostgreSQL:** 17

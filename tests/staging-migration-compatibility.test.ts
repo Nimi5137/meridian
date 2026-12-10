@@ -29,7 +29,17 @@ function allMigrations(): string[] {
     .sort();
 }
 
-/** The 15 local-only (not yet applied remotely) migrations. */
+/**
+ * The 19 local-only migrations: the migrations not present in the original
+ * 40 applied migrations (59 total local - 40 applied remotely = 19).
+ *
+ * These are the 15 originally tracked local-only migrations plus the four
+ * final migrations added this sprint:
+ *   - 2026112133300_source_ingestion_events.sql
+ *   - 2026112133400_mission12_job_schema.sql
+ *   - 2026112133500_ingestion_batch_provenance.sql
+ *   - 20261121340000_notification_cron_hardening.sql
+ */
 const LOCAL_ONLY = [
   '20261121240000_comprehensive_profile.sql',
   '20261121241000_job_match_eligibility.sql',
@@ -46,6 +56,10 @@ const LOCAL_ONLY = [
   '2026112133000_gdpr_export_completeness.sql',
   '2026112133100_fix_ai_task_finish_column.sql',
   '2026112133200_notification_dedup.sql',
+  '2026112133300_source_ingestion_events.sql',
+  '2026112133400_mission12_job_schema.sql',
+  '2026112133500_ingestion_batch_provenance.sql',
+  '20261121340000_notification_cron_hardening.sql',
 ];
 
 function readMigration(name: string): string {
@@ -177,6 +191,87 @@ describe('migration ordering and structure', () => {
         expect(fn.toLowerCase()).toMatch(/create\s+(or\s+replace\s+)?function/);
       }
     }
+  });
+});
+
+describe('final four local-only migrations security verification', () => {
+  // These four migrations were added to LOCAL_ONLY this sprint. Assert their
+  // security-relevant properties (service_role-only RPCs, SECURITY DEFINER
+  // search-path hygiene, RLS, and the hardening fixes) so regressions are
+  // caught without a live database.
+
+  it('2026112133300 record_source_ingestion_event is SECURITY DEFINER, service_role-only, table RLS', () => {
+    const src = readMigration('2026112133300_source_ingestion_events.sql');
+    // SECURITY DEFINER with an explicit, empty search_path.
+    expect(src).toMatch(/create function public\.record_source_ingestion_event\s*\(/);
+    expect(src).toMatch(/security\s+definer/i);
+    expect(src).toMatch(/set\s+search_path\s*=\s*''/i);
+    // Revoked from PUBLIC; granted to service_role only.
+    expect(src).toMatch(/revoke all on function public\.record_source_ingestion_event[\s\S]*?from public/i);
+    expect(src).toMatch(/grant execute on function public\.record_source_ingestion_event[\s\S]*?to service_role/i);
+    // Confirm the grant is NOT extended to authenticated/anon (same statement).
+    expect(src, 'record_source_ingestion_event must not be granted to authenticated').not.toMatch(
+      /grant execute on function public\.record_source_ingestion_event[^;]*to authenticated/i,
+    );
+    // Table has RLS enabled and a read policy for authenticated.
+    expect(src).toMatch(/alter table public\.source_ingestion_events enable row level security/i);
+    expect(src).toMatch(/create policy source_ingestion_events_read[\s\S]*?to authenticated/i);
+  });
+
+  it('2026112133400 job schema creates RLS-enabled tables and the canonical view', () => {
+    const src = readMigration('2026112133400_mission12_job_schema.sql');
+    // Creates the two operational tables and the canonical view.
+    expect(src).toMatch(/create table public\.job_source_links\s*\(/i);
+    expect(src).toMatch(/create table public\.job_enrichments\s*\(/i);
+    expect(src).toMatch(/create or replace view public\.job_source_board_canonical as/i);
+    // RLS enabled on both tables (defense-in-depth).
+    expect(src).toMatch(/alter table public\.job_source_links enable row level security/i);
+    expect(src).toMatch(/alter table public\.job_enrichments enable row level security/i);
+    // Read policies exist for both tables.
+    expect(src).toMatch(/create policy job_source_links_read[\s\S]*?to authenticated/i);
+    expect(src).toMatch(/create policy job_enrichments_read[\s\S]*?to authenticated/i);
+    // service_role can read/write; authenticated is read-only.
+    expect(src).toMatch(/grant select, insert, update, delete on public\.job_source_links to service_role/i);
+    expect(src).toMatch(/grant select, insert, update, delete on public\.job_enrichments to service_role/i);
+    expect(src).toMatch(/grant select on public\.job_source_links to authenticated/i);
+    expect(src).toMatch(/grant select on public\.job_enrichments to authenticated/i);
+  });
+
+  it('2026112133500 commit_ingestion_batch is SECURITY DEFINER, service_role-only', () => {
+    const src = readMigration('2026112133500_ingestion_batch_provenance.sql');
+    expect(src).toMatch(/create or replace function public\.commit_ingestion_batch\s*\(/i);
+    expect(src).toMatch(/security\s+definer/i);
+    expect(src).toMatch(/set\s+search_path\s*=\s*''/i);
+    // Revoked from PUBLIC; granted to service_role only.
+    expect(src).toMatch(/revoke all on function public\.commit_ingestion_batch\(uuid, uuid, jsonb\) from public/i);
+    expect(src).toMatch(/grant execute on function public\.commit_ingestion_batch\(uuid, uuid, jsonb\) to service_role/i);
+    expect(src, 'commit_ingestion_batch must not be granted to authenticated').not.toMatch(
+      /grant execute on function public\.commit_ingestion_batch[^;]*to authenticated/i,
+    );
+  });
+
+  it('20261121340000 hardens record_cron_run, fixes mark_notifications_read, drops the 4-arg notify_user', () => {
+    const src = readMigration('20261121340000_notification_cron_hardening.sql');
+    // 1. record_cron_run: revoked from public/anon/authenticated, granted to service_role only.
+    expect(src).toMatch(/revoke execute on function public\.record_cron_run\(text, text, text\) from public/i);
+    expect(src).toMatch(/revoke execute on function public\.record_cron_run\(text, text, text\) from anon/i);
+    expect(src).toMatch(/revoke execute on function public\.record_cron_run\(text, text, text\) from authenticated/i);
+    expect(src).toMatch(/grant execute on function public\.record_cron_run\(text, text, text\) to service_role/i);
+    // 2. mark_notifications_read uses GET DIAGNOSTICS row_count (the correct
+    // row-count mechanism). The previous buggy form (RETURNING 1 INTO n) is
+    // documented only in a comment and must not appear as executable code.
+    expect(src).toMatch(/get diagnostics\s+n\s*=\s*row_count/i);
+    expect(src).toMatch(/create or replace function public\.mark_notifications_read\(\)\s*returns integer/i);
+    expect(src).toMatch(/security\s+definer/i);
+    expect(src).toMatch(/set\s+search_path\s*=\s*''/i);
+    // 3. notify_user: 4-arg overload dropped; 5-arg overload intact, authenticated-only.
+    expect(src).toMatch(/drop function if exists public\.notify_user\(uuid, text, text, text\);/i);
+    expect(src).toMatch(/create or replace function public\.notify_user\(\s*p_user_id uuid,[\s\S]*?p_dedup_key text default null/i);
+    expect(src).toMatch(/revoke all on function public\.notify_user\(uuid, text, text, text, text\) from public/i);
+    expect(src).toMatch(/grant execute on function public\.notify_user\(uuid, text, text, text, text\) to authenticated/i);
+    expect(src, 'notify_user must not be granted to anon').not.toMatch(
+      /grant execute on function public\.notify_user\(uuid, text, text, text, text\) to anon/i,
+    );
   });
 });
 
