@@ -221,7 +221,7 @@ begin
   -- Licenses
   delete from public.profile_licenses where user_id = uid;
   insert into public.profile_licenses(user_id, name, authority, issue_date, expiry_date, verified, source, updated_at)
-  select uid, l->>'name', coalesce(l->>'authority',''), l->>'issue_date'::date, l->>'expires_at'::date,
+  select uid, l->>'name', coalesce(l->>'authority',''), (l->>'issue_date')::date, (l->>'expires_at')::date,
     (l->>'verified')::boolean, 'user', clock_timestamp()
   from jsonb_array_elements(p_licenses) l
   where l->>'name' is not null;
@@ -229,7 +229,7 @@ begin
   -- Certifications
   delete from public.profile_certifications where user_id = uid;
   insert into public.profile_certifications(user_id, name, authority, issue_date, expiry_date, verified, source, updated_at)
-  select uid, c->>'name', coalesce(c->>'authority',''), c->>'issue_date'::date, c->>'expires_at'::date,
+  select uid, c->>'name', coalesce(c->>'authority',''), (c->>'issue_date')::date, (c->>'expires_at')::date,
     (c->>'verified')::boolean, 'user', clock_timestamp()
   from jsonb_array_elements(p_certifications) c
   where c->>'name' is not null;
@@ -281,7 +281,8 @@ begin
         when 'salary_expectations' then to_jsonb(coalesce(p_salary_expectations, ''))
         when 'career_goals' then to_jsonb(coalesce(p_career_goals, ''))
         when 'additional_qualifications' then to_jsonb(coalesce(p_additional_qualifications, ''))
-      end then
+      end
+    then
       insert into public.profile_field_sources(user_id, field, source, import_id, recorded_at)
       values (uid, section, 'manual', null, clock_timestamp())
       on conflict (user_id, field) do update
@@ -315,13 +316,13 @@ begin
 
   delete from public.profile_licenses where user_id = uid;
   insert into public.profile_licenses(user_id, name, expiry_date, verified, source, updated_at)
-  select uid, l->>'name', l->>'expires_at'::date, (l->>'verified')::boolean, 'import', clock_timestamp()
+  select uid, l->>'name', (l->>'expires_at')::date, (l->>'verified')::boolean, 'import', clock_timestamp()
   from jsonb_array_elements(coalesce(row.licenses,'[]'::jsonb)) l
   where l->>'name' is not null;
 
   delete from public.profile_certifications where user_id = uid;
   insert into public.profile_certifications(user_id, name, expiry_date, verified, source, updated_at)
-  select uid, c->>'name', c->>'expires_at'::date, (c->>'verified')::boolean, 'import', clock_timestamp()
+  select uid, c->>'name', (c->>'expires_at')::date, (c->>'verified')::boolean, 'import', clock_timestamp()
   from jsonb_array_elements(coalesce(row.certifications,'[]'::jsonb)) c
   where c->>'name' is not null;
 
@@ -383,7 +384,7 @@ begin
     return jsonb_build_object('outcome', 'invalid');
   end if;
   delete from public.profile_skills where user_id = uid;
-  foreach item in select jsonb_array_elements(p_skills) do
+  for item in select jsonb_array_elements(p_skills) loop
     if jsonb_typeof(item->'skill') is distinct from 'string' or length(item->>'skill') not between 1 and 120 then
       continue;
     end if;
