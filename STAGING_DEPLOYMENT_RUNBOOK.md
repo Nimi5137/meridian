@@ -1,407 +1,478 @@
 # Meridian — Staging Deployment Runbook
 
 **Branch:** `arena/260b01b3-meridian`
+**Expected commit:** `20723ce322f4523f942f1e8e6b4736b07122ae81`
 **Last updated:** 2026-11-21
-**Supabase project ref:** `lbafgsopqkfiqdtpcqrx` (production — do NOT modify)
+**Supabase staging project ref:** `wtvjlrjjwpzfcttkrizu`
+**Staging URL:** `https://wtvjlrjjwpzfcttkrizu.supabase.co`
+**Region:** `eu-west-1` · **PostgreSQL:** 17
 
-This runbook covers the controlled staging deployment of Meridian. Each step
-is tagged with its verification level:
+> **PRODUCTION SAFETY — DO NOT MODIFY.**
+> This runbook targets the isolated **Meridian Staging** project only
+> (`wtvjlrjjwpzfcttkrizu`). The following projects must **never** be connected
+> to, migrated, reset, or modified by any step in this runbook:
+> - Production Meridian: `lbafgsopqkfiqdtpcqrx`
+> - Old job-platform: `zqsqsucaysdzblmknyzx`
+>
+> No migration in this runbook has been applied to any hosted project. The
+> staging project was independently verified as a fresh, empty project:
+> active/healthy, **zero applied migrations, zero public tables, zero Storage
+> buckets**.
 
-- **[LOCAL]** — Can be verified by Arena locally (repo-side tests, build).
+Each step is tagged with its verification level:
+
+- **[LOCAL]** — Verified by Arena locally (repo-side tests, typecheck, build).
 - **[STAGING]** — Requires a live staging Supabase project and deployment.
 - **[OWNER]** — Requires owner-supplied configuration or decision.
 
 ---
 
-## 1. Required Environment Variables (by name only)
+## 1. Local Rehearsal vs. Hosted Staging Deployment (exact distinction)
 
-**[OWNER]** — Values must be supplied for the staging environment. Do not
-commit real values to Git.
+These are **two different things** and must not be conflated:
 
-| Variable | Purpose |
-|---|---|
-| `NEXT_PUBLIC_SUPABASE_URL` | Staging Supabase project URL |
-| `SUPABASE_SERVICE_ROLE_KEY` | Server-side service-role key for staging project |
-| `INGESTION_CRON_SECRET` | Shared secret for the ingestion cron route |
-| `STRIPE_SECRET_KEY` | Stripe secret key (staging account) |
-| `STRIPE_WEBHOOK_SECRET` | Stripe webhook signing secret (staging) |
-| `AI_PROVIDER_API_KEY` | AI provider API key (staging account) |
-| `CV_PARSER_URL` | URL of the CV parser service (staging) |
-| `MALWARE_SCANNER_URL` | URL of the malware scanner service (staging) |
+- **[LOCAL] Local rehearsal** — running the migrations against a disposable
+  local PostgreSQL / Supabase instance (Docker or local CLI). In the current
+  Arena sandbox, **no local PostgreSQL rehearsal was performed**: Docker, the
+  Supabase CLI, `psql`, and all PostgreSQL binaries are unavailable. Local
+  verification is therefore limited to **static SQL inspection, the Vitest
+  suite (which uses pg-mem / mocked clients), TypeScript, ESLint, and the
+  Next.js production build**. A pg-mem or mocked test is **not** a real
+  PostgreSQL migration rehearsal.
+- **[STAGING] Hosted staging deployment** — applying the 59 migrations to the
+  hosted staging project (`wtvjlrjjwpzfcttkrizu`) via the Supabase CLI. This
+  has **not** been performed. Only a **remote dry-run/plan** is permitted
+  before explicit approval (see Section 11).
 
-**[LOCAL]** — Verify the app reads these from `process.env` and does not
-hardcode any values.
+**A successful local rehearsal is not the same as a successful hosted staging
+deployment. They are reported separately.**
 
 ---
 
-## 2. Required Supabase Project Settings
+## 2. Required Environment Variables (NAMES only)
 
-**[OWNER]** — These settings must be configured on the staging Supabase project.
+**[OWNER]** — Values must be supplied for the staging environment. Do not
+commit real values to Git. Only the names are listed here.
+
+| Variable | Purpose |
+|---|---|
+| `NEXT_PUBLIC_APP_URL` | Public app URL (staging) |
+| `NEXT_PUBLIC_SUPABASE_URL` | Staging Supabase project URL |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Staging anon/publishable key (browser-safe) |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server-side service-role key (server-only; never in browser code) |
+| `INGESTION_CRON_SECRET` | Shared secret gating the ingestion cron route |
+| `AI_DEFAULT_PROVIDER` | Default AI provider for server tasks |
+| `AI_DEFAULT_MODEL` | Default AI model |
+| `GROQ_API_KEY` / `GROQ_MODEL` | Groq provider (optional) |
+| `OPENAI_API_KEY` / `OPENAI_MODEL` | OpenAI provider (optional) |
+| `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` | Anthropic provider (optional) |
+| `GOOGLE_API_KEY` / `GOOGLE_MODEL` | Google provider (optional) |
+| `CV_SCANNER_SOCKET` | Unix socket for the CV scanner service (fail-closed if absent) |
+| `CV_PARSER_SOCKET` | Unix socket for the CV parser service (fail-closed if absent) |
+| `STRIPE_SECRET_KEY` | Stripe secret key (staging account) |
+| `STRIPE_WEBHOOK_SECRET` | Stripe webhook signing secret (staging) |
+| `STRIPE_PRO_MONTHLY_PRICE_ID` / `STRIPE_PRO_ANNUAL_PRICE_ID` | Recurring price IDs |
+| `STRIPE_PREMIUM_*` / `STRIPE_ULTIMATE_*` | Recurring price IDs |
+| `BILLING_ENFORCE_AI` | Whether an active subscription gates AI generation |
+| `INTEGRATION_ADMIN_USER_IDS` | Comma-separated auth UUIDs allowed to view readiness |
+| `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` | Google OAuth connections |
+| `MICROSOFT_OAUTH_CLIENT_ID` / `MICROSOFT_OAUTH_CLIENT_SECRET` | Microsoft OAuth connections |
+| `INTEGRATION_ENCRYPTION_KEY` | 32-byte base64 encryption key for integrations |
+| `ACCOUNT_DELETION_ENABLED` | Staging-only; keep `false` until live tests pass |
+
+**[LOCAL]** — Verified that the app reads these from `process.env` and does
+not hardcode values. `.env.example` is the only committed env template (all
+values empty).
+
+---
+
+## 3. Required Supabase Project Settings
+
+**[OWNER]** — These settings must be configured on the **staging** project
+(`wtvjlrjjwpzfcttkrizu`).
 
 | Setting | Required Value | Notes |
 |---|---|---|
-| Site URL | `https://staging.<DOMAIN>` | **Owner must supply domain** |
-| Redirect allow-list | `https://staging.<DOMAIN>/*` | **Owner must supply domain** |
+| Site URL | `https://wtvjlrjjwpzfcttkrizu.supabase.co` | Project URL |
+| Redirect allow-list | Staging app domain(s) | **Owner must supply domain** |
 | Email auth | Enabled | |
 | Phone auth | Enabled or disabled (decision) | |
 | Email confirmation | Required (no auto-confirm) | |
 | Password reset | Email-based, redirect to staging domain | |
-| Refresh token rotation | Enabled (10s reuse) | |
+| Refresh token rotation | Enabled | |
 | JWT expiry | 3600s | |
-| Signup | Enabled or disabled (decision) | If using seed data, disable |
-| Storage bucket | `career-documents` | Non-public, MIME-restricted (PDF, DOCX) |
+| Signup | Enabled or disabled (decision) | Disable if using seed data |
 | Realtime | Not required | App has zero Realtime dependency |
 
-**Constraint:** Do NOT modify the production project (`lbafgsopqkfiqdtpcqrx`).
-Create a separate staging project or use a database branch.
+**Constraint:** Never modify production (`lbafgsopqkfiqdtpcqrx`) or the old
+job-platform (`zqsqsucaysdzblmknyzx`).
 
 ---
 
-## 3. Required Migration Order
+## 4. Authentication Setup and Redirect URLs
 
-**Total local migrations:** 57 (55 original + 2 new this sprint)
-**Applied remotely:** 40
-**Pending:** 17
+**[OWNER]**
 
-### Block 1 — Application Integration (must precede code deployment)
-
-Apply in this exact order. These migrations add the tables, columns, and RPCs
-that the deployed application code depends on.
-
-| Order | Migration | Purpose |
-|---|---|---|
-| 1 | `20261121240000_comprehensive_profile` | Adds 8 columns to `profiles` |
-| 2 | `2026112130000_profile_normalized_tables` | Creates 7 normalized profile tables + RPCs |
-| 3 | `2026112130200_application_documents_claims` | Adds document versioning columns + RPCs |
-| 4 | `2026112130300_notifications_ai_tasks_cron` | Creates notifications, ai_tasks, cron_jobs + RPCs |
-| 5 | `2026112130500_logging_gdpr` | Creates app_logs + GDPR RPCs |
-| 6 | `2026112131100_ingestion_dead_letter` | Creates DLQ table + RPCs |
-| 7 | `2026112133100_fix_ai_task_finish_column` | Fixes finish_ai_task function definition |
-| 8 | `2026112133300_source_ingestion_events` | Creates source event table + RPC (NEW) |
-| 9 | `2026112133400_mission12_job_schema` | Creates job_source_links, job_enrichments, canonical view (NEW) |
-| 10 | `2026112133000_gdpr_export_completeness` | Enriches gdpr_export_user RPC |
-
-### Block 2 — Feature Activation (can follow application integration)
-
-Apply after Block 1 and after code deployment. These activate features that
-are not required for basic application functionality.
-
-| Order | Migration | Purpose |
-|---|---|---|
-| 11 | `20261121241000_job_match_eligibility` | Adds eligibility column to job_matches |
-| 12 | `20261121242000_ai_usage_career_task` | Adds ai_task_type to ai_usage_observations |
-| 13 | `2026112130100_job_requirements` | Creates job_requirements table + RPC |
-| 14 | `2026112130400_ai_provider_config_cost` | Creates ai_model_configs + cost columns |
-| 15 | `2026112131000_profile_skills_dedup` | Adds dedupe_key to profile_skills |
-| 16 | `2026112131200_career_agent_conversations` | Creates agent conversation tables + RPCs |
-| 17 | `2026112133200_notification_dedup` | Adds dedup_key to notifications |
-
-**[LOCAL]** — Migration order is verified by `tests/staging-migration-compatibility.test.ts` (version uniqueness, strictly increasing).
+- Register the staging application URL(s) in the Supabase Dashboard →
+  Authentication → URL Configuration → **Site URL** and **Redirect URLs**.
+- Confirmation and password-reset emails must resolve to the staging domain.
+- OAuth (Google / Microsoft) callback URLs must be registered on the staging
+  project if those integrations are enabled (see Section 15).
+- The ingestion cron (`POST /api/cron/ingestion`) is gated by
+  `INGESTION_CRON_SECRET`, not by Supabase auth.
 
 ---
 
-## 4. Pre-Deployment Backup Requirements
+## 5. Storage Bucket Setup
 
-**[STAGING]** — Before applying any migrations to the staging project:
-
-1. **Database backup:** Export the full database dump (`pg_dump` or Supabase
-   console backup). Staging is a fresh project, so this is a baseline backup.
-2. **Schema snapshot:** Record the current `information_schema.tables`,
-   `pg_proc`, and `pg_policies` state for comparison.
-3. **Migration record:** Verify the `supabase_migrations.schema_migrations`
-   table shows exactly 40 applied migrations.
-4. **Storage:** Verify the `career-documents` bucket exists and is empty.
-5. **Auth:** Verify no staging users exist yet (clean slate).
-
----
-
-## 5. Migration Execution Procedure
-
-**[STAGING]** — Apply migrations via the Supabase CLI or dashboard.
-
-```bash
-# Connect to the staging Supabase project
-npx supabase db push --linked --schema public
-
-# OR apply each migration file individually via the SQL editor:
-# For each file in supabase/migrations/ (in the order listed above):
-#   1. Open the file content
-#   2. Execute in the Supabase SQL editor
-#   3. Verify no errors
-#   4. Verify the migration appears in supabase_migrations.schema_migrations
-```
-
-**Critical:** Apply migrations ONE AT A TIME. If a migration fails:
-1. Stop immediately.
-2. Do not apply subsequent migrations.
-3. Roll back the failed migration (see Section 16).
-4. Investigate and fix before retrying.
-
-**[LOCAL]** — Migration SQL syntax is verified by:
-- `tests/backend-migrations-sql.test.ts` (pg-mem DDL execution)
-- `tests/staging-migration-compatibility.test.ts` (syntax, ordering, contracts)
-- `tests/mission12-job-schema.test.ts` (job schema migration)
-- `tests/source-ingestion-events.test.ts` (source events migration)
-
----
-
-## 6. Post-Migration Schema Verification
-
-**[STAGING]** — After all 17 migrations are applied, verify:
+**[STAGING]** — The `career-documents` bucket is **created by a migration**,
+not manually. Migration `20261121142803_original_cvs.sql` executes:
 
 ```sql
--- Verify all new tables exist
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
+values('career-documents','career-documents',false,5242880,
+       array['application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document']);
+```
+
+Bucket requirements (verified from the migration and the app code):
+
+- **Name:** `career-documents`
+- **Public:** `false` (private)
+- **File-size limit:** `5242880` bytes (5 MiB)
+- **Allowed MIME types:** PDF and DOCX only
+- **Upload path:** `${user.id}/${uuid}.${ext}` — user-scoped path isolation
+- **Download:** via signed URLs (`createSignedUrl`), private bucket
+- **Upload authorization:** authenticated users upload to their own prefix;
+  the app records the path in `original_cvs`
+
+**Do NOT manually create the bucket on the hosted staging project** — the
+migration creates it. After deployment, verify it exists and is empty rather
+than duplicating it. The account-deletion flow removes a user's objects from
+this bucket via `admin.storage.from('career-documents').remove(...)`.
+
+---
+
+## 6. Required Migration Order (all 59 migrations)
+
+**Total migrations:** **59**. All filename versions are **unique**.
+
+### How the order was verified
+
+The Supabase CLI applies migrations in **lexicographic (string) order of the
+filename**, not numeric order of the version prefix. This matters here because
+15 migrations use a **13-digit** version prefix
+(`2026112130000` … `2026112133500`) while the rest use a **14-digit** prefix.
+Under **numeric** sort the 13-digit block would sort *before* the 14-digit
+block (wrong). Under **lexicographic string** sort the order is monotonic and
+correct. The exact Supabase CLI binary could not be installed in this sandbox
+(download host not reachable), so the ordering rule is established from the
+CLI's documented filename-sort behavior and verified by string sort; it is
+**not** confirmed by executing the CLI.
+
+The verified execution order (Supabase CLI lexicographic order):
+
+| # | Migration file |
+|---|---|
+| 1 | `20261121142105_foundation.sql` |
+| 2 | `20261121142236_job_search_vector.sql` |
+| 3 | `20261121142608_application_documents.sql` |
+| 4 | `20261121142803_original_cvs.sql` |
+| 5 | `20261121142916_api_grants.sql` |
+| 6 | `20261121142929_ingestion_grants.sql` |
+| 7 | `20261121161340_profile_imports_and_matches.sql` |
+| 8 | `20261121161408_atomic_profile_import_review.sql` |
+| 9 | `20261121161620_career_entries.sql` |
+| 10 | `20261121161753_durable_ingestion_queue.sql` |
+| 11 | `20261121161955_billing_foundation.sql` |
+| 12 | `20261121162015_checkout_reservations.sql` |
+| 13 | `20261121162043_billing_event_order.sql` |
+| 14 | `20261121162543_integration_checks.sql` |
+| 15 | `20261121162804_safe_career_entry_cascade.sql` |
+| 16 | `20261121163152_manual_application_workflow.sql` |
+| 17 | `20261121163330_approval_version_guards.sql` |
+| 18 | `20261121163509_application_statuses.sql` |
+| 19 | `20261121163645_application_questions.sql` |
+| 20 | `20261121163724_limit_application_updates.sql` |
+| 21 | `20261121163858_fenced_ingestion_batches.sql` |
+| 22 | `20261121164026_strict_lease_clock.sql` |
+| 23 | `20261121164214_serialize_documents_and_question_review.sql` |
+| 24 | `20261121164234_approve_expected_question_version.sql` |
+| 25 | `20261121165237_ai_usage_observations.sql` |
+| 26 | `20261121165940_profile_conflicts_and_provenance.sql` |
+| 27 | `20261121170014_profile_source_conflict_fix.sql` |
+| 28 | `20261121170831_google_readonly_connections.sql` |
+| 29 | `20261121171446_microsoft_readonly_connections.sql` |
+| 30 | `20261121172412_account_deletion_guards.sql` |
+| 31 | `20261121172500_account_deletion_leases.sql` |
+| 32 | `20261121172515_account_deletion_lease_release.sql` |
+| 33 | `20261121172539_account_deletion_reconciliation.sql` |
+| 34 | `20261121172930_fence_oauth_finish_during_deletion.sql` |
+| 35 | `20261121173739_manual_interviews.sql` |
+| 36 | `20261121174443_bound_user_written_records.sql` |
+| 37 | `20261121174535_revoke_dangerous_table_privileges.sql` |
+| 38 | `20261121232237_career_entry_versions.sql` |
+| 39 | `20261121232404_lever_eu_board_source.sql` |
+| 40 | `20261121232604_interview_ai_usage.sql` |
+| 41 | `20261121240000_comprehensive_profile.sql` |
+| 42 | `20261121241000_job_match_eligibility.sql` |
+| 43 | `20261121242000_ai_usage_career_task.sql` |
+| 44 | `2026112130000_profile_normalized_tables.sql` |
+| 45 | `2026112130100_job_requirements.sql` |
+| 46 | `2026112130200_application_documents_claims.sql` |
+| 47 | `2026112130300_notifications_ai_tasks_cron.sql` |
+| 48 | `2026112130400_ai_provider_config_cost.sql` |
+| 49 | `2026112130500_logging_gdpr.sql` |
+| 50 | `2026112131000_profile_skills_dedup.sql` |
+| 51 | `2026112131100_ingestion_dead_letter.sql` |
+| 52 | `2026112131200_career_agent_conversations.sql` |
+| 53 | `2026112133000_gdpr_export_completeness.sql` |
+| 54 | `2026112133100_fix_ai_task_finish_column.sql` |
+| 55 | `2026112133200_notification_dedup.sql` |
+| 56 | `2026112133300_source_ingestion_events.sql` |
+| 57 | `2026112133400_mission12_job_schema.sql` |
+| 58 | `2026112133500_ingestion_batch_provenance.sql` |
+| 59 | `20261121340000_notification_cron_hardening.sql` |
+
+The final migration (`20261121340000_notification_cron_hardening.sql`) applies
+last and contains the security fixes:
+- `record_cron_run` executable by **service_role only** (explicit revoke from
+  `PUBLIC`, `anon`, and `authenticated`).
+- `mark_notifications_read` returns the actual affected row count
+  (`GET DIAGNOSTICS n = ROW_COUNT`).
+- The obsolete **four-argument** `notify_user` overload is removed (the
+  five-argument defaulted implementation remains; all call sites are
+  compatible).
+
+**[LOCAL]** — Migration order, version uniqueness, and strictly-increasing
+versions are verified by `tests/staging-migration-compatibility.test.ts`.
+
+---
+
+## 7. Pre-Deployment Backup and Recovery
+
+**[STAGING]** — The staging project is fresh/empty, so this is a baseline.
+
+1. **Database backup:** Take a full dump (`pg_dump` or Supabase console
+   backup) before applying any migration.
+2. **Schema snapshot:** Record `information_schema.tables`, `pg_proc`, and
+   `pg_policies` state for comparison.
+3. **Migration record:** Verify
+   `supabase_migrations.schema_migrations` is empty before starting.
+4. **Storage:** Verify no `career-documents` bucket exists yet (it will be
+   created by migration 4, `20261121142803_original_cvs.sql`).
+5. **Auth:** Verify no staging users exist (clean slate).
+
+### Recovery limitations
+
+**[STAGING]** — Migrations are **forward-only additive**; there is no
+generated reverse-migration set. Rollback therefore means:
+
+- **Stop immediately** on any failure; do not apply subsequent migrations.
+- **Restore from the pre-deployment backup** (the only reliable full rollback
+  for a fresh staging project).
+- **Re-apply all 59 migrations** from the beginning, one at a time, in the
+  order in Section 6.
+- Partial rollback of a single migration is **not** generally safe because the
+  migrations are additive and interdependent; a failed migration's objects may
+  be referenced by later ones. Prefer full restore + re-apply.
+
+---
+
+## 8. Migration Execution Procedure (hosted staging)
+
+**[STAGING]** — Use the Supabase CLI against the staging project. **Do not
+apply migrations without explicit approval.**
+
+```bash
+# 1. Link the staging project (explicit project ref)
+supabase link --project-ref wtvjlrjjwpzfcttkrizu
+
+# 2. DRY-RUN / preview first (does NOT apply anything)
+supabase db push --remote --dry-run
+
+# 3. Only after review + approval, apply
+supabase db push --remote
+```
+
+The CLI applies pending migrations in lexicographic filename order (Section 6)
+and records each in `supabase_migrations.schema_migrations`. Confirm with:
+
+```bash
+supabase migration list --remote
+```
+
+**Critical:**
+- Apply via the CLI; do **not** apply migrations through the Supabase dashboard
+  SQL editor (the CLI's golden rule: never change the remote DB directly).
+- Stop immediately on any SQL error; do not apply subsequent migrations.
+- Do not modify, rename, or reorder already-applied migrations.
+
+**[LOCAL]** — Migration SQL is validated by pg-mem / static tests only:
+`tests/backend-migrations-sql.test.ts`,
+`tests/staging-migration-compatibility.test.ts`,
+`tests/mission12-job-schema.test.ts`,
+`tests/source-ingestion-events.test.ts`,
+`tests/ingestion-pipeline-complete.test.ts`,
+`tests/migration-hardening.test.ts`. **These are not a real PostgreSQL run.**
+
+---
+
+## 9. Post-Deployment Schema Verification
+
+**[STAGING]** — After all **59** migrations are applied, verify:
+
+```sql
+-- Migration count (expect 59)
+SELECT count(*) FROM supabase_migrations.schema_migrations;
+
+-- Expected tables
 SELECT table_name FROM information_schema.tables
 WHERE table_schema = 'public'
 AND table_name IN (
-  'notifications', 'notification_preferences', 'ai_tasks', 'cron_jobs',
-  'ai_model_configs', 'app_logs', 'ingestion_dead_letters',
-  'agent_conversations', 'agent_messages',
-  'profile_languages', 'profile_skills', 'profile_work_authorizations',
-  'profile_certifications', 'profile_licenses', 'profile_preferences',
-  'job_requirements', 'source_ingestion_events',
-  'job_source_links', 'job_enrichments'
+  'notifications','ai_tasks','cron_jobs','app_logs',
+  'ingestion_dead_letters','source_ingestion_events',
+  'agent_conversations','agent_messages',
+  'profile_languages','profile_skills','profile_work_authorizations',
+  'profile_certifications','profile_licenses','profile_preferences',
+  'job_requirements','job_source_links','job_enrichments',
+  'profile_normalized_tables','profile_field_sources'
 );
 
--- Verify the canonical view exists
+-- Canonical view
 SELECT * FROM information_schema.views
 WHERE table_name = 'job_source_board_canonical';
 
--- Verify new columns exist
-SELECT table_name, column_name
-FROM information_schema.columns
-WHERE table_schema = 'public'
-AND (column_name IN ('languages', 'licenses', 'certifications',
-  'work_authorization', 'employment_preferences', 'salary_expectations',
-  'career_goals', 'additional_qualifications', 'eligibility',
-  'version_number', 'claims_json', 'approved_flag', 'approved_at',
-  'estimated_cost_usd', 'pricing_snapshot', 'dedup_key',
-  'ai_task_type', 'dedupe_key'))
-ORDER BY table_name, column_name;
-
--- Verify new RPCs exist
-SELECT p.proname, p.prosecdef
+-- Security: record_cron_run effective ACL (expect service_role only)
+SELECT r.rolname, p.proacl
 FROM pg_proc p
-JOIN pg_namespace n ON n.oid = p.pronamespace
-WHERE n.nspname = 'public'
-AND p.proname IN (
-  'save_profile_sections', 'sync_profile_sections', 'save_profile_skills',
-  'replace_job_requirements', 'can_transition_application',
-  'transition_application_status', 'approve_document_version',
-  'notify_user', 'mark_notifications_read', 'begin_ai_task', 'finish_ai_task',
-  'record_cron_run', 'seed_model_config', 'user_ai_spend_usd',
-  'log_event', 'gdpr_export_user', 'gdpr_delete_user',
-  'record_ingestion_dead_letter', 'resolve_ingestion_dead_letter',
-  'record_source_ingestion_event',
-  'append_agent_message', 'list_agent_conversation', 'clear_agent_conversation'
-);
+JOIN pg_roles r ON r.oid = ANY(p.proacl)
+WHERE p.proname = 'record_cron_run';
 
--- Verify migration count
-SELECT count(*) FROM supabase_migrations.schema_migrations;
--- Expected: 57
+-- Security: commit_ingestion_batch / record_source_ingestion_event service_role-only
+SELECT p.proname, p.proacl
+FROM pg_proc p
+WHERE p.proname IN ('commit_ingestion_batch','record_source_ingestion_event');
+
+-- Storage bucket
+SELECT id, name, public, file_size_limit, allowed_mime_types
+FROM storage.buckets WHERE name = 'career-documents';
 ```
 
-**[LOCAL]** — Schema verification logic is tested in
-`tests/staging-migration-compatibility.test.ts` (table contracts, RPC contracts).
+**[LOCAL]** — Schema/contract logic is tested in
+`tests/staging-migration-compatibility.test.ts` (table/RPC contracts, ordering).
 
 ---
 
-## 7. Authentication Smoke Tests
+## 10. Security Verification
+
+**[STAGING]** — Verify effective PostgreSQL privileges (use `aclexplode` /
+`pg_get_function_arguments`, not just raw ACL text):
+
+- RLS enabled where required; policies scoped correctly.
+- `SECURITY DEFINER` functions use deliberate `SET search_path`.
+- `record_cron_run` — service_role only (not anon/authenticated).
+- `record_source_ingestion_event` — service_role only.
+- `commit_ingestion_batch` — service_role only.
+- `mark_notifications_read`, `notify_user(uuid,text,text,text,text)` —
+  authenticated only; no 4-arg `notify_user` overload remains.
+- No accidental `PUBLIC` access on sensitive functions.
+
+**[LOCAL]** — Security grants are statically inspected and tested in
+`tests/migration-hardening.test.ts`, `tests/backend-security.test.ts`,
+`tests/record-bounds-and-privileges.sql`. **No live privilege check was
+performed** (no PostgreSQL engine available).
+
+---
+
+## 11. Pre-Deployment Dry-Run Procedure
+
+**[STAGING]** — Before any apply, run the remote dry-run/plan:
+
+```bash
+supabase link --project-ref wtvjlrjjwpzfcttkrizu
+supabase db push --remote --dry-run
+```
+
+Verify the plan:
+- The linked project ref is exactly `wtvjlrjjwpzfcttkrizu`.
+- It proposes exactly **59** migrations.
+- No unexpected drops, destructive operations, or ordering anomalies.
+- The final migration proposed is
+  `20261121340000_notification_cron_hardening.sql`.
+
+**Do not apply the plan.** A dry-run is not a deployment.
+
+> **Blocked in the current sandbox:** the Supabase CLI could not be installed
+> (the release-asset download host is outside the sandbox's allowed hosts) and
+> no authenticated CLI connection is available. **No hosted dry-run was
+> performed.** The repository owner must authenticate the CLI
+> (`supabase login`, or a valid `SUPABASE_ACCESS_TOKEN`) and run the dry-run
+> against `wtvjlrjjwpzfcttkrizu` to complete this step.
+
+---
+
+## 12. Smoke-Test Plan
 
 **[STAGING]** — After deployment:
 
-1. **Sign up:** Create a new user via email/password on staging.
-2. **Email confirmation:** Verify the confirmation email is sent and the link
-   works with the staging domain.
-3. **Login:** Verify a confirmed user can log in.
-4. **Password reset:** Request a reset, verify the email, and complete the reset.
-5. **Session refresh:** Verify the session persists across page navigation.
-6. **OAuth (if configured):** Verify OAuth callback flow (none configured by default).
-7. **Session expiry:** Verify JWT expires after 3600s and refresh works.
+1. **Auth:** sign up, email confirmation, login, password reset, session
+   refresh, JWT expiry.
+2. **Profile import:** upload a PDF CV to `career-documents`, run extraction,
+   approve the import, verify normalized profile tables are populated.
+3. **Ingestion:** add a `job_boards` row, trigger
+   `POST /api/cron/ingestion` (with `INGESTION_CRON_SECRET`), verify
+   `ingestion_tasks` claim, `commit_ingestion_batch` writes,
+   `finish_ingestion_task`, `record_source_ingestion_event`, and DLQ.
+4. **Matching/eligibility:** verify `job_matches` with eligibility,
+   `replace_job_requirements`.
+5. **Applications:** create/approve a document, verify status transitions and
+   `approve_document_version`.
+6. **Documents:** generate PDF/DOCX, verify versioning and download routes.
+7. **Career Agent:** start a conversation, verify `agent_conversations` /
+   `agent_messages`, `begin_ai_task` / `finish_ai_task`.
+8. **GDPR:** call `gdpr_export_user` and `gdpr_delete_user`, verify no
+   nonexistent tables/columns are referenced and data is removed.
+9. **Billing:** configure Stripe staging creds, checkout, webhook, portal.
 
-**[LOCAL]** — Auth flows are tested in `tests/auth-actions.test.ts`,
-`tests/auth-callback.test.ts`, `tests/auth-credentials.test.ts`.
-
----
-
-## 8. Profile Import and Persistence Tests
-
-**[STAGING]** —
-
-1. Upload a PDF CV to the `career-documents` bucket.
-2. Run the CV extraction flow.
-3. Verify the `profile_imports` row is created with status `pending`.
-4. Approve the import.
-5. Verify `profiles` row is updated with the extracted fields.
-6. Verify normalized profile tables (`profile_languages`, `profile_skills`, etc.)
-   are populated.
-7. Verify `save_profile_if_unchanged` RPC works (idempotency check).
-8. Verify `save_profile_sections` RPC works for normalized profile data.
-
-**[LOCAL]** — Profile persistence is tested in `tests/profile-form.test.ts`,
-`tests/profile-model.test.ts`, `tests/mission12-store.test.ts`.
+**[LOCAL]** — Covered by the Vitest suite (auth, profile, ingestion, DLQ,
+matching, applications, documents, agent, GDPR, billing, webhook tests).
 
 ---
 
-## 9. Job Ingestion and DLQ Tests
+## 13. External Integrations Not Yet Configured or Tested
 
-**[STAGING]** —
+**[OWNER]** — These require owner configuration and have **not** been tested
+against the staging project:
 
-1. Add a `job_boards` row (e.g., greenhouse, test board).
-2. Trigger the ingestion cron (`POST /api/cron/ingestion` with cron secret).
-3. Verify an `ingestion_tasks` row is created and claimed.
-4. Verify `commit_ingestion_batch` inserts/updates `jobs` rows.
-5. Verify `finish_ingestion_task` marks the task as succeeded.
-6. Verify `record_source_ingestion_event` inserts a row in `source_ingestion_events`.
-7. Verify `record_ingestion_dead_letter` inserts a row in `ingestion_dead_letters`
-   when a listing is rejected.
-8. Verify `resolve_ingestion_dead_letter` marks a DLQ entry as resolved.
-
-**[LOCAL]** — Ingestion and DLQ are tested in `tests/ingestion-worker.test.ts`,
-`tests/ingestion-dlq.test.ts`, `tests/ingestion-cron-route.test.ts`,
-`tests/source-ingestion-events.test.ts`, `tests/mission12-rpc.test.ts`.
-
----
-
-## 10. Job Matching and Eligibility Tests
-
-**[STAGING]** —
-
-1. Verify `job_matches` rows are created with the `eligibility` column populated.
-2. Verify `replace_job_requirements` RPC creates/updates `job_requirements` rows.
-3. Run the matching pipeline and verify `job_matches` rows have `analysis` data.
-4. Verify the eligibility engine produces valid JSON in the `eligibility` column.
-
-**[LOCAL]** — Matching is tested in `tests/match.test.ts`,
-`tests/eligibility-engine.test.ts`, `tests/eligibility-state-invariants.test.ts`.
+- **Stripe** billing (secret key, webhook secret, price IDs) — not configured.
+- **AI providers** (Groq / OpenAI / Anthropic / Google API keys + models) —
+  not configured; AI-dependent flows will fail closed without a key.
+- **CV scanner / parser services** (`CV_SCANNER_SOCKET`, `CV_PARSER_SOCKET`) —
+  local Unix-socket services; not provisioned for staging. Uploads/extraction
+  fail closed without them.
+- **Google OAuth connections** — not configured.
+- **Microsoft OAuth / Graph connections** — not configured.
+- **Integration encryption key** (`INTEGRATION_ENCRYPTION_KEY`) — must be
+  generated and stored in a secret manager.
+- **Email delivery** — Supabase email provider configuration (owner decision).
+- **Cron scheduling** — the ingestion cron must be scheduled externally
+  (Supabase Scheduler or an external trigger) pointing at
+  `POST /api/cron/ingestion`.
 
 ---
 
-## 11. Application Creation and Approval Tests
+## 14. Rollback and Recovery
 
-**[STAGING]** —
+See Section 7 (backup) and Section 8. Summary:
 
-1. Create an application from a saved job.
-2. Verify `applications` row is created with `status` and `notes`.
-3. Verify `can_transition_application` RPC allows valid status transitions.
-4. Verify `transition_application_status` RPC updates the status.
-5. Verify `approve_document_version` RPC sets `approved_flag` and `approved_at`.
-6. Verify `record_manual_application` RPC creates an `application_approvals` row.
-7. Verify application events are recorded in `application_events`.
+- Stop immediately on failure; do not continue.
+- Full rollback = restore the pre-deployment backup and re-apply all 59
+  migrations in order.
+- No reverse migrations exist; single-migration rollback is not generally safe.
+- Re-run Sections 9–12 after any recovery.
 
-**[LOCAL]** — Application workflow is tested in `tests/e2e-workflow-integration.test.ts`,
-`tests/document-versioning-actions.test.ts`, `tests/approval-claims-validation.test.ts`.
-
----
-
-## 12. Document Generation and Versioning Tests
-
-**[STAGING]** —
-
-1. Generate a document for an application.
-2. Verify `application_documents` row is created with `version_number = 1`.
-3. Verify `claims_json` is populated.
-4. Verify `approve_document_version` sets `approved_flag = true`.
-5. Generate a new version and verify `version_number` increments.
-6. Verify document download routes work (PDF and DOCX).
-
-**[LOCAL]** — Document versioning is tested in `tests/document-versioning-actions.test.ts`,
-`tests/pdf.test.ts`, `tests/docx.test.ts`, `tests/pdf-route.test.ts`.
-
----
-
-## 13. Career Agent Persistence Tests
-
-**[STAGING]** —
-
-1. Start a Career Agent conversation.
-2. Verify `agent_conversations` row is created.
-3. Verify `append_agent_message` RPC adds messages to `agent_messages`.
-4. Verify `list_agent_conversation` RPC returns the conversation.
-5. Verify `clear_agent_conversation` RPC clears the conversation.
-6. Verify `begin_ai_task` and `finish_ai_task` RPCs create/update `ai_tasks` rows.
-
-**[LOCAL]** — Career Agent is tested in `tests/agent-conversation-persistence.test.ts`,
-`tests/ai-task-runner.test.ts`.
-
----
-
-## 14. GDPR Export/Deletion Verification
-
-**[STAGING]** —
-
-1. Call `gdpr_export_user` RPC for a test user.
-2. Verify the returned JSON contains all expected tables:
-   profiles, profile_skills, profile_languages, profile_work_authorizations,
-   profile_certifications, profile_licenses, profile_preferences,
-   profile_field_sources, applications, application_documents, job_matches,
-   notifications, ai_usage, ai_tasks, billing_subscriptions.
-3. Verify no nonexistent columns or tables are referenced.
-4. Call `gdpr_delete_user` RPC for a test user.
-5. Verify the user's data is deleted from all tables.
-6. Verify the auth user is deleted.
-
-**[LOCAL]** — GDPR is tested in `tests/account-export.test.ts`,
-`tests/account-deletion.test.ts`.
-
----
-
-## 15. Billing and Webhook Verification
-
-**[STAGING]** —
-
-1. Configure Stripe staging credentials.
-2. Create a checkout session and complete a subscription.
-3. Verify `billing_customers` and `billing_subscriptions` rows are created.
-4. Send a test webhook event to `/api/stripe/webhook`.
-5. Verify `record_billing_subscription` RPC updates the subscription.
-6. Verify `claim_checkout` and `release_checkout` RPCs work.
-7. Verify the billing portal is accessible.
-
-**[LOCAL]** — Billing is tested in `tests/billing.test.ts`, `tests/webhook.test.ts`.
-
----
-
-## 16. Rollback and Recovery Procedure
-
-**[STAGING]** —
-
-### Rollback Triggers
-
-- A migration fails mid-application.
-- Post-migration verification finds missing objects.
-- Smoke tests reveal a critical failure.
-
-### Rollback Steps
-
-1. **Stop the deployment** — Do not apply further migrations.
-2. **Identify the failed migration** — Check the Supabase SQL editor error log.
-3. **Restore from backup** — If the failure corrupted data, restore from the
-   pre-deployment backup (Section 4).
-4. **Re-apply migrations** — Re-apply all migrations from the beginning,
-   one at a time, in the order specified in Section 3.
-5. **Re-run verification** — Re-run Section 6 schema verification.
-6. **Re-run smoke tests** — Re-run Sections 7–15.
-
-### Partial Rollback (single migration failure)
-
-If only one migration fails and the rest succeed:
-1. Note the failed migration.
-2. Fix the migration SQL (if it's a repo-side defect).
-3. Re-apply the failed migration alone.
-4. Verify the migration record is created.
-5. Continue with remaining migrations.
-
-### Recovery from Application Errors
-
-If the application runs but some features fail:
-1. Check the application logs for RPC or query errors.
-2. Verify the specific table/RPC exists in the database.
-3. Cross-reference with the migration matrix in `STAGING_READINESS_REPORT.md`.
-4. If an object is missing, apply the corresponding migration.
-
-**[LOCAL]** — Rollback procedures are documented but not testable locally
-without a live database.
+**[LOCAL]** — Rollback is documented but not testable locally without a live
+database.
 
 ---
 
@@ -409,16 +480,17 @@ without a live database.
 
 **[OWNER] — Before starting:**
 - [ ] Staging domain supplied
-- [ ] Staging Supabase project created
-- [ ] Staging environment variables configured
-- [ ] Staging Stripe account created
-- [ ] Staging AI provider account created
+- [ ] Staging Supabase project `wtvjlrjjwpzfcttkrizu` confirmed fresh/empty
+- [ ] Staging environment variables configured (names in Section 2)
+- [ ] Staging Stripe / AI / CV-service / OAuth integrations configured
+- [ ] CLI authenticated (`supabase login`) and linked to the staging ref
 
 **[STAGING] — Migration phase:**
 - [ ] Pre-deployment backup taken
-- [ ] Block 1 migrations applied (10 migrations)
-- [ ] Post-migration schema verification passed
-- [ ] Application code deployed
+- [ ] Remote dry-run (`supabase db push --remote --dry-run`) reviewed — 59 migrations
+- [ ] `supabase db push --remote` applied
+- [ ] Migration count verified = 59
+- [ ] Post-deployment schema + security verification passed
 
 **[STAGING] — Verification phase:**
 - [ ] Auth smoke tests passed
@@ -431,7 +503,5 @@ without a live database.
 - [ ] GDPR export/deletion verified
 - [ ] Billing and webhook verified
 
-**[STAGING] — Feature activation:**
-- [ ] Block 2 migrations applied (7 migrations)
-- [ ] Feature smoke tests passed
+**[STAGING] — Sign-off:**
 - [ ] Staging is ready for controlled user access
