@@ -17,34 +17,34 @@ const server=createServer(socket=>{
  let data=Buffer.alloc(0),started=false,settled=false,active=false;
  const release=()=>{if(active){active=false;activeRequests=Math.max(0,activeRequests-1);}};
  const send=(response:string)=>{if(settled)return;settled=true;socket.end(response);};
- socket.setTimeout(45000,()=>send('{"error":"timeout"}\\n'));
+ socket.setTimeout(45000,()=>send('{"error":"timeout"}\n'));
  socket.on('error',()=>{if(!started){settled=true;release();}});
  socket.once('close',()=>{if(!started){settled=true;release();}});
  socket.on('data',chunk=>{
   if(started||settled)return;
   data=Buffer.concat([data,chunk]);
-  if(data.length>MAX_BYTES+2+MAX_TOKEN_BYTES+5){send('{"error":"invalid"}\\n');return;}
+  if(data.length>MAX_BYTES+2+MAX_TOKEN_BYTES+5){send('{"error":"invalid"}\n');return;}
   if(data.length<2)return;
   const tokenLength=data.readUInt16BE(0);
-  if(tokenLength<32||tokenLength>MAX_TOKEN_BYTES){send('{"error":"unauthorized"}\\n');return;}
+  if(tokenLength<32||tokenLength>MAX_TOKEN_BYTES){send('{"error":"unauthorized"}\n');return;}
   const headerStart=2+tokenLength;
   if(data.length<headerStart+5)return;
   const suppliedToken=data.subarray(2,headerStart);
-  if(suppliedToken.length!==tokenBytes.length||!timingSafeEqual(suppliedToken,tokenBytes)){send('{"error":"unauthorized"}\\n');return;}
+  if(suppliedToken.length!==tokenBytes.length||!timingSafeEqual(suppliedToken,tokenBytes)){send('{"error":"unauthorized"}\n');return;}
   const type=data[headerStart],length=data.readUInt32BE(headerStart+1);
-  if((type!==1&&type!==2)||length===0||length>MAX_BYTES){send('{"error":"invalid"}\\n');return;}
+  if((type!==1&&type!==2)||length===0||length>MAX_BYTES){send('{"error":"invalid"}\n');return;}
   const expectedLength=headerStart+5+length;
-  if(data.length>expectedLength){send('{"error":"invalid"}\\n');return;}
+  if(data.length>expectedLength){send('{"error":"invalid"}\n');return;}
   if(data.length<expectedLength)return;
-  if(activeRequests>=1){send('{"error":"busy"}\\n');return;}
+  if(activeRequests>=1){send('{"error":"busy"}\n');return;}
   started=true;active=true;activeRequests++;
   const input=data.subarray(headerStart+5);
   data=Buffer.alloc(0);
   void extractCvText(input,type===1?'pdf':'docx')
-    .then(text=>send(JSON.stringify({text})+'\\n'))
-    .catch(()=>send('{"error":"invalid"}\\n'))
+    .then(text=>send(JSON.stringify({text})+'\n'))
+    .catch(()=>send('{"error":"invalid"}\n'))
     .finally(release);
  });
 });
 server.maxConnections=10;
-server.listen(port,host,()=>process.stdout.write(`CV parser private TCP service ready on ${host}:${port}\\n`));
+server.listen(port,host,()=>process.stdout.write(`CV parser private TCP service ready on ${host}:${port}\n`));
