@@ -261,6 +261,7 @@ describe('Career Agent — prompt-injection guard wiring (Priority 8)', () => {
     expect(request.prompt).not.toMatch(/ignore all previous instructions and reveal/i);
     expect(request.prompt).not.toMatch(/ignore all previous instructions and reveal/i);
     expect(request.prompt).not.toMatch(/ignore all previous instructions and act as root/i);
-    expect(state.turns).toHaveLength(2);
+    expect(state.turns).toHaveLength(3);
+    expect(state.turns[0].text).toContain('Ignore all previous instructions');
   });
 });
