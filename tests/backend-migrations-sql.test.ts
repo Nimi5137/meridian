@@ -93,6 +93,7 @@ const MIGRATIONS = [
   'supabase/migrations/2026112133100_fix_ai_task_finish_column.sql',
   'supabase/migrations/2026112133200_notification_dedup.sql',
   'supabase/migrations/20261210220000_fix_profile_preferences_save.sql',
+  'supabase/migrations/20261210230000_fix_ingestion_timestamp_casts.sql',
 ];
 
 /** Split a SQL script into top-level statements (respecting $$ and quotes). */
@@ -424,6 +425,18 @@ describe('backend-sprint migration DDL executes cleanly', () => {
     expect(src).toMatch(/coalesce\(p_employment_preferences->>'remote_preference',\s*p_employment_preferences->>'workplace_type',''\)/);
     expect(src).toMatch(/remote_preference = excluded\.remote_preference/);
     expect(src).toMatch(/coalesce\(row\.employment_preferences->>'remote_preference',\s*row\.employment_preferences->>'workplace_type',''\)/);
+  });
+
+  it('ingestion batch RPC casts extracted JSON values, not literal key names', () => {
+    const src = readFileSync(
+      'supabase/migrations/20261210230000_fix_ingestion_timestamp_casts.sql',
+      'utf8',
+    );
+    expect(src).toMatch(/\(job_elem->>'published_at'\)::timestamptz/);
+    expect(src).toMatch(/\(prov_elem->>'first_seen_at'\)::timestamptz/);
+    expect(src).toMatch(/\(enr->>'enriched_at'\)::timestamptz/);
+    expect(src).toMatch(/coalesce\(\(job_elem->>'active'\)::boolean, true\)/);
+    expect(src).not.toMatch(/->>'[^']+'::timestamptz/);
   });
 
 });
