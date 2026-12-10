@@ -61,6 +61,8 @@ Use the official pinned image `clamav/clamav:1.4.7`, which includes the ClamAV d
 
 ClamAV 1.4.7 is the current 1.4-series patch release verified for this deployment design; do not downgrade to older 1.4.x or 1.5.x builds without checking current security advisories.
 
+**Memory budget is a deployment gate.** ClamAV's official Docker documentation recommends at least 3 GiB RAM (4 GiB preferred); concurrent signature reloads can temporarily use about 2.4 GiB before accounting for scan workload. Verify that the Railway plan and service resource limits can provide this headroom. If they cannot, do not under-provision or enable uploads; choose a different privacy-preserving scanner architecture or explicitly configure and test a lower-memory reload mode with the understood scan downtime.
+
 ## Parser container restrictions
 
 The parser image runs as the unprivileged `node` user and does not receive application credentials. The protocol enforces:
