@@ -21,7 +21,7 @@ The staging database deployment is complete.
 
 | Check | Verified result |
 |---|---:|
-| Canonical migrations applied | **63 / 63** |
+| Canonical migrations applied | **64 / 64** |
 | Public tables | **48** |
 | Public tables with RLS enabled | **48 / 48** |
 | Private `career-documents` bucket | Present |
@@ -33,7 +33,7 @@ The staging database deployment is complete.
 | Cron configuration rows | 3 |
 | AI model configuration rows | 6 |
 
-The security-hardening migration `20261210204920_staging_security_hardening.sql` sets the two exposed views to `security_invoker`, removes anonymous execution from trigger-only functions, restricts backend-only notification and ingestion RPCs to `service_role`, and hardens the application transition helper. The profile-save repair `20261210220000_fix_profile_preferences_save.sql` fixes a missing `remote_preference` value. The ingestion repairs `20261210230000_fix_ingestion_timestamp_casts.sql` and `20261210233000_fix_ingestion_job_id_ambiguity.sql` correct JSON timestamp casts, boolean typing and the enrichment job-ID variable collision. Live rollback-only profile and complete job/provenance/enrichment tests now pass.
+The security-hardening migration `20261210204920_staging_security_hardening.sql` sets the two exposed views to `security_invoker`, removes anonymous execution from trigger-only functions, restricts backend-only notification and ingestion RPCs to `service_role`, and hardens the application transition helper. The profile-save repair `20261210220000_fix_profile_preferences_save.sql` fixes a missing `remote_preference` value. The ingestion repairs `20261210230000_fix_ingestion_timestamp_casts.sql` and `20261210233000_fix_ingestion_job_id_ambiguity.sql` correct JSON timestamp casts, boolean typing and the enrichment job-ID variable collision. The latest migration, `20261210240000_enforce_cv_upload_scan_boundary.sql`, removes direct authenticated Storage writes to the CV bucket; the upload action now writes through its server-only service-role client only after a clean scanner verdict. Live rollback-only profile, ingestion and CV boundary tests pass.
 
 The nine initial Supabase bootstrap migration records were reconciled to the repository's canonical versions before applying the remaining migrations. That reconciliation changed migration-history metadata only; it did not rerun the original schema SQL.
 
@@ -48,7 +48,7 @@ The following tests ran against the hosted PostgreSQL staging database in explic
 - Full profile save plus normalized language, work authorization and preference writes passed after the profile RPC repair.
 - Full ingestion batch commit with job timestamps, provenance timestamps and enrichment timestamps passed after the ingestion RPC repairs.
 - Basic ingestion lease fencing, job upsert, timestamp mapping, provenance writes and enrichment writes passed against the live database.
-- All 17 repository SQL smoke fixtures passed on staging; each fixture used a rollback-only transaction.
+- All 18 repository SQL smoke fixtures passed on staging; each fixture used a rollback-only transaction.
 - Duplicate application creation was rejected.
 - The AI request limit allowed the configured first ten requests and rejected the next.
 - Storage object policies allowed an owner-prefix write/read and rejected a different user's prefix.
