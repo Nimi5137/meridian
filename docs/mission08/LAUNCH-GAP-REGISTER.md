@@ -6,6 +6,41 @@ risk** (user impact × likelihood × blast radius).
 
 **Counts:** CRITICAL 5 · HIGH 8 · MEDIUM 11 · LOW 6 · **Total 30**.
 
+
+---
+
+## Verified status update — 2026-12-10
+
+This update supersedes any older status statements below where they conflict. The original gap descriptions remain useful as a record of what was identified, but they are not a current deployment report.
+
+### Completed since the original gap audit
+
+- **Staging database baseline:** 60/60 canonical migrations are applied to the isolated `Meridian Staging` project (`wtvjlrjjwpzfcttkrizu`). Production was not modified.
+- **RLS:** all 48 public tables have row-level security enabled.
+- **CV storage boundary:** the `career-documents` bucket exists, is private, has a 5 MiB limit, and permits PDF/DOCX MIME types. Rollback-only live SQL tests confirmed owner-prefix access and cross-user denial.
+- **Core database isolation:** rollback-only live staging tests passed for profile and agent-conversation isolation, application event triggers, duplicate application rejection, and the per-user AI request limit.
+- **Database function grants:** no public SECURITY DEFINER function is executable by `anon`; all 22 authenticated-callable SECURITY DEFINER functions have an `auth.uid()` guard/reference and an explicit empty `search_path`. The remaining SECURITY DEFINER functions are service-role-only or trigger-only. The 22 generic linter warnings remain documented for ongoing review; they are not 22 confirmed vulnerabilities.
+- **Dependency risk (M7):** resolved. `cross-spawn` and `minimatch` were updated in `package-lock.json`; `npm audit --audit-level=high` now reports zero vulnerabilities.
+- **Automated CI:** latest main CI passed lint, all 2,128 tests (132 files), production build, TypeScript typecheck, and npm audit.
+
+### Remaining launch blockers
+
+- **C1 — Proactive agent:** still incomplete. Durable agent conversation/task infrastructure exists, but continuous personalized discovery, feedback learning and autonomous proactive operation are not verified.
+- **C2 — Employer submission:** still incomplete. Approval and manual handoff exist; verified automated submission and independent outcome confirmation do not.
+- **C3 — Notifications:** in-app notification schema/RPCs exist, but real email delivery and reminder/follow-up scheduling are not verified.
+- **C4 — Personalized live opportunity feed:** still incomplete in staging. The database currently has zero job-board configurations and zero job records; a live ingestion run and ranking/feed validation remain required.
+- **C5 — Live integrations:** still blocked pending real staging configuration and authenticated tests for Supabase Auth/email, AI, job sources, Stripe, Google and Microsoft OAuth.
+- **H2 — CV security boundary:** database storage policies passed rollback-only SQL tests; hosted scanner/parser services and real upload/extraction still need deployment and adversarial verification.
+- **H5 — Authenticated browser E2E and concurrency:** still incomplete. Unit/integration tests are not a substitute for browser journeys against a deployed staging app.
+- **H6 — Scheduler/monitoring:** scheduled ingestion is opt-in and not verified running; monitoring and alerting still need operational setup.
+- **H8 — Privacy/legal:** legal notices, retention policy, provider data-processing review and complete live GDPR export/erasure verification remain necessary.
+- **M8 — Accessibility:** still needs broader automated and manual accessibility review.
+- **M9 — Structured global job fields:** schema and extraction foundations exist, but real source coverage and completeness across languages, salary and employment type remain unverified.
+
+### Current launch verdict
+
+**Database foundation and code CI are in good shape; Meridian is not production- or beta-ready yet.** The next critical milestone is a staging web deployment with real test credentials, at least one approved job source, and a complete browser-tested user journey. No real user data should be loaded until those checks pass.
+
 ## CRITICAL — block both private beta and public launch
 
 ### C1. No proactive agent layer
