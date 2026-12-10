@@ -153,3 +153,32 @@ exposure in some jurisdictions.
 
 Note: security findings are separate from the functional launch blockers in
 `LAUNCH-GAP-REGISTER.md` (which counts functional/operational gaps).
+
+---
+
+## Verified staging update — 2026-12-10
+
+This addendum supersedes historical statements above where they conflict. The original findings remain the audit history; this section records what has since been verified.
+
+- **S1 — Direct Storage API bypass:** owner-folder RLS is now verified live on staging. This does **not** prove malware scanning is enforced by Storage itself. A user can still upload directly to their own allowed prefix without passing the app's scanner/parser path; treat this finding as **open** until a trusted scanning/quarantine boundary is enforced.
+- **S2 — Scanner/parser deployment:** still open. Local protocol tests exist, but hosted scanner/parser services and adversarial runtime validation are not complete.
+- **S4 — Migration baseline:** resolved for the isolated staging project. 60/60 canonical migrations are recorded on `wtvjlrjjwpzfcttkrizu`; production was not modified.
+- **S5 — AI usage observations:** remains observational, not billing-grade. The 22 authenticated-callable SECURITY DEFINER functions reviewed for the current staging database all reference `auth.uid()`, use an explicit empty `search_path`, and are not executable by `anon`. This is not a substitute for ongoing RPC-specific review.
+- **S6 — General application rate limiting:** still open beyond the per-user AI request limit. The live staging SQL test confirmed the configured ten-request hourly limit.
+- **S7 — npm dependency vulnerability:** resolved. `cross-spawn` and `minimatch` were updated; the latest main CI `npm audit --audit-level=high` passed with zero vulnerabilities.
+- **S8 — OAuth:** still not live-tested.
+- **S9 — Logging/monitoring:** structured logging schema/RPC exists, but operational monitoring, alerting and incident-response exercise remain open.
+- **S10/S11 — Account deletion/privacy:** deletion remains disabled pending live tests, retention policy and legal/privacy review.
+- **S12 — Provider data processing:** still requires review for whichever AI/OAuth providers are enabled.
+- **S13 — Accessibility:** still needs broader automated and manual review.
+
+### Live staging security verification
+
+- 48/48 public tables have RLS enabled.
+- No public SECURITY DEFINER function is executable by `anon`.
+- All 22 authenticated-callable SECURITY DEFINER functions have an `auth.uid()` reference and explicit empty `search_path`.
+- The other 35 SECURITY DEFINER functions are service-role-only or trigger-only.
+- Rollback-only live tests passed for profile and agent-conversation isolation, application event triggers, duplicate application rejection, AI request limits, and Storage owner-prefix policies.
+- Supabase reported zero critical security findings. The 22 authenticated SECURITY DEFINER linter warnings remain as generic review items, not confirmed vulnerabilities.
+
+**Current security posture:** no critical Supabase security finding was reported, and the tested staging boundaries passed. CV malware-scan enforcement, hosted scanner/parser deployment, general API rate limiting, legal/privacy work and live third-party verification remain launch blockers.
