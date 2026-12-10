@@ -3,7 +3,7 @@
 ## Current follow-up — 2026-12-10
 
 - Live staging now has 64 canonical migrations, 48 public tables with RLS enabled, and a private `career-documents` bucket. Rollback-only live SQL tests confirmed authenticated direct CV Storage inserts are denied and cross-user metadata access is denied. The app writes through the server-only service-role client only after a clean scanner verdict.
-- The original main-branch CV clients used private TCP connection over Railway private networkings. Branch `feat/railway-cv-private-transport` replaces these with ClamAV `INSTREAM` over private TCP and an authenticated private TCP parser protocol. The parser token is checked with `timingSafeEqual`; the parser remains a separate unprivileged process with no in-process fallback.
+- The original main-branch CV clients used local Unix sockets. Branch `feat/railway-cv-private-transport` replaces these with ClamAV `INSTREAM` over private TCP and an authenticated private TCP parser protocol. The parser token is checked with `timingSafeEqual`; the parser remains a separate unprivileged process with no in-process fallback.
 - `CV_SECURITY.md` now documents the intended Railway topology. The parser and scanner are **not deployed**; container resource limits and the hosted upload → scan → store → extract journey remain unverified. CV uploads must stay fail-closed until these are tested.
 - This follow-up branch is not yet merged. The remaining sections are historical findings from the earlier Mission013 review and should be read in light of this update.
 
