@@ -32,7 +32,7 @@ Reasons confirmed on 2026-12-11:
 | Approval safety | No external submission without explicit, current user approval | Negative tests for stale/changed document/question versions | Database mechanisms exist; hosted E2E unverified |
 | CV upload | Scan before storage; EICAR rejected; clean PDF/DOCX accepted; scanner/parser unavailable fails closed | Hosted staging run, logs, storage inspection | Blocked: services not deployed |
 | Storage privacy | Cross-user object reads/writes denied; private bucket; no direct upload bypass | Two-user integration test | Boundary migration applied; hosted test outstanding |
-| AI reliability | Provider credentials, schema validation, retries/timeouts, rate limits, cost caps, provider outage behavior | Real staging calls with redacted telemetry | Blocked: provider setup not verified |
+| AI reliability | Provider credentials, schema validation, retries/timeouts, rate limits, cost caps, provider outage behavior and one canonical task taxonomy across TypeScript/SQL/usage tracking | Real staging calls with redacted telemetry | Blocked: provider setup not verified; task taxonomy mismatch tracked in issue #20 |
 | Usage accounting | Server-authoritative usage for billing; client observations never determine charges | Adversarial token-count tests and billing reconciliation | Needs audit; do not use self-reported usage as billing authority |
 | Billing | Checkout, webhook signature, idempotency, subscription lifecycle, cancellation, entitlement enforcement | Stripe test-mode full lifecycle | Unverified |
 | Email | Verification, reset, notifications, unsubscribe/preferences, deliverability | Test inbox evidence | Unverified |
@@ -71,6 +71,6 @@ Use a dedicated synthetic test account and synthetic CV data. Do not use real pe
 - No claims of global job coverage without measured source/country/language coverage.
 - Every release candidate is tested from a clean deploy and exact commit SHA.
 
-## Current engineering baseline
+Related AI reliability follow-up: https://github.com/Nimi5137/meridian/issues/20\n\n## Current engineering baseline
 
 The prior verified CI baseline on PR #16 included 2,138 passing tests across 132 files, lint, typecheck, production build, zero high-severity npm audit findings and a successful parser Docker build. This is historical evidence for that commit, not a substitute for rerunning CI on later commits or for hosted acceptance tests.
