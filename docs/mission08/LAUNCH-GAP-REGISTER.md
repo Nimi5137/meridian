@@ -15,12 +15,13 @@ This update supersedes any older status statements below where they conflict. Th
 
 ### Completed since the original gap audit
 
-- **Staging database baseline:** 60/60 canonical migrations are applied to the isolated `Meridian Staging` project (`wtvjlrjjwpzfcttkrizu`). Production was not modified.
+- **Staging database baseline:** 61/61 canonical migrations are applied to the isolated `Meridian Staging` project (`wtvjlrjjwpzfcttkrizu`). Production was not modified.
 - **RLS:** all 48 public tables have row-level security enabled.
 - **CV storage boundary:** the `career-documents` bucket exists, is private, has a 5 MiB limit, and permits PDF/DOCX MIME types. Rollback-only live SQL tests confirmed owner-prefix access and cross-user denial.
 - **Core database isolation:** rollback-only live staging tests passed for profile and agent-conversation isolation, application event triggers, duplicate application rejection, and the per-user AI request limit.
 - **Database function grants:** no public SECURITY DEFINER function is executable by `anon`; all 22 authenticated-callable SECURITY DEFINER functions have an `auth.uid()` guard/reference and an explicit empty `search_path`. The remaining SECURITY DEFINER functions are service-role-only or trigger-only. The 22 generic linter warnings remain documented for ongoing review; they are not 22 confirmed vulnerabilities.
 - **Dependency risk (M7):** resolved. `cross-spawn` and `minimatch` were updated in `package-lock.json`; `npm audit --audit-level=high` now reports zero vulnerabilities.
+- **Profile persistence:** a live staging test exposed and then verified the repair of a missing value in `save_profile_sections`; normalized languages, work authorization and employment preferences now save successfully.
 - **Automated CI:** latest main CI passed lint, all 2,128 tests (132 files), production build, TypeScript typecheck, and npm audit.
 
 ### Remaining launch blockers
