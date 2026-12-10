@@ -38,14 +38,14 @@ jobs:
     environment: meridian-staging
     env:
       PROJECT_REF: wtvjlrjjwpzfcttkrizu
-      SOURCE_SHA: 20a37c3cb34038bc0da8d1565d946250a4f82591
+      SOURCE_SHA: ab5055067c8238877d86773eaaf8e939327e3b8f
       MODE: ${{ github.event_name == 'push' && 'apply' || inputs.mode || 'dry-run' }}
       CONFIRM_TARGET: ${{ inputs.confirm_target || (github.event_name == 'push' && 'wtvjlrjjwpzfcttkrizu') || '' }}
     steps:
       - name: Check out the reviewed migration source
         uses: actions/checkout@v5
         with:
-          ref: 20a37c3cb34038bc0da8d1565d946250a4f82591
+          ref: ab5055067c8238877d86773eaaf8e939327e3b8f
           persist-credentials: false
 
       - name: Validate immutable target and migration set
