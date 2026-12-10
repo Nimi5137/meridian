@@ -1,7 +1,7 @@
 # Meridian — Staging Deployment and Verification Runbook
 
 **Status verified:** 2026-12-10  
-**Main commit at verification:** `a3c8165dacd5fd1a8646bb08183dd549be76dde4`  
+**Main commit at verification:** `6dc85efaf07c2addfce8dc4caa08b09b8049bd64`  
 **Staging project:** `wtvjlrjjwpzfcttkrizu` (`Meridian Staging`, `eu-west-1`, PostgreSQL 17)  
 **Staging URL:** `https://wtvjlrjjwpzfcttkrizu.supabase.co`
 
@@ -46,6 +46,7 @@ The following tests ran against the hosted PostgreSQL staging database in explic
 - The authenticated agent-message RPC could write and read back the current user's own message.
 - Application creation produced the expected activity event.
 - Full profile save plus normalized language, work authorization and preference writes passed after the profile RPC repair.
+- Full ingestion batch commit with job timestamps, provenance timestamps and enrichment timestamps passed after the ingestion RPC repairs.
 - Basic ingestion lease fencing, job upsert, timestamp mapping, provenance writes and enrichment writes passed against the live database.
 - All 17 repository SQL smoke fixtures passed on staging; each fixture used a rollback-only transaction.
 - Duplicate application creation was rejected.
