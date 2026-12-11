@@ -13,6 +13,7 @@ import {
 import { Logo } from './Logo';
 import { signOut } from '@/app/actions';
 import { brand } from '@/config/brand';
+import { FloatingCareerAgent } from './FloatingCareerAgent';
 
 const workspaceLinks = [
   { label: 'Dashboard', href: '/dashboard', Icon: LayoutDashboard },
@@ -134,6 +135,7 @@ export function Shell({
           <span>Career, in motion.</span>
         </footer>
       </main>
+      {active !== '/agent' && <FloatingCareerAgent />}
     </div>
   );
 }
