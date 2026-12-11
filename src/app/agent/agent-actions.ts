@@ -6,6 +6,7 @@ import { runAiTask, AiSpendCapError } from '@/lib/ai/task-runner';
 import { profileFromRaw } from '@/lib/jobs/profile-model';
 import type { EligibilityResult } from '@/lib/jobs/eligibility';
 import { wrapAsData, sanitizeForPrompt } from '@/lib/security/prompt-injection';
+import { detectLanguageProfileProposal, type LanguageProfileProposal } from '@/lib/agent/profile-proposals';
 
 export interface AgentTurn {
   role: 'user' | 'agent';
@@ -14,6 +15,8 @@ export interface AgentTurn {
   grounding?: string[];
   provider?: string;
   model?: string;
+  /** One explicit, reviewable profile update suggestion; never saved automatically. */
+  profileProposal?: LanguageProfileProposal;
 }
 
 export interface AgentState {
@@ -275,9 +278,11 @@ export async function askCareerAgent(
     };
   }
 
+  const profileProposal = detectLanguageProfileProposal(question.data, profile.languages);
   const agentTurn: AgentTurn = {
     role: 'agent',
     text: result.text,
+    ...(profileProposal ? { profileProposal } : {}),
     grounding: [
       ...(profileCompleteness.length
         ? ['Profile gaps detected: ' + profileCompleteness.join(' ') + '.']
