@@ -33,7 +33,7 @@ export function detectLanguageProfileProposal(
   if (!level) return null;
   const lower = message.toLowerCase();
   const language = LANGUAGE_NAMES.find((name) =>
-    new RegExp('\\\\b' + name.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&') + '\\\\b', 'i').test(lower),
+    new RegExp('(^|[^a-z])' + name.toLowerCase() + '([^a-z]|$)').test(lower),
   );
   if (!language) return null;
 
