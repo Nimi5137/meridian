@@ -138,3 +138,44 @@
 @media(max-width:1050px){.workspace-content-grid,.overview-content-grid{grid-template-columns:1fr}.workspace-main{padding:0 26px}.overview-hero-art{width:35%}}
 @media(max-width:800px){.workspace-sidebar{display:none}.workspace-main{width:100%;padding:0 22px}.workspace-mobile-header{height:58px;display:flex;align-items:center;justify-content:space-between;padding:0 22px;background:#fff;border-bottom:1px solid #e8eaf1}.workspace-mobile-header .logo{font-size:20px;color:#171b2b}.workspace-mobile-header .logo-mark{width:29px;height:29px;border:0;border-radius:9px;background:var(--workspace-accent);color:#fff;font-size:20px}.mobile-ask-link{display:inline-flex;align-items:center;gap:6px;padding:8px 10px;border-radius:9px;background:#f0efff;color:var(--workspace-accent);font-size:10px;font-weight:700}.workspace-mobile-nav{position:sticky;top:0;z-index:20;display:flex;justify-content:space-around;gap:4px;overflow-x:auto;padding:8px 10px;background:#fff;border-bottom:1px solid #e8eaf1}.workspace-mobile-nav a{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:61px;padding:5px 7px;border-radius:8px;color:#7c8295;font-size:8px;font-weight:600;white-space:nowrap}.workspace-mobile-nav a.active{background:#f0efff;color:var(--workspace-accent)}.workspace-topline{height:48px}.overview-heading{padding-top:27px}}
 @media(max-width:600px){.workspace-main{padding:0 15px}.workspace-mobile-header{padding:0 15px}.workspace-mobile-nav{justify-content:flex-start}.workspace-mobile-nav a{min-width:64px}.workspace-topline-note{display:none}.overview-heading{align-items:flex-start;flex-direction:column;padding:24px 0 17px}.overview-heading h1{font-size:27px}.overview-secondary-action{display:none}.overview-hero{min-height:260px}.overview-hero-content{padding:24px 20px}.overview-hero h2{font-size:25px}.overview-hero-content>p{max-width:330px;font-size:10px}.overview-hero-art{width:26%;opacity:.55}.overview-orbit{right:-70%;}.overview-orbit-two{right:-100%}.overview-orbit-core{right:15%;top:42%;width:48px;height:48px}.overview-art-caption{display:none}.overview-hero-actions{gap:13px;flex-wrap:wrap}.overview-metrics{grid-template-columns:1fr;gap:9px;margin:11px 0 15px}.overview-metric{padding:13px 15px}.overview-metric>strong{font-size:21px;margin:6px 0 2px}.overview-content-grid{gap:11px}.overview-steps-panel,.overview-activity-panel{padding:15px}.workspace-main .app-footer{font-size:9px}.application-filters{grid-template-columns:1fr}.job-filters{grid-template-columns:1fr}.profile-layout{grid-template-columns:1fr}}
+
+/* Shared visual language for the existing functional workspace screens. */
+.workspace-main .page-heading{padding:34px 0 23px}
+.workspace-main .page-heading .eyebrow{color:var(--workspace-accent)}
+.workspace-main .page-heading .eyebrow-dot{background:var(--workspace-accent)}
+.workspace-main .page-heading h1{font-size:clamp(27px,3vw,34px);line-height:1.2;margin:12px 0 8px}
+.workspace-main .page-heading p{max-width:720px;color:#7e8497;font-size:12px;line-height:1.7}
+.workspace-main .results-heading h3,.workspace-main .panel-title h3{font-family:var(--sans);font-weight:700;color:#292e42;font-size:16px;letter-spacing:-.3px}
+.workspace-main .panel,.workspace-main .job-card,.workspace-main .application-card,.workspace-main .form-section{border:1px solid #e8eaf1;border-radius:13px;background:#fff;box-shadow:0 2px 8px #252a4408}
+.workspace-main .job-card{padding:19px;gap:14px}
+.workspace-main .company-icon{border-radius:11px;background:#f0efff;color:var(--workspace-accent)}
+.workspace-main .job-content h3,.workspace-main .application-heading h3{font-family:var(--sans);font-size:15px;font-weight:700;letter-spacing:-.25px;color:#292e42}
+.workspace-main .job-meta,.workspace-main .job-location,.workspace-main .job-description{color:#858ba0}
+.workspace-main .job-content a,.workspace-main .app-actions a,.workspace-main .inline-link{color:var(--workspace-accent)}
+.workspace-main .save-job{border-radius:8px;border-color:#e2e3ed;color:#777d91}
+.workspace-main .status-pill{border-radius:20px;background:#f0efff;color:var(--workspace-accent);font-weight:700}
+.workspace-main .form-section{padding:23px}
+.workspace-main .form-section h3{font-family:var(--sans);font-size:17px;font-weight:700;color:#292e42}
+.workspace-main .form-section p,.workspace-main .disclaimer{color:#858ba0}
+.workspace-main .profile-aside{border:1px solid #e6e5fa;border-radius:13px;background:#f7f6ff}
+.workspace-main input,.workspace-main textarea,.workspace-main select{border-color:#e0e2ec;border-radius:9px;color:#33384c}
+.workspace-main input:focus,.workspace-main textarea:focus,.workspace-main select:focus{border-color:#a6a0f4;outline:3px solid #6258e81a}
+.workspace-main .agent-stat-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px;margin:0 0 17px}
+.workspace-main .agent-stat{padding:15px;border:1px solid #e8eaf1;border-radius:12px;background:#fff}
+.workspace-main .agent-stat-value{font-size:23px;font-weight:700;color:#292e42}
+.workspace-main .agent-stat-label{color:#858ba0;font-size:9px}
+.workspace-main .agent-layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(270px,.8fr);gap:15px;align-items:start}
+.workspace-main .agent-assessment,.workspace-main .agent-grounding-note,.workspace-main .agent-conversation-panel{border:1px solid #e8eaf1;border-radius:13px;background:#fff;box-shadow:0 2px 8px #252a4408}
+.workspace-main .agent-assessment{padding:20px}
+.workspace-main .agent-grounding-note{display:flex;gap:10px;padding:15px;margin-top:12px;color:#777d91}
+.workspace-main .agent-grounding-note p{font-size:10px;color:#777d91;line-height:1.6;margin:0}
+.workspace-main .agent-conversation-panel{padding:18px}
+.workspace-main .agent-turn-bubble{border-radius:12px}
+.workspace-main .agent-turn-bubble.agent{background:#f3f2ff;color:#34334f}
+.workspace-main .agent-grounding{color:#858ba0}
+.workspace-main .agent-form{border-color:#e8eaf1}
+.workspace-main .agent-input-row{border:1px solid #e0e2ec;border-radius:11px;background:#fff}
+.workspace-main .agent-input-row button{background:var(--workspace-accent);border-radius:8px}
+.workspace-main .agent-stat-strip+.agent-layout{margin-top:0}
+@media(max-width:900px){.workspace-main .agent-layout{grid-template-columns:1fr}.workspace-main .agent-stat-strip{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){.workspace-main .page-heading{padding:24px 0 18px}.workspace-main .job-card{padding:15px}.workspace-main .agent-stat-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.workspace-main .form-section{padding:17px}.workspace-main .profile-layout{grid-template-columns:1fr}}
