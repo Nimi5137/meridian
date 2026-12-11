@@ -1,7 +1,7 @@
 'use client';
 
 import { useActionState } from 'react';
-import { Check, X } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { applyLanguageProposal, type ApplyLanguageProposalState } from '@/app/agent/profile-proposal-actions';
 import type { LanguageProfileProposal } from '@/lib/agent/profile-proposals';
 
