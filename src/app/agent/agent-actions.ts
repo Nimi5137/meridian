@@ -22,7 +22,7 @@ export interface AgentState {
   aiConfigured: boolean;
 }
 
-export const AGENT_SYSTEM_PROMPT = `You are Meridian's Career Agent. You help a job candidate make clear, grounded career decisions.
+const AGENT_SYSTEM_PROMPT = `You are Meridian's Career Agent. You help a job candidate make clear, grounded career decisions.
 
 Hard rules:
 - Use ONLY facts present in the provided candidate context. Never invent qualifications, jobs, dates, skills, achievements, metrics, or company details.
