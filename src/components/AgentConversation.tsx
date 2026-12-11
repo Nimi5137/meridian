@@ -2,12 +2,14 @@
 import { useActionState, useRef } from 'react';
 import { Send, Sparkles } from 'lucide-react';
 import { askCareerAgent, type AgentState, type AgentTurn } from '@/app/agent/agent-actions';
+import { ProfileProposalCard } from '@/components/ProfileProposalCard';
 
 function TurnView({ turn }: { turn: AgentTurn }) {
   return (
     <div className={`agent-turn ${turn.role}`}>
       <div className="agent-turn-bubble">
         <p>{turn.text}</p>
+        {turn.profileProposal && <ProfileProposalCard proposal={turn.profileProposal} />}
         {turn.grounding && turn.grounding.length > 0 && (
           <div className="agent-grounding">
             <strong>Grounded in your data:</strong>
