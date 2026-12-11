@@ -8,11 +8,11 @@ const base = {
 };
 
 describe('career entry date rules', () => {
-  it('does not allow date ranges for awards', () => {
+  it('uses one received date instead of a date range for awards', () => {
     expect(careerEntrySchema.safeParse({
       ...base,
       kind: 'award',
-      start_date: '',
+      start_date: '2025-01-01',
       end_date: '',
     }).success).toBe(true);
     expect(careerEntrySchema.safeParse({
@@ -23,18 +23,18 @@ describe('career entry date rules', () => {
     }).success).toBe(false);
   });
 
-  it('does not allow date ranges for publications', () => {
+  it('uses one publication date instead of a date range', () => {
     expect(careerEntrySchema.safeParse({
       ...base,
       kind: 'publication',
-      start_date: '',
+      start_date: '2025-01-01',
       end_date: '',
     }).success).toBe(true);
     expect(careerEntrySchema.safeParse({
       ...base,
       kind: 'publication',
       start_date: '2025-01-01',
-      end_date: '',
+      end_date: '2025-02-01',
     }).success).toBe(false);
   });
 
