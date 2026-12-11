@@ -62,7 +62,7 @@ export default async function Dashboard() {
   ]);
 
   const steps = onboardingSteps({ profile, career, cv, applications: apps });
-  const firstName = profile.data?.full_name?.trim().split(/\\s+/)[0];
+  const firstName = profile.data?.full_name?.trim().split(/\s+/)[0];
   const profileStatus = steps[0].state === 'unknown'
     ? 'Unavailable'
     : steps[0].state === 'done'
