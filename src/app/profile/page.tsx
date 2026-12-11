@@ -102,7 +102,7 @@ export default async function Profile({
           );
         }) : (
           <div className="profile-cv-empty">
-            <p>You haven't generated an AI-tailored CV yet. Generate one from the CV section in an application studio.</p>
+            <p>You do not have an AI-tailored CV yet. Generate one from the CV section in an application studio.</p>
             <Link href="/applications" className="button button-outline">Open applications ↗</Link>
           </div>
         )}
