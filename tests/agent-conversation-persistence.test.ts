@@ -28,7 +28,8 @@ vi.mock('@/lib/ai/task-runner', () => ({
 }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 
-import { askCareerAgent, AGENT_SYSTEM_PROMPT } from '../src/app/agent/agent-actions';
+import { askCareerAgent } from '../src/app/agent/agent-actions';
+import { AGENT_SYSTEM_PROMPT } from '../src/app/agent/agent-prompt';
 
 /** A chainable mock Supabase client with configurable RPC handlers and
  * per-table query responses. */
