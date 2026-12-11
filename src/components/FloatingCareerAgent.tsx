@@ -3,6 +3,7 @@
 import { useActionState, useState } from 'react';
 import { MessageCircle, Send, Sparkles, X } from 'lucide-react';
 import { askCareerAgent, type AgentState } from '@/app/agent/agent-actions';
+import { ProfileProposalCard } from '@/components/ProfileProposalCard';
 
 const initialState: AgentState = {
   turns: [],
@@ -41,6 +42,7 @@ export function FloatingCareerAgent() {
               state.turns.slice(-8).map((turn, index) => (
                 <div className={'floating-agent-turn ' + turn.role} key={turn.role + '-' + index}>
                   <p>{turn.text}</p>
+                  {turn.profileProposal && <ProfileProposalCard proposal={turn.profileProposal} />}
                   {turn.grounding && turn.grounding.length > 0 && (
                     <small className="floating-agent-grounding">
                       Context checked: {turn.grounding.join(' ')}
