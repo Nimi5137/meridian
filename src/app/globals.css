@@ -308,3 +308,17 @@
 }
 
 @media(max-width:800px){.workspace-shell{flex-direction:column}.workspace-mobile-header,.workspace-mobile-nav{width:100%;flex:none}.workspace-main{width:100%;max-width:none;flex:1 1 auto}}
+
+
+/* Confirm-before-save Career Agent profile proposals */
+.agent-profile-proposal{margin-top:12px;padding:14px;border:1px solid #cfd7f5;border-radius:14px;background:#f7f8ff;color:#20243a;display:flex;flex-direction:column;gap:8px;min-width:0}
+.agent-profile-proposal-heading{font-size:10px;font-weight:800;letter-spacing:.11em;color:#555f9d}
+.agent-profile-proposal>strong{font-size:15px}
+.agent-profile-proposal p{margin:0;font-size:13px;line-height:1.5}
+.agent-profile-proposal-note{color:#697087;font-size:12px!important}
+.agent-profile-proposal-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.agent-profile-proposal-actions .button{display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:8px 12px;font-size:12px}
+.agent-profile-proposal-result{display:flex;align-items:flex-start;gap:7px;color:#176b46;font-weight:650}
+.agent-profile-proposal-error{color:#a32d35}
+.floating-agent-turn .agent-profile-proposal{max-width:100%}
+@media(prefers-color-scheme:dark){.agent-profile-proposal{background:#20243a;border-color:#48517b;color:#f2f3ff}.agent-profile-proposal-heading{color:#b7c0ff}.agent-profile-proposal-note{color:#b4bad0}}
