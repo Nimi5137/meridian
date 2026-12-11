@@ -14,6 +14,6 @@ export function onboardingSteps(input:{profile:ReadResult<Profile>;career:CountR
   {id:'profile',title:'Describe your background and goals',description:'Add a headline, skills, summary or roles you want to explore.',href:'/profile',state:profileState},
   {id:'career',title:'Add a career entry',description:'Include a project, education, experience or another milestone.',href:'/profile/entries/new',state:countState(input.career)},
   {id:'cv',title:'Keep an original CV (optional)',description:'A private PDF or DOCX can be reviewed for extraction later.',href:'/profile#original-documents',state:countState(input.cv)},
-  {id:'applications',title:'Save an opportunity',description:'Save a listing when one interests you; nothing is submitted automatically.',href:'/opportunities',state:countState(input.applications)},
+  {id:'applications',title:'Save an opportunity',description:'Save a listing when one interests you; nothing is submitted automatically.',href:'/jobs',state:countState(input.applications)},
  ];
 }
