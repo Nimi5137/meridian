@@ -42,7 +42,9 @@ export function FloatingCareerAgent() {
                 <div className={'floating-agent-turn ' + turn.role} key={turn.role + '-' + index}>
                   <p>{turn.text}</p>
                   {turn.grounding && turn.grounding.length > 0 && (
-                    <small>Grounded in your profile and opportunity data.</small>
+                    <small className="floating-agent-grounding">
+                      Context checked: {turn.grounding.join(' ')}
+                    </small>
                   )}
                 </div>
               ))
