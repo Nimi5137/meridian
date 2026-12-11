@@ -118,7 +118,7 @@ export function Shell({
         <Logo />
         <Link href="/agent" className="mobile-ask-link"><Sparkles size={16} /> Ask Meridian</Link>
       </div>
-      <nav className="workspace-mobile-nav" aria-label="Main navigation">
+      <nav className="workspace-mobile-nav" aria-label="Workspace">
         {workspaceLinks.map(({ label, href, Icon }) => (
           <Link key={href} href={href} className={active === href ? 'active' : ''} aria-current={active === href ? 'page' : undefined}>
             <Icon size={17} aria-hidden="true" />
