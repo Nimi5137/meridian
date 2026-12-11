@@ -223,6 +223,8 @@ export async function askCareerAgent(
     ? `\n\nPRIOR CONVERSATION (context only; not evidence):\n${wrapAsData('prior conversation', JSON.stringify(history))}`
     : '';
 
+  const profileProposal = detectLanguageProfileProposal(question.data, profile.languages);
+
   // The failover-integrated task runner handles the billing access check,
   // the monthly spend-cap check and the ordered provider chain with bounded
   // retries. Each degradation reason maps to a clear agent message so the
@@ -249,6 +251,7 @@ export async function askCareerAgent(
           role: 'agent',
           text: failure.text,
           grounding: failure.grounding,
+          ...(profileProposal ? { profileProposal } : {}),
         },
       ],
       message: '',
@@ -261,6 +264,7 @@ export async function askCareerAgent(
       role: 'agent',
       text: 'The AI service could not complete this request. Deterministic profile assessments remain available.',
       grounding: ['AI generation failed.'],
+      ...(profileProposal ? { profileProposal } : {}),
     };
     await persistTurns(db, [
       { role: 'user', text: question.data },
@@ -278,7 +282,6 @@ export async function askCareerAgent(
     };
   }
 
-  const profileProposal = detectLanguageProfileProposal(question.data, profile.languages);
   const agentTurn: AgentTurn = {
     role: 'agent',
     text: result.text,
