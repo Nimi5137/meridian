@@ -306,3 +306,5 @@
   .floating-agent{right:12px;bottom:12px;max-width:calc(100vw - 24px)}
   .floating-agent-panel{width:min(360px,calc(100vw - 24px));max-height:calc(100vh - 86px)}
 }
+
+@media(max-width:800px){.workspace-shell{flex-direction:column}.workspace-mobile-header,.workspace-mobile-nav{width:100%;flex:none}.workspace-main{width:100%;max-width:none;flex:1 1 auto}}
