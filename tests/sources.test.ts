@@ -26,7 +26,7 @@ function greenhouseResponse(): Response {
 describe('adapter registry', () => {
   it('registers the ATS adapters and the blocked Workday adapter', () => {
     const ids = listAdapters().map((a) => a.id);
-    expect(ids).toEqual(expect.arrayContaining(['greenhouse', 'lever', 'lever_eu', 'ashby', 'smartrecruiters', 'workday']));
+    expect(ids).toEqual(expect.arrayContaining(['greenhouse', 'lever', 'lever_eu', 'ashby', 'smartrecruiters', 'workday', 'jobtech', 'usajobs', 'nav', 'adzuna', 'jooble', 'remoteok', 'arbeitnow']));
     expect(listAdapters().find((a) => a.id === 'workday')?.kind).toBe('not_implemented');
   });
 
