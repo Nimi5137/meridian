@@ -26,6 +26,14 @@ export interface AgentState {
   aiConfigured: boolean;
 }
 
+/** Remove a repeated model-generated grounding footer; deterministic notes
+ * are presented by the workspace UI rather than copied into every reply. */
+function cleanCareerAgentResponse(text: string): string {
+  return text
+    .replace(/\n{0,2}(?:\*\*Grounded in your data:\*\*|Grounded in your data:)[\s\S]*$/i, '')
+    .trim();
+}
+
 
 
 /**
@@ -155,19 +163,9 @@ export async function askCareerAgent(
     }
   }
 
-  const profileCompleteness: string[] = [];
-  if (!profile.languages.length) profileCompleteness.push('No languages recorded.');
-  if (!profile.licenses.length && !profile.certifications.length)
-    profileCompleteness.push('No licenses or certifications recorded.');
-  if (!profile.experience.length) profileCompleteness.push('No dated work experience recorded.');
-  if (!profile.work_authorization) profileCompleteness.push('Work authorization not recorded.');
-  if (!profile.employment_preferences.workplace_type)
-    profileCompleteness.push('Workplace preferences not recorded.');
-  if (!profile.salary_expectations) profileCompleteness.push('Salary expectations not recorded.');
-  if (!profile.career_goals) profileCompleteness.push('Career goals not recorded.');
-
   const context = {
     profile: {
+      full_name: profile.full_name,
       headline: profile.headline,
       location: profile.location,
       summary: profile.summary,
@@ -273,26 +271,8 @@ export async function askCareerAgent(
 
   const agentTurn: AgentTurn = {
     role: 'agent',
-    text: result.text,
+    text: cleanCareerAgentResponse(result.text),
     ...(profileProposal ? { profileProposal } : {}),
-    grounding: [
-      ...(profileCompleteness.length
-        ? ['Profile gaps detected: ' + profileCompleteness.join(' ') + '.']
-        : []),
-      ...(analyzed.length
-        ? [
-            `Deterministic assessments available for ${analyzed.length} analyzed opportunity(ies): ` +
-              analyzed
-                .map(
-                  (a) =>
-                    `${a.company} — ${a.result.eligibility} (fit ${a.result.fitScore}/100)`,
-                )
-                .join('; ') +
-              '.',
-          ]
-        : ['No analyzed opportunities yet; run a match assessment to enable opportunity-specific advice.']),
-      'AI interpretation is advisory only; eligibility verdicts are deterministic and shown in the Opportunities feed.',
-    ],
     provider: result.provider,
     model: result.model,
   };

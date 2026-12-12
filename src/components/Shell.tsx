@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   LogOut,
   Settings,
+  Search,
   Sparkles,
   Compass,
   UserRound,
@@ -17,6 +18,7 @@ import { FloatingCareerAgent } from './FloatingCareerAgent';
 
 const workspaceLinks = [
   { label: 'Dashboard', href: '/dashboard', Icon: LayoutDashboard },
+  { label: 'Jobs', href: '/jobs', Icon: Search },
   { label: 'Opportunities', href: '/opportunities', Icon: Compass },
   { label: 'Career Agent', href: '/agent', Icon: Sparkles },
   { label: 'Applications', href: '/applications', Icon: BriefcaseBusiness },
@@ -68,7 +70,7 @@ export function Shell({
     <div className="app-shell workspace-shell">
       <a className="skip-link" href="#workspace-main">Skip to main content</a>
       <aside className="sidebar workspace-sidebar">
-        <div className="workspace-brand"><Logo /></div>
+        <div className="workspace-brand"><Logo href="/dashboard" /></div>
 
         <Link href="/agent" className="ask-meridian-link">
           <span className="ask-meridian-icon"><Sparkles size={17} /></span>
@@ -116,7 +118,7 @@ export function Shell({
       </aside>
 
       <div className="workspace-mobile-header">
-        <Logo />
+        <Logo href="/dashboard" />
         <Link href="/agent" className="mobile-ask-link"><Sparkles size={16} /> Ask Meridian</Link>
       </div>
       <nav className="workspace-mobile-nav" aria-label="Workspace">
