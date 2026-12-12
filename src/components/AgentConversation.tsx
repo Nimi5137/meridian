@@ -20,9 +20,6 @@ function TurnView({ turn }: { turn: AgentTurn }) {
             </ul>
           </div>
         )}
-        {turn.provider && (
-          <div className="turn-meta">via {turn.provider} · {turn.model}</div>
-        )}
       </div>
     </div>
   );
