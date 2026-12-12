@@ -23,11 +23,11 @@ describe('workspace navigation accessibility', () => {
       <Shell active="/profile" email="user@example.org">Profile content</Shell>,
     );
 
-    const logoLinks = (html.match(/<a\\b[^>]*>/g) ?? []).filter((tag) =>
-      /class="logo(?:\\s|")/.test(tag),
-    );
+    const logoLinks = [...html.matchAll(/<a[^>]+>/g)]
+      .map(([tag]) => tag)
+      .filter((tag) => tag.includes('class="logo'));
     expect(logoLinks).toHaveLength(2);
-    expect(logoLinks.every((tag) => /href="\\/dashboard"/.test(tag))).toBe(true);
+    expect(logoLinks.every((tag) => tag.includes('href="/dashboard"'))).toBe(true);
   });
 
   it('exposes Job discovery in desktop and mobile workspace navigation', () => {
