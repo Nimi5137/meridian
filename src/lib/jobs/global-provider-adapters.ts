@@ -414,7 +414,7 @@ export function createArbeitnowAdapter(): SourceAdapter {
     let skipped = 0;
     let partial = false;
     let reason: string | null = null;
-    let total: number | null = null;
+    const total: number | null = null;
 
     for (let page = 1; page <= MAX_PAGES; page += 1) {
       pages += 1;
