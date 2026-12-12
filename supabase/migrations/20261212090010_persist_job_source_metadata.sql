@@ -112,7 +112,10 @@ begin
       source_updated_at = excluded.source_updated_at,
       dedupe_key = excluded.dedupe_key,
       content_hash = excluded.content_hash,
-      source_meta = excluded.source_meta
+      source_meta = case
+        when job_elem ? 'source_meta' then excluded.source_meta
+        else public.jobs.source_meta
+      end
     returning id into canonical_job_id;
 
     for prov_elem in select * from jsonb_array_elements(coalesce(job_elem->'provenance', '[]'::jsonb)) loop
