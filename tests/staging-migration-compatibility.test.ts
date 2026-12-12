@@ -64,8 +64,8 @@ const LOCAL_ONLY = [
   '20261210230000_fix_ingestion_timestamp_casts.sql',
   '20261210233000_fix_ingestion_job_id_ambiguity.sql',
   '20261210240000_enforce_cv_upload_scan_boundary.sql',
-  '20261212090000_expand_job_source_identifiers.sql',
-  '20261212090010_persist_job_source_metadata.sql',
+  '20261212132850_expand_job_source_identifiers.sql',
+  '20261212133755_persist_job_source_metadata.sql',
 ];
 
 function readMigration(name: string): string {
