@@ -114,6 +114,7 @@ function mapItem(item: unknown, responseLanguage: string | undefined): RawListin
     id,
     url: firstString(j.PositionURI),
     title,
+    company: firstString(j.OrganizationName) ?? '',
     location: firstString(j.PositionLocationDisplay),
     description: parts.join('\n\n'),
     postedAt: firstString(j.PublicationStartDate),
@@ -165,7 +166,7 @@ export function createUsajobsAdapter(options: UsajobsAdapterOptions = {}): Sourc
       }
       pages += 1;
       const url = buildUrl(`${USAJOBS_BASE_URL}/api/search`, {
-        Keyword: (options.keyword ?? ctx.board) || undefined,
+        Keyword: (options.keyword ?? (ctx.board === 'all' ? undefined : ctx.board)) || undefined,
         LocationName: options.locationName,
         JobCategoryCode: options.jobCategoryCode,
         DatePosted: options.datePosted,

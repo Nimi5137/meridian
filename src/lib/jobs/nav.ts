@@ -155,6 +155,7 @@ function mapAdContent(ad: Record<string, unknown>, feedItem: Record<string, unkn
     id: uuid,
     url: link ?? sourceUrl,
     title,
+    company: firstString(employer?.name) ?? '',
     location,
     description,
     postedAt: firstString(adContent.published),

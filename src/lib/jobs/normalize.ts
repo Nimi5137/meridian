@@ -444,7 +444,9 @@ export function normalizeListing(raw: RawListing, meta: NormalizeMeta): Normaliz
     source_job_id: sourceJobId,
     canonical_url: canonical ?? '',
     original_url: originalUrl,
-    employer_name: clean(meta.company, 200),
+    // Aggregator adapters provide the actual employer on each listing;
+    // meta.company is only a provider/board fallback for sources that omit it.
+    employer_name: clean(firstPresent(raw, ['company', 'company_name', 'employer_name', 'employerName', 'organizationName']) ?? meta.company, 200),
     employer_id: meta.employer_id ? clean(meta.employer_id, 200) : null,
     first_discovered_at: meta.now,
 

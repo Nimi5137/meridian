@@ -231,6 +231,7 @@ function toFlatJob(record: JobRecord, source: string): Record<string, unknown> {
     source_updated_at: record.source_updated_at ?? null,
     dedupe_key: record.dedupe_key ?? '',
     content_hash: record.enrichment?.description_hash ?? null,
+    source_meta: record.source_meta ?? {},
     // Provenance: all source representations for this canonical job.
     // Enables cross-source deduplication and provenance retrieval.
     provenance: record.provenance.map((l) => ({

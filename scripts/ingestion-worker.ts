@@ -23,7 +23,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { runIngestion, runMission12Ingestion } from '../src/lib/jobs/worker';
 import { SupabaseRecordStore, type SupabaseLike } from '../src/lib/jobs/store-supabase';
-import { buildRegistry, type SourceRegistration } from '../src/lib/jobs/source-registry';
+import { buildRegistry, globalProviderRegistrations, type SourceRegistration } from '../src/lib/jobs/source-registry';
 import { getAdapter, resolveAdapterFetch } from '../src/lib/jobs/sources';
 import { aiForTask, type Adapter, type Task } from '../src/lib/ai/service';
 
@@ -77,7 +77,7 @@ async function main() {
 
   // Mission012 path: build the operator source registry from configuration.
   const rawConfig = process.env.MISSION12_SOURCES_JSON;
-  let configs: SourceRegistration[] = [];
+  let configs: SourceRegistration[] = globalProviderRegistrations();
   if (rawConfig) {
     try {
       const parsed = JSON.parse(rawConfig);
@@ -87,9 +87,83 @@ async function main() {
       throw new Error(`Invalid MISSION12_SOURCES_JSON: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
+  // Preserve all operator-created boards already in the durable queue (including
+  // the existing Greenhouse/Lever/Ashby/SmartRecruiters sources). New global
+  // registrations take precedence so missing credentials or revoked approval
+  // flags can disable a provider on the next scheduled run.
+  const queued = await db
+    .from('job_boards')
+    .select('source,board,company,enabled,interval_minutes');
+  if (queued.error) throw new Error('Could not load existing source-board registrations');
+
+  const configuredKeys = new Set(
+    configs.map((registration) => `${registration.adapterId}::${registration.board}`),
+  );
+  const unsupportedBoards: Array<{ source: string; board: string }> = [];
+  for (const board of (queued.data ?? []) as Array<{
+    source: string;
+    board: string;
+    company: string;
+    enabled: boolean;
+    interval_minutes: number;
+  }>) {
+    const key = `${board.source}::${board.board}`;
+    if (configuredKeys.has(key)) continue;
+    try {
+      const adapter = getAdapter(board.source);
+      if (adapter.kind === 'not_implemented') {
+        unsupportedBoards.push({ source: board.source, board: board.board });
+        continue;
+      }
+      configs.push({
+        id: `${board.source}:${board.board}`,
+        kind: adapter.kind,
+        adapterId: adapter.id,
+        board: board.board,
+        company: board.company,
+        accessMethod: adapter.accessMethod,
+        requiresAuthorization: adapter.requiresAuthorization,
+        schedule: {
+          intervalMinutes: board.interval_minutes,
+          enabled: board.enabled,
+        },
+      });
+      configuredKeys.add(key);
+    } catch {
+      unsupportedBoards.push({ source: board.source, board: board.board });
+    }
+  }
+
+  // Unknown and explicitly unimplemented adapters must not remain scheduled:
+  // otherwise enqueue_due_boards would keep creating tasks that can only fail.
+  for (const board of unsupportedBoards) {
+    const { error } = await db
+      .from('job_boards')
+      .update({ enabled: false })
+      .eq('source', board.source)
+      .eq('board', board.board);
+    if (error) throw new Error(`Could not disable unsupported source board: ${board.source}/${board.board}`);
+    console.warn(`Disabled queued source without a supported adapter: ${board.source}/${board.board}`);
+  }
+
   const { registry, accepted, rejected } = buildRegistry(configs);
   if (rejected.length > 0) {
     console.warn(`Rejected ${rejected.length} invalid source registration(s)`);
+  }
+
+  // Synchronize all entries, including disabled ones. This prevents a provider
+  // that loses its credentials or licence-approval flag from remaining enabled
+  // in the durable queue from a prior run.
+  const configuredBoards = accepted.map((registration) => ({
+    source: registration.adapterId,
+    board: registration.board,
+    company: registration.company,
+    enabled: registration.schedule.enabled,
+    interval_minutes: registration.schedule.intervalMinutes,
+  }));
+  if (configuredBoards.length > 0) {
+    const { error } = await db.from('job_boards').upsert(configuredBoards, { onConflict: 'source,board' });
+    if (error) throw new Error('Could not synchronize global provider board configuration');
   }
 
   const store = new SupabaseRecordStore(db as unknown as SupabaseLike);
