@@ -121,6 +121,7 @@ function mapHit(hit: unknown): RawListing | null {
     id,
     url: firstString(h.url ?? h.webpage_url ?? h.application_url),
     title,
+    company: firstString(employer.name) ?? '',
     location,
     description: description ?? '',
     postedAt: firstString(h.publication_date ?? h.published_at ?? h.publishedAt),
@@ -166,8 +167,10 @@ export function createJobtechAdapter(options: JobtechAdapterOptions = {}): Sourc
 
   const fetchDetailed = async (ctx: FetchContext): Promise<FetchResult> => {
     const transport = ctx.transport ?? fetch;
-    const query = options.query ?? ctx.board;
-    const employer = options.employer ?? ctx.company;
+    const query = options.query ?? (ctx.board === 'all' ? undefined : ctx.board);
+    // In the global provider registry, ctx.company identifies the source, not
+    // an employer filter. Employer filtering is explicit via adapter options.
+    const employer = options.employer;
 
     const listings: RawListing[] = [];
     const seen = new Set<string>();

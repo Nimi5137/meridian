@@ -174,3 +174,37 @@ describe('fromFlatJob', () => {
     expect(listing.posted_at).toBe('2026-11-02T00:00:00.000Z');
   });
 });
+
+
+describe('employer normalization across aggregator providers', () => {
+  it('uses the listing employer instead of the provider name', () => {
+    const listing = normalizeListing({
+      id: 'provider-job-1',
+      title: 'Platform Engineer',
+      company: 'Hiring Company Ltd',
+      url: 'https://example.com/jobs/provider-job-1',
+    }, {
+      source: 'adzuna',
+      board: 'gb__all',
+      company: 'Adzuna',
+      now: '2026-12-12T10:00:00.000Z',
+    });
+
+    expect(listing.employer_name).toBe('Hiring Company Ltd');
+  });
+
+  it('falls back to the configured source company when the listing omits an employer', () => {
+    const listing = normalizeListing({
+      id: 'provider-job-2',
+      title: 'Unattributed Role',
+      url: 'https://example.com/jobs/provider-job-2',
+    }, {
+      source: 'jobtech',
+      board: 'all',
+      company: 'Swedish Public Employment Service',
+      now: '2026-12-12T10:00:00.000Z',
+    });
+
+    expect(listing.employer_name).toBe('Swedish Public Employment Service');
+  });
+});

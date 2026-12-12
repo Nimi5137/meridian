@@ -198,6 +198,7 @@ function toJobRow(record: JobRecord): Record<string, unknown> {
     source_updated_at: record.source_updated_at,
     dedupe_key: record.dedupe_key,
     content_hash: record.enrichment?.description_hash ?? null,
+    source_meta: record.source_meta ?? {},
   };
 }
 
@@ -210,6 +211,9 @@ function rowToRecord(row: Record<string, unknown>): JobRecord {
     source_id: (row.source as string) ?? '',
     source_job_id: (row.source_id as string) ?? '',
     canonical_url: (row.canonical_url as string) ?? '',
+    source_meta: row.source_meta && typeof row.source_meta === 'object' && !Array.isArray(row.source_meta)
+      ? row.source_meta as Record<string, unknown>
+      : {},
     // The jobs row carries only `listing_url`; the original listing URL is
     // preserved in provenance links (see loadRecord). Fall back to listing_url.
     original_url: (row.listing_url as string) ?? '',

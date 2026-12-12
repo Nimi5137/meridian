@@ -19,7 +19,7 @@ import { BlockedSourceError } from './blocked-source';
 
 export { BlockedSourceError };
 
-export type SourceKind = 'ats' | 'public_feed' | 'official_api' | 'not_implemented';
+export type SourceKind = 'ats' | 'public_feed' | 'official_api' | 'aggregator_api' | 'not_implemented';
 
 /**
  * Detailed result of a source fetch. Adapters that can detect an incomplete
@@ -398,10 +398,22 @@ export function adapterIdentity(adapter: SourceAdapter, meta: NormalizeMeta): st
 import { createJobtechAdapter } from './jobtech';
 import { createUsajobsAdapter } from './usajobs';
 import { createNavAdapter } from './nav';
+import { createTheirStackAdapter } from './theirstack-adapter';
+import {
+  createAdzunaAdapter,
+  createArbeitnowAdapter,
+  createJoobleAdapter,
+  createRemoteOkAdapter,
+} from './global-provider-adapters';
 
 registerAdapter(createJobtechAdapter());
 registerAdapter(createUsajobsAdapter());
 registerAdapter(createNavAdapter());
+registerAdapter(createAdzunaAdapter());
+registerAdapter(createJoobleAdapter());
+registerAdapter(createRemoteOkAdapter());
+registerAdapter(createArbeitnowAdapter());
+registerAdapter(createTheirStackAdapter());
 
 /**
  * Resolve a registered adapter to a fetch function suitable for the ingestion

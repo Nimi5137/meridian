@@ -30,11 +30,11 @@ function allMigrations(): string[] {
 }
 
 /**
- * The 19 local-only migrations: the migrations not present in the original
- * 40 applied migrations (59 total local - 40 applied remotely = 19).
+ * The tracked local-only migrations: additive migrations not yet present in
+ * the baseline remote schema. Keep this manifest current as new migrations are added.
  *
- * These are the 15 originally tracked local-only migrations plus the four
- * final migrations added this sprint:
+ * The original tracked migrations are followed by subsequent ingestion and
+ * security updates, including the global provider migrations:
  *   - 2026112133300_source_ingestion_events.sql
  *   - 2026112133400_mission12_job_schema.sql
  *   - 2026112133500_ingestion_batch_provenance.sql
@@ -64,6 +64,8 @@ const LOCAL_ONLY = [
   '20261210230000_fix_ingestion_timestamp_casts.sql',
   '20261210233000_fix_ingestion_job_id_ambiguity.sql',
   '20261210240000_enforce_cv_upload_scan_boundary.sql',
+  '20261212132850_expand_job_source_identifiers.sql',
+  '20261212133755_persist_job_source_metadata.sql',
 ];
 
 function readMigration(name: string): string {
