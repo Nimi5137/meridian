@@ -23,7 +23,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { runIngestion, runMission12Ingestion } from '../src/lib/jobs/worker';
 import { SupabaseRecordStore, type SupabaseLike } from '../src/lib/jobs/store-supabase';
-import { buildRegistry, type SourceRegistration } from '../src/lib/jobs/source-registry';
+import { buildRegistry, globalProviderRegistrations, type SourceRegistration } from '../src/lib/jobs/source-registry';
 import { getAdapter, resolveAdapterFetch } from '../src/lib/jobs/sources';
 import { aiForTask, type Adapter, type Task } from '../src/lib/ai/service';
 
@@ -77,7 +77,7 @@ async function main() {
 
   // Mission012 path: build the operator source registry from configuration.
   const rawConfig = process.env.MISSION12_SOURCES_JSON;
-  let configs: SourceRegistration[] = [];
+  let configs: SourceRegistration[] = globalProviderRegistrations();
   if (rawConfig) {
     try {
       const parsed = JSON.parse(rawConfig);
@@ -90,6 +90,23 @@ async function main() {
   const { registry, accepted, rejected } = buildRegistry(configs);
   if (rejected.length > 0) {
     console.warn(`Rejected ${rejected.length} invalid source registration(s)`);
+  }
+
+  // Register only explicitly enabled, permission-ready sources in the durable
+  // queue. The database migration broadens the source ID to a bounded safe
+  // identifier; source-specific API credentials remain in server secrets.
+  const enabledBoards = accepted
+    .filter((registration) => registration.schedule.enabled)
+    .map((registration) => ({
+      source: registration.adapterId,
+      board: registration.board,
+      company: registration.company,
+      enabled: true,
+      interval_minutes: registration.schedule.intervalMinutes,
+    }));
+  if (enabledBoards.length > 0) {
+    const { error } = await db.from('job_boards').upsert(enabledBoards, { onConflict: 'source,board' });
+    if (error) throw new Error('Could not register enabled global provider boards');
   }
 
   const store = new SupabaseRecordStore(db as unknown as SupabaseLike);
