@@ -370,7 +370,7 @@ export function createRemoteOkAdapter(): SourceAdapter {
   };
   return {
     id: 'remoteok',
-    kind: 'public_feed',
+    kind: 'aggregator_api',
     accessMethod: 'Remote OK public JSON feed (attribution and original-post link required)',
     requiresAuthorization: false,
     fetch: async (ctx) => (await fetchDetailed(ctx)).listings,
@@ -448,7 +448,7 @@ export function createArbeitnowAdapter(): SourceAdapter {
   };
   return {
     id: 'arbeitnow',
-    kind: 'public_feed',
+    kind: 'aggregator_api',
     accessMethod: 'Arbeitnow Job Board API (link back required; commercial reuse approval required)',
     requiresAuthorization: false,
     fetch: async (ctx) => (await fetchDetailed(ctx)).listings,
