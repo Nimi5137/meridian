@@ -30,7 +30,7 @@ export interface AgentState {
  * are presented by the workspace UI rather than copied into every reply. */
 function cleanCareerAgentResponse(text: string): string {
   return text
-    .replace(/\\n{0,2}\\s*(?:\\*\\*|__)?Grounded in your data(?:\\*\\*|__)?\\s*:[\\s\\S]*$/i, '')
+    .replace(/\n{0,2}(?:\*\*Grounded in your data:\*\*|Grounded in your data:)[\s\S]*$/i, '')
     .trim();
 }
 
