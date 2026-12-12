@@ -170,7 +170,7 @@ export function globalProviderRegistrations(
   const arbeitnowApproved = env.ARBEITNOW_API_REUSE_APPROVED?.toLowerCase() === 'true';
   const navReady = !!(env.NAV_FEED_TOKEN && env.NAV_TERMS_ACCEPTED?.toLowerCase() === 'true');
   const theirStackReady = !!(
-    env.THEIRSTACK_API_KEY &&
+    env.THEIRSTACK_API_KEY?.trim() &&
     env.THEIRSTACK_COMMERCIAL_LICENSE_APPROVED?.toLowerCase() === 'true'
   );
 
