@@ -36,6 +36,7 @@ A new provider does not require a separate database, a new jobs table, or a new 
 | Jooble | `jooble` | Regional REST API | Disabled | Country-specific key and written commercial-use approval |
 | Remote OK | `remoteok` | Public JSON feed | Disabled | Meridian's commercial reuse/display model approved; attribution and original link retained |
 | Arbeitnow | `arbeitnow` | Public job-board API | Disabled | Commercial reuse approval; backlink and source link retained |
+| TheirStack | `theirstack` | Global Jobs Search API aggregating thousands of websites | Disabled | API key + written commercial licence approval; 1 credit per returned job |
 
 The API adapters use the same return contract and enter the same durable ingestion queue. Provider-specific identifiers are namespaced by source and board during normalization and deduplication.
 
@@ -49,6 +50,7 @@ The provider adapter existing in code does not mean Meridian has a licence to us
 - USAJOBS requires both its API key and a contact email.
 - NAV requires its private token and explicit terms acceptance. The existing NAV AI-enrichment restriction remains in force; this change does not override it.
 - JobTech is the only newly registered global feed enabled without credentials because its job dataset is published under CC0.
+- TheirStack requires `THEIRSTACK_API_KEY` and `THEIRSTACK_COMMERCIAL_LICENSE_APPROVED=true`; the flag must only be enabled after written permission for Meridian's intended commercial use is verified.
 
 Missing keys do not cause the worker to make anonymous or guessed requests. Unknown or unimplemented adapters are not automatically crawled.
 
@@ -86,6 +88,13 @@ Repository variable: `JOOBLE_COMMERCIAL_LICENSE_APPROVED`.
 - `NAV_FEED_TOKEN`
 - Repository variable `NAV_TERMS_ACCEPTED` (only after consumer registration and written acceptance)
 
+### TheirStack
+
+- `THEIRSTACK_API_KEY` (GitHub Actions secret)
+- Repository variable `THEIRSTACK_COMMERCIAL_LICENSE_APPROVED` (keep false until the written licence covers commercial display, storage, AI processing, retention and redistribution/links)
+
+The adapter registers 20 country boards (US, GB, DE, FR, CA, AU, HU, NL, PL, IN, AT, CH, BE, ES, IT, SE, NO, FI, IE, SG). Each board is scheduled once daily and is limited to two pages of 50 records. The theoretical maximum is 2,000 returned jobs/credits per day across all 20 markets (about 60,000 credits over 30 days); actual charges depend on returned records. The adapter sends both `posted_at_max_age_days: 1` and `discovered_at_max_age_days: 1`, filters to open jobs, and records the API's credit headers in source metadata. TheirStack documents one credit per returned job and supports the discovery-date filter to avoid repeat charges when a durable checkpoint is available. The current worker does not yet persist a provider-specific discovery cursor, so this first increment uses a bounded rolling daily window rather than claiming fully incremental, zero-duplicate billing.
+
 ### Public feeds requiring source-use review
 
 - Repository variable `REMOTEOK_AGGREGATOR_APPROVED`
@@ -120,7 +129,8 @@ The new tests are fixture-only and do not call provider networks. They cover:
 - Adzuna and Jooble commercial approval gates.
 - Country-specific Jooble key usage.
 - Listing field mapping and original source attribution.
-- Remote OK and Arbeitnow approval gates.
+- Remote OK, Arbeitnow and TheirStack approval gates.
+- TheirStack country filtering, open-job filtering, two-page retrieval ceiling and provider credit-header capture.
 - Pagination and partial-feed accounting.
 - Provider registration defaults and credential/approval activation.
 - Preserving the employer's actual name rather than replacing it with the aggregator's name.
@@ -129,7 +139,7 @@ The new tests are fixture-only and do not call provider networks. They cover:
 
 This is the first provider-integration tranche, not a claim that every job website in the source inventory has been integrated.
 
-Still requiring separate research, permission clearance, API credentials or adapters include TheirStack, Coresignal, Lightcast, LinkUp, JobsPikr, Careerjet, CleanJobData, JSearch, Talent.com, Reed, The Muse, EURES, Bundesagentur für Arbeit, France Travail, Job Market Finland, and additional country-specific employment services.
+Still requiring separate research, permission clearance, API credentials or adapters include Coresignal, Lightcast, LinkUp, JobsPikr, Careerjet, CleanJobData, JSearch, Talent.com, Reed, The Muse, EURES, Bundesagentur für Arbeit, France Travail, Job Market Finland, and additional country-specific employment services.
 
 LinkedIn, Indeed and Glassdoor are not treated as public job-feed APIs. They require a provider agreement or an authorised source. Workday's public career-site endpoints are not treated as a supported public API.
 
