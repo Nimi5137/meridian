@@ -28,7 +28,8 @@ vi.mock('@/lib/ai/task-runner', () => ({
 }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 
-import { askCareerAgent, AGENT_SYSTEM_PROMPT } from '../src/app/agent/agent-actions';
+import { askCareerAgent } from '../src/app/agent/agent-actions';
+import { AGENT_SYSTEM_PROMPT } from '../src/app/agent/agent-prompt';
 
 /** A chainable mock Supabase client with configurable RPC handlers and
  * per-table query responses. */
@@ -73,6 +74,7 @@ function setup(opts: {
   priorMessages?: Array<Record<string, unknown>>;
   appendFails?: boolean;
   aiFails?: boolean;
+  profileMissing?: boolean;
 }) {
   const appendCalls: Array<Record<string, unknown>> = [];
   const profile = {
@@ -100,7 +102,7 @@ function setup(opts: {
         return 'msg-uuid';
       },
     },
-    profileData: profile,
+    profileData: opts.profileMissing ? null : profile,
     entriesData: [],
     matchesData: [],
     priorMessages: opts.priorMessages ?? [],
@@ -162,6 +164,24 @@ describe('askCareerAgent — durable conversation history', () => {
     expect(appendCalls[0].p_text).toBe('Am I qualified for senior roles?');
     expect(appendCalls[1].p_role).toBe('agent');
     expect(appendCalls[1].p_grounding).toBeTypeOf('object');
+  });
+
+  it('continues with an empty profile when a new account has no profile row yet', async () => {
+    setup({ priorMessages: [], profileMissing: true });
+
+    const state = await askCareerAgent(
+      { turns: [], message: '', aiConfigured: true },
+      formWith('I have just received my C1 language certificate in English'),
+    );
+
+    expect(state.message).toBe('');
+    expect(state.turns).toHaveLength(2);
+    expect(state.turns[1].profileProposal).toMatchObject({
+      kind: 'language',
+      language: 'English',
+      level: 'C1',
+    });
+    expect(m.runAiTask).toHaveBeenCalledTimes(1);
   });
 
   it('falls back to client-passed previous turns when the DB load is empty', async () => {
