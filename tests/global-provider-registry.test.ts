@@ -7,12 +7,14 @@ describe('global provider registrations', () => {
     const enabled = registrations.filter((registration) => registration.schedule.enabled);
 
     expect(registrations.map((registration) => registration.adapterId)).toEqual(
-      expect.arrayContaining(['jobtech', 'usajobs', 'nav', 'adzuna', 'jooble', 'remoteok', 'arbeitnow']),
+      expect.arrayContaining(['jobtech', 'usajobs', 'nav', 'adzuna', 'jooble', 'remoteok', 'arbeitnow', 'theirstack']),
     );
     expect(enabled.map((registration) => registration.adapterId)).toEqual(['jobtech']);
     expect(registrations.find((registration) => registration.adapterId === 'adzuna')?.schedule.enabled).toBe(false);
     expect(registrations.find((registration) => registration.adapterId === 'jooble')?.schedule.enabled).toBe(false);
+    expect(registrations.find((registration) => registration.adapterId === 'theirstack')?.schedule.enabled).toBe(false);
     expect(registrations.find((registration) => registration.adapterId === 'usajobs')?.schedule.enabled).toBe(false);
+    expect(registrations.find((registration) => registration.adapterId === 'theirstack')?.schedule.enabled).toBe(false);
   });
 
   it('enables commercial providers only when both credentials and approval are present', () => {
@@ -28,6 +30,8 @@ describe('global provider registrations', () => {
       ARBEITNOW_API_REUSE_APPROVED: 'true',
       NAV_FEED_TOKEN: 'nav-private-token',
       NAV_TERMS_ACCEPTED: 'true',
+      THEIRSTACK_API_KEY: 'their-stack-key',
+      THEIRSTACK_COMMERCIAL_LICENSE_APPROVED: 'true',
     });
 
     const enabled = (adapterId: string, board?: string) =>
@@ -44,6 +48,9 @@ describe('global provider registrations', () => {
     expect(enabled('remoteok', 'global')).toBe(true);
     expect(enabled('arbeitnow', 'global')).toBe(true);
     expect(enabled('nav', 'all')).toBe(true);
+    expect(enabled('theirstack', 'hu__all')).toBe(true);
+    expect(registrations.find((registration) => registration.adapterId === 'theirstack' && registration.board === 'hu__all')?.schedule.intervalMinutes).toBe(1440);
+    expect(enabled('theirstack', 'us__all')).toBe(true);
   });
 
   it('does not enable Adzuna or Jooble on credentials alone without commercial clearance', () => {
