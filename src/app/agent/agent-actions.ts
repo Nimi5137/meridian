@@ -26,6 +26,14 @@ export interface AgentState {
   aiConfigured: boolean;
 }
 
+/** Remove a repeated model-generated grounding footer; deterministic notes
+ * are presented by the workspace UI rather than copied into every reply. */
+function cleanCareerAgentResponse(text: string): string {
+  return text
+    .replace(/\\n{0,2}\\s*(?:\\*\\*|__)?Grounded in your data(?:\\*\\*|__)?\\s*:[\\s\\S]*$/i, '')
+    .trim();
+}
+
 
 
 /**
@@ -157,6 +165,7 @@ export async function askCareerAgent(
 
   const context = {
     profile: {
+      full_name: profile.full_name,
       headline: profile.headline,
       location: profile.location,
       summary: profile.summary,
@@ -262,7 +271,7 @@ export async function askCareerAgent(
 
   const agentTurn: AgentTurn = {
     role: 'agent',
-    text: result.text,
+    text: cleanCareerAgentResponse(result.text),
     ...(profileProposal ? { profileProposal } : {}),
     provider: result.provider,
     model: result.model,
