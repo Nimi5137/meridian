@@ -130,11 +130,14 @@ export async function askCareerAgent(
       .limit(20),
   ]);
 
-  if (profileRow.error || !profileRow.data) {
+  if (profileRow.error) {
     return { ...previous, message: 'Your profile could not be loaded. Please try again.' };
   }
 
-  const profile = profileFromRaw(profileRow.data as Record<string, unknown>);
+  // A profile row is not guaranteed to exist for a newly created account.
+  // Treat that as an empty profile; the confirmed profile-save RPC can create
+  // the row when the user accepts a proposed update.
+  const profile = profileFromRaw((profileRow.data ?? {}) as Record<string, unknown>);
 
   // Deterministic grounding: recompute eligibility for recent matches so the
   // agent context reflects the current profile, and collect grounded facts.
