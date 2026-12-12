@@ -155,17 +155,6 @@ export async function askCareerAgent(
     }
   }
 
-  const profileCompleteness: string[] = [];
-  if (!profile.languages.length) profileCompleteness.push('No languages recorded.');
-  if (!profile.licenses.length && !profile.certifications.length)
-    profileCompleteness.push('No licenses or certifications recorded.');
-  if (!profile.experience.length) profileCompleteness.push('No dated work experience recorded.');
-  if (!profile.work_authorization) profileCompleteness.push('Work authorization not recorded.');
-  if (!profile.employment_preferences.workplace_type)
-    profileCompleteness.push('Workplace preferences not recorded.');
-  if (!profile.salary_expectations) profileCompleteness.push('Salary expectations not recorded.');
-  if (!profile.career_goals) profileCompleteness.push('Career goals not recorded.');
-
   const context = {
     profile: {
       headline: profile.headline,
@@ -275,24 +264,6 @@ export async function askCareerAgent(
     role: 'agent',
     text: result.text,
     ...(profileProposal ? { profileProposal } : {}),
-    grounding: [
-      ...(profileCompleteness.length
-        ? ['Profile gaps detected: ' + profileCompleteness.join(' ') + '.']
-        : []),
-      ...(analyzed.length
-        ? [
-            `Deterministic assessments available for ${analyzed.length} analyzed opportunity(ies): ` +
-              analyzed
-                .map(
-                  (a) =>
-                    `${a.company} — ${a.result.eligibility} (fit ${a.result.fitScore}/100)`,
-                )
-                .join('; ') +
-              '.',
-          ]
-        : ['No analyzed opportunities yet; run a match assessment to enable opportunity-specific advice.']),
-      'AI interpretation is advisory only; eligibility verdicts are deterministic and shown in the Opportunities feed.',
-    ],
     provider: result.provider,
     model: result.model,
   };
