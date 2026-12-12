@@ -75,6 +75,8 @@ function setup(opts: {
   appendFails?: boolean;
   aiFails?: boolean;
   profileMissing?: boolean;
+  entriesData?: unknown[];
+  aiText?: string;
 }) {
   const appendCalls: Array<Record<string, unknown>> = [];
   const profile = {
@@ -103,7 +105,7 @@ function setup(opts: {
       },
     },
     profileData: opts.profileMissing ? null : profile,
-    entriesData: [],
+    entriesData: opts.entriesData ?? [],
     matchesData: [],
     priorMessages: opts.priorMessages ?? [],
   });
@@ -112,7 +114,7 @@ function setup(opts: {
     m.runAiTask.mockRejectedValue(new Error('All providers failed'));
   } else {
     m.runAiTask.mockResolvedValue({
-      text: 'Based on your profile, you satisfy the mandatory requirements.',
+      text: opts.aiText ?? 'Based on your profile, you satisfy the mandatory requirements.',
       provider: 'groq',
       model: 'mock-model',
       inputTokens: 100,
@@ -164,6 +166,36 @@ describe('askCareerAgent — durable conversation history', () => {
     expect(appendCalls[0].p_text).toBe('Am I qualified for senior roles?');
     expect(appendCalls[1].p_role).toBe('agent');
     expect(appendCalls[1].p_grounding).toBeTypeOf('object');
+  });
+
+  it('uses career-entry records and removes a duplicate grounding footer', async () => {
+    setup({
+      priorMessages: [],
+      entriesData: [{
+        kind: 'experience',
+        title: 'Map technician',
+        organization: 'Maps GmbH',
+        start_date: '2022-01-01',
+        end_date: null,
+        description: 'Updated and checked geographic records.',
+      }],
+      aiText:
+        'Your profile records a Map technician role at Maps GmbH.\\n\\n' +
+        '**Grounded in your data:**\\n- Duplicate profile summary.',
+    });
+
+    const state = await askCareerAgent(
+      { turns: [], message: '', aiConfigured: true },
+      formWith('What do you know about my professional background?'),
+    );
+
+    const request = m.runAiTask.mock.calls.at(-1)?.[3] as { prompt: string };
+    expect(request.prompt).toContain('"organization":"Maps GmbH"');
+    expect(request.prompt).toContain('"kind":"experience"');
+    expect(state.turns[1].text).toBe(
+      'Your profile records a Map technician role at Maps GmbH.',
+    );
+    expect(state.turns[1].grounding).toBeUndefined();
   });
 
   it('continues with an empty profile when a new account has no profile row yet', async () => {
@@ -243,6 +275,8 @@ describe('Career Agent — no invented qualifications (prompt contract)', () => 
     expect(AGENT_SYSTEM_PROMPT).toMatch(/Never promise an interview/i);
     expect(AGENT_SYSTEM_PROMPT).toMatch(/Never claim an application was submitted/i);
     expect(AGENT_SYSTEM_PROMPT).toMatch(/Do not tell the candidate to change verified profile facts/i);
+    expect(AGENT_SYSTEM_PROMPT).toMatch(/career_entries/i);
+    expect(AGENT_SYSTEM_PROMPT).toMatch(/Do not append a "Grounded in your data" section/i);
   });
 });
 
