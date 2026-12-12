@@ -95,18 +95,16 @@ async function main() {
   // Register only explicitly enabled, permission-ready sources in the durable
   // queue. The database migration broadens the source ID to a bounded safe
   // identifier; source-specific API credentials remain in server secrets.
-  const enabledBoards = accepted
-    .filter((registration) => registration.schedule.enabled)
-    .map((registration) => ({
-      source: registration.adapterId,
-      board: registration.board,
-      company: registration.company,
-      enabled: true,
-      interval_minutes: registration.schedule.intervalMinutes,
-    }));
-  if (enabledBoards.length > 0) {
-    const { error } = await db.from('job_boards').upsert(enabledBoards, { onConflict: 'source,board' });
-    if (error) throw new Error('Could not register enabled global provider boards');
+  const configuredBoards = accepted.map((registration) => ({
+    source: registration.adapterId,
+    board: registration.board,
+    company: registration.company,
+    enabled: registration.schedule.enabled,
+    interval_minutes: registration.schedule.intervalMinutes,
+  }));
+  if (configuredBoards.length > 0) {
+    const { error } = await db.from('job_boards').upsert(configuredBoards, { onConflict: 'source,board' });
+    if (error) throw new Error('Could not synchronize global provider board configuration');
   }
 
   const store = new SupabaseRecordStore(db as unknown as SupabaseLike);
