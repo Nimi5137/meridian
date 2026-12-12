@@ -327,3 +327,35 @@
 .profile-language-list{display:flex;flex-direction:column;gap:8px;margin-top:12px}
 .profile-language-list .original-row{align-items:center}
 .profile-language-level{font-weight:750;color:#4f5caa;background:#eef0ff;border-radius:999px;padding:5px 10px;font-size:12px}
+
+
+/* Career Agent: keep the message history inside its own scrollable viewport. */
+.workspace-main .agent-conversation-panel{
+  display:flex;
+  flex-direction:column;
+  min-height:0;
+  gap:14px;
+}
+.workspace-main .agent-messages{
+  display:flex;
+  flex-direction:column;
+  gap:14px;
+  height:clamp(320px,58vh,620px);
+  max-height:620px;
+  min-height:320px;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  scroll-behavior:smooth;
+  scrollbar-gutter:stable;
+  padding:2px 9px 14px 2px;
+  border-bottom:1px solid #ececf4;
+}
+.workspace-main .agent-form{flex:0 0 auto;margin:0}
+.workspace-main .agent-turn{max-width:100%;min-width:0}
+.workspace-main .agent-turn-bubble{overflow-wrap:anywhere}
+@media(max-width:650px){
+  .workspace-main .agent-messages{
+    height:min(52vh,500px);
+    min-height:260px;
+  }
+}
