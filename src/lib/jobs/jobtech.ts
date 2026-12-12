@@ -121,6 +121,7 @@ function mapHit(hit: unknown): RawListing | null {
     id,
     url: firstString(h.url ?? h.webpage_url ?? h.application_url),
     title,
+    company: firstString(employer.name) ?? '',
     location,
     description: description ?? '',
     postedAt: firstString(h.publication_date ?? h.published_at ?? h.publishedAt),
