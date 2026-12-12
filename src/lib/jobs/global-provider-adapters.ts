@@ -399,6 +399,7 @@ function mapArbeitnowJob(item: unknown): RawListing | null {
     description: text(job.description, 12_000) ?? '',
     url,
     postedAt: text(job.created_at),
+    last_verified_at: new Date().toISOString(),
     source_meta: meta,
   };
 }
