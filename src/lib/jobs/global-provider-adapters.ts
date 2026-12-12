@@ -107,6 +107,7 @@ function mapAdzunaJob(item: unknown): RawListing | null {
     description: text(job.description, 12_000) ?? '',
     url,
     postedAt: created,
+    last_verified_at: new Date().toISOString(),
     source_meta: meta,
   };
 }
