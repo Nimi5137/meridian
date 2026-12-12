@@ -10,16 +10,6 @@ function TurnView({ turn }: { turn: AgentTurn }) {
       <div className="agent-turn-bubble">
         <p>{turn.text}</p>
         {turn.profileProposal && <ProfileProposalCard proposal={turn.profileProposal} />}
-        {turn.grounding && turn.grounding.length > 0 && (
-          <div className="agent-grounding">
-            <strong>Grounded in your data:</strong>
-            <ul>
-              {turn.grounding.map((g) => (
-                <li key={g}>{g}</li>
-              ))}
-            </ul>
-          </div>
-        )}
       </div>
     </div>
   );
