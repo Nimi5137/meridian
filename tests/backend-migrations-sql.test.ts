@@ -100,8 +100,8 @@ const MIGRATIONS = [
   'supabase/migrations/20261210230000_fix_ingestion_timestamp_casts.sql',
   'supabase/migrations/20261210233000_fix_ingestion_job_id_ambiguity.sql',
   'supabase/migrations/20261210240000_enforce_cv_upload_scan_boundary.sql',
-  'supabase/migrations/20261212090000_expand_job_source_identifiers.sql',
-  'supabase/migrations/20261212090010_persist_job_source_metadata.sql',
+  'supabase/migrations/20261212132850_expand_job_source_identifiers.sql',
+  'supabase/migrations/20261212133755_persist_job_source_metadata.sql',
 ];
 
 /** Split a SQL script into top-level statements (respecting $$ and quotes). */
@@ -209,7 +209,7 @@ describe('backend-sprint migration DDL executes cleanly', () => {
 
   it('provider source identifiers remain strictly bounded', () => {
     const src = readFileSync(
-      'supabase/migrations/20261212090000_expand_job_source_identifiers.sql',
+      'supabase/migrations/20261212132850_expand_job_source_identifiers.sql',
       'utf8',
     );
     expect(src).toMatch(
