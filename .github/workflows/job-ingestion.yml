@@ -27,3 +27,25 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           MISSION12_INGESTION: '1'
+          # Provider API credentials are GitHub Actions secrets. They remain empty
+          # until the owner adds the provider keys in repository Settings.
+          ADZUNA_APP_ID: ${{ secrets.ADZUNA_APP_ID }}
+          ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
+          USAJOBS_API_KEY: ${{ secrets.USAJOBS_API_KEY }}
+          USAJOBS_USER_AGENT: ${{ secrets.USAJOBS_USER_AGENT }}
+          NAV_FEED_TOKEN: ${{ secrets.NAV_FEED_TOKEN }}
+          JOOBLE_API_KEY_US: ${{ secrets.JOOBLE_API_KEY_US }}
+          JOOBLE_API_KEY_GB: ${{ secrets.JOOBLE_API_KEY_GB }}
+          JOOBLE_API_KEY_DE: ${{ secrets.JOOBLE_API_KEY_DE }}
+          JOOBLE_API_KEY_FR: ${{ secrets.JOOBLE_API_KEY_FR }}
+          JOOBLE_API_KEY_CA: ${{ secrets.JOOBLE_API_KEY_CA }}
+          JOOBLE_API_KEY_AU: ${{ secrets.JOOBLE_API_KEY_AU }}
+          JOOBLE_API_KEY_HU: ${{ secrets.JOOBLE_API_KEY_HU }}
+          JOOBLE_API_KEY_NL: ${{ secrets.JOOBLE_API_KEY_NL }}
+          JOOBLE_API_KEY_PL: ${{ secrets.JOOBLE_API_KEY_PL }}
+          JOOBLE_API_KEY_IN: ${{ secrets.JOOBLE_API_KEY_IN }}
+          ADZUNA_COMMERCIAL_LICENSE_APPROVED: ${{ vars.ADZUNA_COMMERCIAL_LICENSE_APPROVED }}
+          JOOBLE_COMMERCIAL_LICENSE_APPROVED: ${{ vars.JOOBLE_COMMERCIAL_LICENSE_APPROVED }}
+          REMOTEOK_AGGREGATOR_APPROVED: ${{ vars.REMOTEOK_AGGREGATOR_APPROVED }}
+          ARBEITNOW_API_REUSE_APPROVED: ${{ vars.ARBEITNOW_API_REUSE_APPROVED }}
+          NAV_TERMS_ACCEPTED: ${{ vars.NAV_TERMS_ACCEPTED }}
