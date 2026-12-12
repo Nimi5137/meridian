@@ -30,7 +30,6 @@ describe('global provider registrations', () => {
       ARBEITNOW_API_REUSE_APPROVED: 'true',
       NAV_FEED_TOKEN: 'nav-private-token',
       NAV_TERMS_ACCEPTED: 'true',
-      THEIRSTACK_API_KEY: 'their-stack-key',
       THEIRSTACK_COMMERCIAL_LICENSE_APPROVED: 'true',
     });
 
