@@ -180,7 +180,7 @@ describe('askCareerAgent — durable conversation history', () => {
         description: 'Updated and checked geographic records.',
       }],
       aiText:
-        'Your profile records a Map technician role at Maps GmbH.\\n\\n' +
+        'Your profile records a Map technician role at Maps GmbH.\n\n' +
         '**Grounded in your data:**\\n- Duplicate profile summary.',
     });
 
