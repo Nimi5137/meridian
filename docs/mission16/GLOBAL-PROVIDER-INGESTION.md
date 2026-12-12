@@ -111,6 +111,8 @@ It does not accept a URL, arbitrary configuration, a provider token or a user-su
 
 This migration has been applied to the Meridian Staging Supabase project. It has not been applied to production.
 
+`20261212090010_persist_job_source_metadata.sql` adds the curated `jobs.source_meta` JSONB column and updates the lease-fenced `commit_ingestion_batch` RPC to persist it. The field stores provider-specific metadata such as salary hints, tags and attribution metadata without requiring one database column per provider. Both migrations have been applied and verified on Meridian Staging only.
+
 ## Testing
 
 The new tests are fixture-only and do not call provider networks. They cover:
