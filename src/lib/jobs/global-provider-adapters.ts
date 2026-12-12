@@ -30,7 +30,7 @@ function object(value: unknown): JsonObject | null {
 
 function text(value: unknown, max = 8_000): string | undefined {
   if (typeof value !== 'string' && typeof value !== 'number') return undefined;
-  const result = String(value).replace(/\\s+/g, ' ').trim();
+  const result = String(value).replace(/\s+/g, ' ').trim();
   return result ? result.slice(0, max) : undefined;
 }
 
@@ -187,7 +187,7 @@ function joobleDomain(country: string, env: Record<string, string | undefined>):
   const override = env[`JOOBLE_API_DOMAIN_${country.toUpperCase()}`];
   if (override) {
     const normalized = override.trim().toLowerCase();
-    if (!/^(?:[a-z0-9-]+\\.)?jooble\\.org$/.test(normalized)) {
+    if (!/^(?:[a-z0-9-]+\.)?jooble\.org$/.test(normalized)) {
       throw new BlockedSourceError('jooble', 'Jooble domain override must be a jooble.org host');
     }
     return normalized;
