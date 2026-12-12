@@ -144,6 +144,145 @@ export function globalPilotRegistrations(): SourceRegistration[] {
   ];
 }
 
+
+/**
+ * Global provider plan used by the production worker when no custom
+ * MISSION12_SOURCES_JSON is supplied. The list is deliberately credential-
+ * and licence-aware: only the CC0 JobTech source is enabled without further
+ * operator input. Other adapters are registered only when credentials and
+ * the relevant permission/approval flag are present.
+ *
+ * Aggregator boards use "cc__query" identifiers. This makes coverage
+ * expandable by adding country/query registrations without a new ingestion
+ * pipeline or database table per provider.
+ */
+export function globalProviderRegistrations(
+  env: Record<string, string | undefined> = globalThis.process?.env ?? {},
+): SourceRegistration[] {
+  const registrations: SourceRegistration[] = [
+    {
+      id: 'jobtech:sweden:all',
+      kind: 'official_api',
+      adapterId: 'jobtech',
+      board: 'all',
+      company: 'Swedish Public Employment Service',
+      accessMethod: 'JobTech JobSearch API (public CC0 dataset)',
+      requiresAuthorization: false,
+      schedule: { intervalMinutes: 60, enabled: true },
+      rateLimits: { requestsPerMinute: 20 },
+    },
+  ];
+
+  const countryCodes = ['us', 'gb', 'de', 'fr', 'ca', 'au', 'hu', 'nl', 'pl', 'in'] as const;
+
+  // Adzuna API keys are free for evaluation, but commercial product usage
+  // requires a written licence. Never enable on credentials alone.
+  if (
+    env.ADZUNA_APP_ID &&
+    env.ADZUNA_APP_KEY &&
+    env.ADZUNA_COMMERCIAL_LICENSE_APPROVED?.toLowerCase() === 'true'
+  ) {
+    for (const country of countryCodes) {
+      registrations.push({
+        id: `adzuna:${country}:all`,
+        kind: 'aggregator_api',
+        adapterId: 'adzuna',
+        board: `${country}__all`,
+        company: 'Adzuna',
+        accessMethod: 'Adzuna Search API (commercial licence approved)',
+        requiresAuthorization: true,
+        schedule: { intervalMinutes: 360, enabled: true },
+        rateLimits: { requestsPerMinute: 10 },
+      });
+    }
+  }
+
+  // Jooble requires a separate key for each country domain. A written
+  // commercial-use approval flag is required before any regional key runs.
+  if (env.JOOBLE_COMMERCIAL_LICENSE_APPROVED?.toLowerCase() === 'true') {
+    for (const country of countryCodes) {
+      if (!env[`JOOBLE_API_KEY_${country.toUpperCase()}`]) continue;
+      registrations.push({
+        id: `jooble:${country}:jobs`,
+        kind: 'aggregator_api',
+        adapterId: 'jooble',
+        board: `${country}__jobs`,
+        company: 'Jooble',
+        accessMethod: `Jooble REST API (${country.toUpperCase()} country key; commercial terms approved)`,
+        requiresAuthorization: true,
+        schedule: { intervalMinutes: 360, enabled: true },
+        rateLimits: { requestsPerMinute: 5 },
+      });
+    }
+  }
+
+  // USAJOBS is a legally-cleared government source, but needs an API key
+  // and a contact email to make production requests.
+  if (env.USAJOBS_API_KEY && env.USAJOBS_USER_AGENT) {
+    registrations.push({
+      id: 'usajobs:united-states:all',
+      kind: 'official_api',
+      adapterId: 'usajobs',
+      board: 'all',
+      company: 'U.S. Office of Personnel Management',
+      accessMethod: 'USAJOBS Search API (API key + contact email)',
+      requiresAuthorization: true,
+      schedule: { intervalMinutes: 60, enabled: true },
+      rateLimits: { requestsPerMinute: 20 },
+    });
+  }
+
+  // Remote OK's public feed and Arbeitnow's public API both require
+  // source attribution and original listing links. They remain off until
+  // Meridian confirms the intended commercial reuse/display model.
+  if (env.REMOTEOK_AGGREGATOR_APPROVED?.toLowerCase() === 'true') {
+    registrations.push({
+      id: 'remoteok:global',
+      kind: 'public_feed',
+      adapterId: 'remoteok',
+      board: 'global',
+      company: 'Remote OK',
+      accessMethod: 'Remote OK public JSON feed (source attribution + original link)',
+      requiresAuthorization: false,
+      schedule: { intervalMinutes: 360, enabled: true },
+      rateLimits: { requestsPerMinute: 2 },
+    });
+  }
+
+  if (env.ARBEITNOW_API_REUSE_APPROVED?.toLowerCase() === 'true') {
+    registrations.push({
+      id: 'arbeitnow:global',
+      kind: 'public_feed',
+      adapterId: 'arbeitnow',
+      board: 'global',
+      company: 'Arbeitnow',
+      accessMethod: 'Arbeitnow Job Board API (link back required; reuse approval recorded)',
+      requiresAuthorization: false,
+      schedule: { intervalMinutes: 360, enabled: true },
+      rateLimits: { requestsPerMinute: 2 },
+    });
+  }
+
+  // NAV's feed is contractually gated: consumers must register, accept the
+  // published terms and receive a private token. Its AI enrichment remains
+  // separately blocked by the current NAV-specific enrichment policy.
+  if (env.NAV_FEED_TOKEN && env.NAV_TERMS_ACCEPTED?.toLowerCase() === 'true') {
+    registrations.push({
+      id: 'nav:norway:all',
+      kind: 'official_api',
+      adapterId: 'nav',
+      board: 'all',
+      company: 'Norwegian Labour and Welfare Administration',
+      accessMethod: 'NAV Job Vacancy Feed (registered consumer token + accepted terms)',
+      requiresAuthorization: true,
+      schedule: { intervalMinutes: 60, enabled: true },
+      rateLimits: { requestsPerMinute: 10 },
+    });
+  }
+
+  return registrations;
+}
+
 /**
  * Operator-managed source registry. Holds registered sources and provides
  * lookup, listing, onboarding validation, and per-source scheduling.
