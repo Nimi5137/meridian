@@ -398,6 +398,7 @@ export function adapterIdentity(adapter: SourceAdapter, meta: NormalizeMeta): st
 import { createJobtechAdapter } from './jobtech';
 import { createUsajobsAdapter } from './usajobs';
 import { createNavAdapter } from './nav';
+import { createTheirStackAdapter } from './theirstack-adapter';
 import {
   createAdzunaAdapter,
   createArbeitnowAdapter,
@@ -412,6 +413,7 @@ registerAdapter(createAdzunaAdapter());
 registerAdapter(createJoobleAdapter());
 registerAdapter(createRemoteOkAdapter());
 registerAdapter(createArbeitnowAdapter());
+registerAdapter(createTheirStackAdapter());
 
 /**
  * Resolve a registered adapter to a fetch function suitable for the ingestion
