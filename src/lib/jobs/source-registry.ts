@@ -238,7 +238,7 @@ export function globalProviderRegistrations(
   if (env.REMOTEOK_AGGREGATOR_APPROVED?.toLowerCase() === 'true') {
     registrations.push({
       id: 'remoteok:global',
-      kind: 'public_feed',
+      kind: 'aggregator_api',
       adapterId: 'remoteok',
       board: 'global',
       company: 'Remote OK',
@@ -252,7 +252,7 @@ export function globalProviderRegistrations(
   if (env.ARBEITNOW_API_REUSE_APPROVED?.toLowerCase() === 'true') {
     registrations.push({
       id: 'arbeitnow:global',
-      kind: 'public_feed',
+      kind: 'aggregator_api',
       adapterId: 'arbeitnow',
       board: 'global',
       company: 'Arbeitnow',
