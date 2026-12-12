@@ -99,6 +99,7 @@ async function main() {
   const configuredKeys = new Set(
     configs.map((registration) => `${registration.adapterId}::${registration.board}`),
   );
+  const unsupportedBoards: Array<{ source: string; board: string }> = [];
   for (const board of (queued.data ?? []) as Array<{
     source: string;
     board: string;
@@ -110,7 +111,10 @@ async function main() {
     if (configuredKeys.has(key)) continue;
     try {
       const adapter = getAdapter(board.source);
-      if (adapter.kind === 'not_implemented') continue;
+      if (adapter.kind === 'not_implemented') {
+        unsupportedBoards.push({ source: board.source, board: board.board });
+        continue;
+      }
       configs.push({
         id: `${board.source}:${board.board}`,
         kind: adapter.kind,
@@ -126,8 +130,20 @@ async function main() {
       });
       configuredKeys.add(key);
     } catch {
-      console.warn(`Skipping queued source without a registered adapter: ${board.source}`);
+      unsupportedBoards.push({ source: board.source, board: board.board });
     }
+  }
+
+  // Unknown and explicitly unimplemented adapters must not remain scheduled:
+  // otherwise enqueue_due_boards would keep creating tasks that can only fail.
+  for (const board of unsupportedBoards) {
+    const { error } = await db
+      .from('job_boards')
+      .update({ enabled: false })
+      .eq('source', board.source)
+      .eq('board', board.board);
+    if (error) throw new Error(`Could not disable unsupported source board: ${board.source}/${board.board}`);
+    console.warn(`Disabled queued source without a supported adapter: ${board.source}/${board.board}`);
   }
 
   const { registry, accepted, rejected } = buildRegistry(configs);
