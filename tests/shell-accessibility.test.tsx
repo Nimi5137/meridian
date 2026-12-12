@@ -23,7 +23,7 @@ describe('workspace navigation accessibility', () => {
       <Shell active="/profile" email="user@example.org">Profile content</Shell>,
     );
 
-    expect((html.match(/class="logo" href="\\?\/dashboard"/g) || [])).toHaveLength(2);
+    expect((html.match(/<a[^>]*href="\\?\/dashboard"[^>]*class="logo"|<a[^>]*class="logo"[^>]*href="\\?\/dashboard"/g) || [])).toHaveLength(2);
     expect(html).not.toContain('class="logo" href="/"');
   });
 
