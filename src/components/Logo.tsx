@@ -9,7 +9,7 @@ export function Logo({
   href?: string;
 }) {
   return (
-    <Link className={`logo ${light ? 'logo-light' : ''}`} href={href}>
+    <Link className={light ? 'logo logo-light' : 'logo'} href={href}>
       <span className="logo-mark"><span>✳</span></span>
       <span>{brand.name.toLowerCase()}<i>.</i></span>
     </Link>
