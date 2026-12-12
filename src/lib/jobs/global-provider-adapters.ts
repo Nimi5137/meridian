@@ -226,6 +226,7 @@ function mapJoobleJob(item: unknown): RawListing | null {
     description: text(job.snippet, 12_000) ?? '',
     url,
     postedAt: text(job.updated),
+    last_verified_at: new Date().toISOString(),
     employmentType: text(job.type),
     source_meta: meta,
   };
