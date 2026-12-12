@@ -12,7 +12,6 @@ describe('global provider registrations', () => {
     expect(enabled.map((registration) => registration.adapterId)).toEqual(['jobtech']);
     expect(registrations.find((registration) => registration.adapterId === 'adzuna')?.schedule.enabled).toBe(false);
     expect(registrations.find((registration) => registration.adapterId === 'jooble')?.schedule.enabled).toBe(false);
-    expect(registrations.find((registration) => registration.adapterId === 'theirstack')?.schedule.enabled).toBe(false);
     expect(registrations.find((registration) => registration.adapterId === 'usajobs')?.schedule.enabled).toBe(false);
     expect(registrations.find((registration) => registration.adapterId === 'theirstack')?.schedule.enabled).toBe(false);
   });
@@ -24,6 +23,7 @@ describe('global provider registrations', () => {
       ADZUNA_COMMERCIAL_LICENSE_APPROVED: 'true',
       JOOBLE_COMMERCIAL_LICENSE_APPROVED: 'true',
       JOOBLE_API_KEY_HU: 'jooble-hu-key',
+      THEIRSTACK_API_KEY: 'their-stack-key',
       USAJOBS_API_KEY: 'usajobs-key',
       USAJOBS_USER_AGENT: 'contact@example.com',
       REMOTEOK_AGGREGATOR_APPROVED: 'true',
@@ -53,7 +53,7 @@ describe('global provider registrations', () => {
     expect(enabled('theirstack', 'us__all')).toBe(true);
   });
 
-  it('does not enable Adzuna or Jooble on credentials alone without commercial clearance', () => {
+  it('does not enable commercial providers on credentials alone without commercial clearance', () => {
     const registrations = globalProviderRegistrations({
       ADZUNA_APP_ID: 'app-id',
       ADZUNA_APP_KEY: 'app-secret',
@@ -62,5 +62,6 @@ describe('global provider registrations', () => {
 
     expect(registrations.find((registration) => registration.adapterId === 'adzuna')?.schedule.enabled).toBe(false);
     expect(registrations.find((registration) => registration.adapterId === 'jooble')?.schedule.enabled).toBe(false);
+    expect(registrations.find((registration) => registration.adapterId === 'theirstack')?.schedule.enabled).toBe(false);
   });
 });
