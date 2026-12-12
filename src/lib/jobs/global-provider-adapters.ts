@@ -93,10 +93,11 @@ function mapAdzunaJob(item: unknown): RawListing | null {
   const salaryMin = typeof job.salary_min === 'number' ? job.salary_min : undefined;
   const salaryMax = typeof job.salary_max === 'number' ? job.salary_max : undefined;
   const meta = sourceMeta('Adzuna', url);
+  const category = object(job.category);
   if (salaryMin !== undefined) meta.salary_min = salaryMin;
   if (salaryMax !== undefined) meta.salary_max = salaryMax;
   if (typeof job.salary_is_predicted === 'boolean') meta.salary_is_predicted = job.salary_is_predicted;
-  if (text(job.category?.label)) meta.category = text(job.category?.label);
+  if (text(category?.label)) meta.category = text(category?.label);
   return {
     id,
     source_id: 'adzuna',
@@ -174,7 +175,7 @@ export function createAdzunaAdapter(): SourceAdapter {
   };
   return {
     id: 'adzuna',
-    kind: 'official_api',
+    kind: 'aggregator_api',
     accessMethod: 'Adzuna Search API (app ID + key; commercial licence required)',
     requiresAuthorization: true,
     fetch: async (ctx) => (await fetchDetailed(ctx)).listings,
@@ -297,7 +298,7 @@ export function createJoobleAdapter(): SourceAdapter {
   };
   return {
     id: 'jooble',
-    kind: 'official_api',
+    kind: 'aggregator_api',
     accessMethod: 'Jooble REST API (country-specific key; commercial terms must be approved)',
     requiresAuthorization: true,
     fetch: async (ctx) => (await fetchDetailed(ctx)).listings,
