@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+import { globalProviderRegistrations } from '../src/lib/jobs/source-registry';
+
+describe('global provider registrations', () => {
+  it('registers the global provider catalogue but enables only the keyless CC0 source by default', () => {
+    const registrations = globalProviderRegistrations({});
+    const enabled = registrations.filter((registration) => registration.schedule.enabled);
+
+    expect(registrations.map((registration) => registration.adapterId)).toEqual(
+      expect.arrayContaining(['jobtech', 'usajobs', 'nav', 'adzuna', 'jooble', 'remoteok', 'arbeitnow']),
+    );
+    expect(enabled.map((registration) => registration.adapterId)).toEqual(['jobtech']);
+    expect(registrations.find((registration) => registration.adapterId === 'adzuna')?.schedule.enabled).toBe(false);
+    expect(registrations.find((registration) => registration.adapterId === 'jooble')?.schedule.enabled).toBe(false);
+    expect(registrations.find((registration) => registration.adapterId === 'usajobs')?.schedule.enabled).toBe(false);
+  });
+
+  it('enables commercial providers only when both credentials and approval are present', () => {
+    const registrations = globalProviderRegistrations({
+      ADZUNA_APP_ID: 'app-id',
+      ADZUNA_APP_KEY: 'app-secret',
+      ADZUNA_COMMERCIAL_LICENSE_APPROVED: 'true',
+      JOOBLE_COMMERCIAL_LICENSE_APPROVED: 'true',
+      JOOBLE_API_KEY_HU: 'jooble-hu-key',
+      USAJOBS_API_KEY: 'usajobs-key',
+      USAJOBS_USER_AGENT: 'contact@example.com',
+      REMOTEOK_AGGREGATOR_APPROVED: 'true',
+      ARBEITNOW_API_REUSE_APPROVED: 'true',
+      NAV_FEED_TOKEN: 'nav-private-token',
+      NAV_TERMS_ACCEPTED: 'true',
+    });
+
+    const enabled = (adapterId: string, board?: string) =>
+      registrations.some((registration) =>
+        registration.adapterId === adapterId &&
+        (board === undefined || registration.board === board) &&
+        registration.schedule.enabled,
+      );
+
+    expect(enabled('adzuna', 'hu__all')).toBe(true);
+    expect(enabled('jooble', 'hu__jobs')).toBe(true);
+    expect(enabled('jooble', 'de__jobs')).toBe(false);
+    expect(enabled('usajobs', 'all')).toBe(true);
+    expect(enabled('remoteok', 'global')).toBe(true);
+    expect(enabled('arbeitnow', 'global')).toBe(true);
+    expect(enabled('nav', 'all')).toBe(true);
+  });
+
+  it('does not enable Adzuna or Jooble on credentials alone without commercial clearance', () => {
+    const registrations = globalProviderRegistrations({
+      ADZUNA_APP_ID: 'app-id',
+      ADZUNA_APP_KEY: 'app-secret',
+      JOOBLE_API_KEY_HU: 'jooble-hu-key',
+    });
+
+    expect(registrations.find((registration) => registration.adapterId === 'adzuna')?.schedule.enabled).toBe(false);
+    expect(registrations.find((registration) => registration.adapterId === 'jooble')?.schedule.enabled).toBe(false);
+  });
+});
