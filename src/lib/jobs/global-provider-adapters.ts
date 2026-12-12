@@ -438,7 +438,7 @@ export function createArbeitnowAdapter(): SourceAdapter {
         reason = `Arbeitnow record limit reached (${MAX_RECORDS})`;
         break;
       }
-      if (!links?.next || results.length < PAGE_SIZE) break;
+      if (!links?.next) break;
       if (page === MAX_PAGES) {
         partial = true;
         reason = `Arbeitnow page limit reached (${MAX_PAGES})`;
