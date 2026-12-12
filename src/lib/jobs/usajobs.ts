@@ -114,6 +114,7 @@ function mapItem(item: unknown, responseLanguage: string | undefined): RawListin
     id,
     url: firstString(j.PositionURI),
     title,
+    company: firstString(j.OrganizationName) ?? '',
     location: firstString(j.PositionLocationDisplay),
     description: parts.join('\n\n'),
     postedAt: firstString(j.PublicationStartDate),
