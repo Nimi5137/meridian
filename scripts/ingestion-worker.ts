@@ -87,14 +87,57 @@ async function main() {
       throw new Error(`Invalid MISSION12_SOURCES_JSON: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
+  // Preserve all operator-created boards already in the durable queue (including
+  // the existing Greenhouse/Lever/Ashby/SmartRecruiters sources). New global
+  // registrations take precedence so missing credentials or revoked approval
+  // flags can disable a provider on the next scheduled run.
+  const queued = await db
+    .from('job_boards')
+    .select('source,board,company,enabled,interval_minutes');
+  if (queued.error) throw new Error('Could not load existing source-board registrations');
+
+  const configuredKeys = new Set(
+    configs.map((registration) => `${registration.adapterId}::${registration.board}`),
+  );
+  for (const board of (queued.data ?? []) as Array<{
+    source: string;
+    board: string;
+    company: string;
+    enabled: boolean;
+    interval_minutes: number;
+  }>) {
+    const key = `${board.source}::${board.board}`;
+    if (configuredKeys.has(key)) continue;
+    try {
+      const adapter = getAdapter(board.source);
+      if (adapter.kind === 'not_implemented') continue;
+      configs.push({
+        id: `${board.source}:${board.board}`,
+        kind: adapter.kind,
+        adapterId: adapter.id,
+        board: board.board,
+        company: board.company,
+        accessMethod: adapter.accessMethod,
+        requiresAuthorization: adapter.requiresAuthorization,
+        schedule: {
+          intervalMinutes: board.interval_minutes,
+          enabled: board.enabled,
+        },
+      });
+      configuredKeys.add(key);
+    } catch {
+      console.warn(`Skipping queued source without a registered adapter: ${board.source}`);
+    }
+  }
+
   const { registry, accepted, rejected } = buildRegistry(configs);
   if (rejected.length > 0) {
     console.warn(`Rejected ${rejected.length} invalid source registration(s)`);
   }
 
-  // Register only explicitly enabled, permission-ready sources in the durable
-  // queue. The database migration broadens the source ID to a bounded safe
-  // identifier; source-specific API credentials remain in server secrets.
+  // Synchronize all entries, including disabled ones. This prevents a provider
+  // that loses its credentials or licence-approval flag from remaining enabled
+  // in the durable queue from a prior run.
   const configuredBoards = accepted.map((registration) => ({
     source: registration.adapterId,
     board: registration.board,
