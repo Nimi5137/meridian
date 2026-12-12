@@ -6,6 +6,7 @@ import {
   createRemoteOkAdapter,
 } from '../src/lib/jobs/global-provider-adapters';
 import { BlockedSourceError } from '../src/lib/jobs/blocked-source';
+import { createTheirStackAdapter } from '../src/lib/jobs/theirstack-adapter';
 
 function jsonResponse(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
@@ -252,5 +253,134 @@ describe('global job provider adapters', () => {
       original_source_url: 'https://www.arbeitnow.com/jobs/arbeitnow-1',
     });
     expect(transport).toHaveBeenCalledTimes(2);
+  });
+});
+
+ 
+describe('TheirStack global jobs adapter', () => {
+  it('fails closed without written commercial approval and never makes a request', async () => {
+    const transport = vi.fn();
+    const adapter = createTheirStackAdapter();
+
+    await expect(adapter.fetch({
+      board: 'hu__all',
+      company: 'TheirStack',
+      env: { THEIRSTACK_API_KEY: 'test-secret' },
+      transport,
+    })).rejects.toBeInstanceOf(BlockedSourceError);
+
+    expect(transport).not.toHaveBeenCalled();
+  });
+
+  it('maps global job fields, uses open-job and country filters, and records credit headers', async () => {
+    const response = new Response(JSON.stringify({
+      data: [{
+        id: 987654,
+        job_title: 'Senior Product Engineer',
+        company: 'Example Systems',
+        company_domain: 'example.com',
+        company_object: { industry: 'Software', employee_count: 120 },
+        country_code: 'HU',
+        location: 'Budapest',
+        date_posted: '2026-12-11',
+        description: 'Build reliable product systems.',
+        final_url: 'https://careers.example.com/jobs/987654',
+        url: 'https://jobs.example.com/987654',
+        source_url: 'https://www.linkedin.com/jobs/view/987654',
+        scraper_name: 'Example Careers',
+        remote: true,
+        hybrid: false,
+        employment_statuses: ['full_time'],
+        min_annual_salary: 60000,
+        max_annual_salary: 80000,
+        salary_currency: 'EUR',
+        salary_string: '€60,000-€80,000',
+        technology_slugs: ['typescript', 'postgresql'],
+      }],
+      metadata: { total_results: 1, truncated_results: 0 },
+    }), {
+      status: 200,
+      headers: {
+        'content-type': 'application/json',
+        'x-credits-charged': '1',
+        'x-credits-remaining': '349',
+      },
+    });
+    const transport = vi.fn().mockResolvedValue(response);
+    const adapter = createTheirStackAdapter();
+    const result = await adapter.fetchDetailed!({
+      board: 'hu__all',
+      company: 'TheirStack',
+      env: {
+        THEIRSTACK_API_KEY: 'their-stack-test-key',
+        THEIRSTACK_COMMERCIAL_LICENSE_APPROVED: 'true',
+      },
+      transport,
+    });
+
+    expect(result).toMatchObject({ partial: false, total: 1, pages: 1, skipped: 0 });
+    expect(result.listings).toHaveLength(1);
+    expect(result.listings[0]).toMatchObject({
+      id: '987654',
+      source_id: 'theirstack',
+      title: 'Senior Product Engineer',
+      company: 'Example Systems',
+      url: 'https://careers.example.com/jobs/987654',
+      employmentType: 'full_time',
+      compensation: { min: 60000, max: 80000, currency: 'EUR', period: 'year' },
+    });
+    expect(result.listings[0].source_meta).toMatchObject({
+      provider: 'TheirStack',
+      source_url: 'https://www.linkedin.com/jobs/view/987654',
+      company_domain: 'example.com',
+      source_publisher: 'Example Careers',
+      api_credits_charged_header: '1',
+      api_credits_remaining_header: '349',
+      technology_slugs: ['typescript', 'postgresql'],
+    });
+    const [url, init] = transport.mock.calls[0];
+    expect(url).toBe('https://api.theirstack.com/v1/jobs/search');
+    expect(init?.method).toBe('POST');
+    expect(new Headers(init?.headers).get('authorization')).toBe('Bearer their-stack-test-key');
+    expect(JSON.parse(String(init?.body))).toMatchObject({
+      job_country_code_or: ['HU'],
+      posted_at_max_age_days: 1,
+      discovered_at_max_age_days: 1,
+      is_closed: false,
+      limit: 50,
+      page: 0,
+    });
+  });
+
+  it('caps retrieval at two pages and marks a full final page as partial', async () => {
+    const page = (offset: number) => ({
+      data: Array.from({ length: 50 }, (_, index) => ({
+        id: offset + index + 1,
+        job_title: 'Engineer',
+        company: 'Example',
+        url: `https://example.com/jobs/${offset + index + 1}`,
+        date_posted: '2026-12-12',
+      })),
+      metadata: { total_results: null, truncated_results: 0 },
+    });
+    const transport = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify(page(0)), { headers: { 'content-type': 'application/json' } }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(page(50)), { headers: { 'content-type': 'application/json' } }));
+    const result = await createTheirStackAdapter().fetchDetailed!({
+      board: 'us__all',
+      company: 'TheirStack',
+      env: {
+        THEIRSTACK_API_KEY: 'their-stack-test-key',
+        THEIRSTACK_COMMERCIAL_LICENSE_APPROVED: 'true',
+      },
+      transport,
+    });
+
+    expect(result.listings).toHaveLength(100);
+    expect(result.pages).toBe(2);
+    expect(result.partial).toBe(true);
+    expect(result.reason).toContain('ceiling');
+    expect(transport).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(String(transport.mock.calls[1][1]?.body)).page).toBe(1);
   });
 });
