@@ -1,5 +1,5 @@
 'use client';
-import { useActionState, useRef } from 'react';
+import { useActionState, useEffect, useRef } from 'react';
 import { Send, Sparkles } from 'lucide-react';
 import { askCareerAgent, type AgentState, type AgentTurn } from '@/app/agent/agent-actions';
 import { ProfileProposalCard } from '@/components/ProfileProposalCard';
@@ -31,20 +31,21 @@ function TurnView({ turn }: { turn: AgentTurn }) {
 export function AgentConversation({ initial }: { initial: AgentState }) {
   const [state, form, pending] = useActionState<AgentState, FormData>(askCareerAgent, initial);
   const messagesRef = useRef<HTMLDivElement>(null);
-  const endRef = useRef<HTMLDivElement>(null);
-
-  // Scroll to the newest turn after each submission.
-  if (endRef.current) {
-    endRef.current.scrollIntoView({ block: 'end' });
-  }
+  useEffect(() => {
+    const messages = messagesRef.current;
+    if (!messages) return;
+    messages.scrollTo({
+      top: messages.scrollHeight,
+      behavior: 'smooth',
+    });
+  }, [state.turns.length, pending]);
 
   return (
     <div className="agent-conversation-panel">
-      <div className="agent-messages" ref={messagesRef}>
+      <div className="agent-messages" ref={messagesRef} role="log" aria-label="Career Agent conversation" aria-live="polite">
         {state.turns.map((turn, i) => (
           <TurnView key={i} turn={turn} />
         ))}
-        <div ref={endRef} />
       </div>
       {state.message && <div className="alert error">{state.message}</div>}
       <form className="agent-form" action={form}>
