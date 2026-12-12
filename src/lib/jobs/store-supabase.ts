@@ -198,6 +198,7 @@ function toJobRow(record: JobRecord): Record<string, unknown> {
     source_updated_at: record.source_updated_at,
     dedupe_key: record.dedupe_key,
     content_hash: record.enrichment?.description_hash ?? null,
+    source_meta: record.source_meta ?? {},
   };
 }
 
