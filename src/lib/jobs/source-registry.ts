@@ -169,6 +169,10 @@ export function globalProviderRegistrations(
   const remoteOkApproved = env.REMOTEOK_AGGREGATOR_APPROVED?.toLowerCase() === 'true';
   const arbeitnowApproved = env.ARBEITNOW_API_REUSE_APPROVED?.toLowerCase() === 'true';
   const navReady = !!(env.NAV_FEED_TOKEN && env.NAV_TERMS_ACCEPTED?.toLowerCase() === 'true');
+  const theirStackReady = !!(
+    env.THEIRSTACK_API_KEY &&
+    env.THEIRSTACK_COMMERCIAL_LICENSE_APPROVED?.toLowerCase() === 'true'
+  );
 
   const registrations: SourceRegistration[] = [
     {
@@ -273,6 +277,28 @@ export function globalProviderRegistrations(
     schedule: { intervalMinutes: 60, enabled: navReady },
     rateLimits: { requestsPerMinute: 10 },
   });
+
+  // TheirStack aggregates postings across thousands of websites. Each returned
+  // job costs one API credit, so keep the country catalogue bounded and each
+  // board to a daily 100-record ceiling (the adapter enforces 2 x 50 pages).
+  // This is disabled until credentials AND written commercial permission exist.
+  const theirStackCountries = [
+    'us', 'gb', 'de', 'fr', 'ca', 'au', 'hu', 'nl', 'pl', 'in',
+    'at', 'ch', 'be', 'es', 'it', 'se', 'no', 'fi', 'ie', 'sg',
+  ] as const;
+  for (const country of theirStackCountries) {
+    registrations.push({
+      id: `theirstack:${country}:all`,
+      kind: 'aggregator_api',
+      adapterId: 'theirstack',
+      board: `${country}__all`,
+      company: 'TheirStack',
+      accessMethod: 'TheirStack Jobs Search API (Bearer key; 1 credit per returned job; written commercial licence required)',
+      requiresAuthorization: true,
+      schedule: { intervalMinutes: 1440, enabled: theirStackReady },
+      rateLimits: { requestsPerMinute: 2 },
+    });
+  }
 
   return registrations;
 }
