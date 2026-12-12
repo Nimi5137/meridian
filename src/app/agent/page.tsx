@@ -9,7 +9,13 @@ import { profileFromRaw } from '@/lib/jobs/profile-model';
 export const dynamic = 'force-dynamic';
 
 /** Deterministic profile-strength assessment: always available, no AI. */
-function ProfileAssessment({ profile }: { profile: ReturnType<typeof profileFromRaw> }) {
+function ProfileAssessment({
+  profile,
+  datedExperienceCount,
+}: {
+  profile: ReturnType<typeof profileFromRaw>;
+  datedExperienceCount: number;
+}) {
   const strengths: string[] = [];
   const gaps: string[] = [];
 
@@ -21,8 +27,8 @@ function ProfileAssessment({ profile }: { profile: ReturnType<typeof profileFrom
     strengths.push(`${profile.languages.length} language(s) with CEFR levels recorded.`);
   if (profile.licenses.length + profile.certifications.length > 0)
     strengths.push(`${profile.licenses.length + profile.certifications.length} license(s)/certification(s) recorded.`);
-  if (profile.experience.length > 0)
-    strengths.push(`${profile.experience.length} dated work experience entries.`);
+  if (datedExperienceCount > 0)
+    strengths.push(`${datedExperienceCount} dated work experience entries.`);
 
   if (!profile.headline.trim()) gaps.push('Add a professional headline.');
   if (!profile.summary.trim()) gaps.push('Write a summary of your background.');
@@ -31,7 +37,7 @@ function ProfileAssessment({ profile }: { profile: ReturnType<typeof profileFrom
   if (profile.languages.length === 0) gaps.push('Record languages with CEFR levels.');
   if (profile.licenses.length === 0 && profile.certifications.length === 0)
     gaps.push('Record licenses and certifications (with expiry dates).');
-  if (profile.experience.length === 0) gaps.push('Add dated work experience entries.');
+  if (datedExperienceCount === 0) gaps.push('Add dated work experience entries.');
   if (!profile.work_authorization) gaps.push('Record your work authorization.');
   if (!profile.employment_preferences.workplace_type)
     gaps.push('Record your workplace preferences.');
@@ -87,7 +93,7 @@ function ProfileAssessment({ profile }: { profile: ReturnType<typeof profileFrom
 
 export default async function AgentPage() {
   const { db, user } = await requireUser();
-  const [profileRow, matches, conversation] = await Promise.all([
+  const [profileRow, matches, careerEntries, conversation] = await Promise.all([
     db
       .from('profiles')
       .select(
@@ -102,6 +108,11 @@ export default async function AgentPage() {
       .order('created_at', { ascending: false })
       .limit(20),
     db
+      .from('career_entries')
+      .select('kind,start_date,end_date')
+      .eq('user_id', user.id)
+      .limit(51),
+    db
       .from('agent_messages')
       .select('role,text,grounding,provider,model,created_at')
       .eq('user_id', user.id)
@@ -111,6 +122,11 @@ export default async function AgentPage() {
   ]);
 
   const profile = profileFromRaw((profileRow.data ?? null) as Record<string, unknown> | null);
+  const datedExperienceCount = (careerEntries.data ?? []).filter(
+    (entry) =>
+      entry.kind === 'experience' &&
+      Boolean(entry.start_date || entry.end_date),
+  ).length;
   const assessedCount = (matches.data ?? []).filter(
     (m) => typeof m.eligibility === 'object' && m.eligibility !== null,
   ).length;
@@ -207,7 +223,10 @@ export default async function AgentPage() {
       <div className="agent-layout">
         <AgentConversation initial={initialState} />
         <aside className="agent-side">
-          <ProfileAssessment profile={profile} />
+          <ProfileAssessment
+            profile={profile}
+            datedExperienceCount={datedExperienceCount}
+          />
           <div className="panel agent-grounding-note">
             <AlertTriangle size={16} />
             <p>
