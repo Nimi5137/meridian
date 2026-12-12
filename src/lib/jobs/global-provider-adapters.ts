@@ -143,7 +143,6 @@ export function createAdzunaAdapter(): SourceAdapter {
         app_key: appKey,
         results_per_page: PAGE_SIZE,
         what: query || undefined,
-        'content-type': 'application/json',
       });
       const { data } = await requestJson('adzuna', transport, url, {
         headers: { Accept: 'application/json' },
