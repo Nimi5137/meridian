@@ -60,6 +60,10 @@ create table public.jobs (
   id uuid primary key, source text, source_id text, title text, company text,
   listing_url text, description text
 );
+create table public.job_boards (
+  id uuid primary key, source text, board text, company text,
+  enabled boolean, interval_minutes integer
+);
 create table public.applications (
   id uuid primary key, user_id uuid, job_id uuid, status text,
   current_title text, company text, form_data jsonb, job_description text,
