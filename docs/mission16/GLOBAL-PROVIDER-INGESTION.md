@@ -103,7 +103,7 @@ The worker also imports operator-created boards already in `job_boards` if a reg
 
 ## Database migration
 
-`20261212090000_expand_job_source_identifiers.sql` changes the `job_boards.source` constraint from a hard-coded list of ATS identifiers to a bounded lowercase adapter identifier:
+`20261212132850_expand_job_source_identifiers.sql` changes the `job_boards.source` constraint from a hard-coded list of ATS identifiers to a bounded lowercase adapter identifier:
 
 `^[a-z][a-z0-9_]{0,63}$`
 
@@ -111,7 +111,7 @@ It does not accept a URL, arbitrary configuration, a provider token or a user-su
 
 This migration has been applied to the Meridian Staging Supabase project. It has not been applied to production.
 
-`20261212090010_persist_job_source_metadata.sql` adds the curated `jobs.source_meta` JSONB column and updates the lease-fenced `commit_ingestion_batch` RPC to persist it. The field stores provider-specific metadata such as salary hints, tags and attribution metadata without requiring one database column per provider. Both migrations have been applied and verified on Meridian Staging only.
+`20261212133755_persist_job_source_metadata.sql` adds the curated `jobs.source_meta` JSONB column and updates the lease-fenced `commit_ingestion_batch` RPC to persist it. The field stores provider-specific metadata such as salary hints, tags and attribution metadata without requiring one database column per provider. Both migrations have been applied and verified on Meridian Staging only.
 
 ## Testing
 
