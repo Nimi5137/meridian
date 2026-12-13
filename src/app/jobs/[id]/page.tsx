@@ -182,7 +182,7 @@ export default async function JobDetail({ params, searchParams }: { params: Prom
     storedEligibility?.scoringMethod === 'central_ai_personal_v1';
   const hasCentralRequirements = !centralEvaluation || (
     Number(centralEvaluation.requirementCount ?? 0) > 0 &&
-    Number(centralEvaluation.confidence ?? 0) >= 0.75
+    Number(centralEvaluation.confidence ?? 0) >= 0.85
   );
   const fitScore = aiScored && !hasCentralRequirements
     ? null
