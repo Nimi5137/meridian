@@ -106,6 +106,14 @@ describe('eligibility: qualified, not qualified, needs review', () => {
     expect(result.confidenceScore).toBe(0);
     expect(result.eligibility).toBe('NEEDS_REVIEW');
     expect(result.extractionComplete).toBe(false);
+
+    // A compatible location/work-authorization constraint alone must not
+    // turn a job with no actual requirements into a qualified opportunity.
+    const locationOnly = assessEligibility(
+      inputFor('Join our growing team.', FULL_PROFILE, { location: 'Germany' }),
+    );
+    expect(locationOnly.eligibility).toBe('NEEDS_REVIEW');
+    expect(locationOnly.fitScore).toBe(0);
   });
 
   it('returns QUALIFIED when every mandatory requirement is satisfied', () => {
