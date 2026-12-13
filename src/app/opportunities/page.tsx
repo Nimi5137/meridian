@@ -18,7 +18,7 @@ import { saveJob } from '@/app/actions';
 import { assessEligibility, ELIGIBILITY_LABELS, type Eligibility, type EligibilityResult } from '@/lib/jobs/eligibility';
 import { buildCandidateEvidence } from '@/lib/jobs/match';
 import { profileFromRaw } from '@/lib/jobs/profile-model';
-import { readCentralJobIntelligence, toEligibilityRequirements, type CentralJobIntelligence } from '@/lib/jobs/central-job-intelligence';
+import { ensureCentralJobIntelligence, readCentralJobIntelligence, toEligibilityRequirements, type CentralJobIntelligence } from '@/lib/jobs/central-job-intelligence';
 import {
   primaryCategory,
   applicationFeedRole,
@@ -367,6 +367,29 @@ export default async function Opportunities({
 
   const descriptions = new Map(cards.map((card) => [card.job_id, card.description]));
   const centralByJob = await readCentralJobIntelligence(db, cards.map((card) => card.job_id), descriptions);
+
+  // The ingestion worker performs this centrally for new listings. This
+  // bounded lazy catch-up covers older/imported records and never sends a
+  // candidate profile to AI. A job is evaluated once per description version.
+  const pendingCentralJobs = cards
+    .filter((card) => !centralByJob.has(card.job_id) && card.description.trim().length >= 40)
+    .sort((a, b) => new Date(b.match_created_at).getTime() - new Date(a.match_created_at).getTime())
+    .slice(0, 6);
+  for (let offset = 0; offset < pendingCentralJobs.length; offset += 3) {
+    const batch = pendingCentralJobs.slice(offset, offset + 3);
+    const outcomes = await Promise.all(batch.map((card) => ensureCentralJobIntelligence({
+      id: card.job_id,
+      title: card.title,
+      company: card.company,
+      location: card.location,
+      source: card.source,
+      description: card.description,
+    })));
+    outcomes.forEach((outcome, index) => {
+      if (outcome.status === 'ready') centralByJob.set(batch[index].job_id, outcome.value);
+    });
+  }
+
   const entries = entriesResult.data ?? [];
   const profile = profileResult.data;
   const canScore = !!profile && entries.length <= 50;
