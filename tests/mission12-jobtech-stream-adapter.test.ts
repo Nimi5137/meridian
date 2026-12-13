@@ -74,6 +74,7 @@ describe('JobTech JobStream v2 adapter', () => {
       attribution_required: true,
     });
     expect((result.listings[0].location as Record<string, unknown>).city).toBe('Stockholm');
+    expect(result.listings[0].employmentType).toBe('full_time');
 
     const [requestedUrl, init] = transport.mock.calls[0];
     const parsedUrl = new URL(String(requestedUrl));
