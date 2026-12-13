@@ -93,7 +93,7 @@ describe('AI evidence-based job-fit scoring', () => {
   it('keeps preferred gaps out of hard eligibility decisions', () => {
     const result = scoreAiJobFit({
       description: 'Python backend experience required. Rust is preferred.',
-      candidateEvidenceText: JSON.stringify(candidate),
+      candidateEvidenceText: JSON.stringify({ ...candidate, summary: candidate.summary + ' I have no Rust experience.' }),
       assessment: assessment([
         pythonRequirement,
         {
@@ -102,11 +102,11 @@ describe('AI evidence-based job-fit scoring', () => {
           category: 'skill',
           mandatory: false,
           importance: 2,
-          status: 'UNKNOWN',
+          status: 'NOT_MET',
           matchScore: 0,
-          candidateEvidenceQuote: null,
+          candidateEvidenceQuote: 'I have no Rust experience.',
           jobEvidenceQuote: 'Rust is preferred',
-          rationale: 'No Rust evidence is recorded.',
+          rationale: 'The profile explicitly states no Rust experience.',
         },
       ]),
     });
