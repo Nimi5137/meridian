@@ -192,7 +192,7 @@ function CentralJobTags({ intelligence }: { intelligence: CentralJobIntelligence
 function FeedCardView({ card }: { card: FeedCard }) {
   const hasPersonalScore = !!card.eligibility &&
     card.eligibility.centralJobEvaluation.requirementCount > 0 &&
-    card.eligibility.centralJobEvaluation.confidence >= 0.75;
+    card.eligibility.centralJobEvaluation.confidence >= 0.85;
   return (
     <article className="feed-card">
       <div className="feed-card-head">
@@ -489,7 +489,7 @@ export default async function Opportunities({
       appliedIds.has(card.job_id),
       Boolean(card.centralIntelligence &&
         card.centralIntelligence.requirements.length > 0 &&
-        card.centralIntelligence.jobCoverageConfidence >= 0.75),
+        card.centralIntelligence.jobCoverageConfidence >= 0.85),
     ),
   }));
 
