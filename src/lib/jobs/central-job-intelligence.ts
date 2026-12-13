@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { aiForTask, generateStructured } from '@/lib/ai/service';
 import { adminClient } from '@/lib/supabase/admin';
 import { contentHash } from './enrichment';
+import { assertAiEnrichmentAllowed } from './ai-policy';
 import type { ExtractedRequirement, QualificationCategory } from './match';
 
 import {
@@ -83,8 +84,14 @@ export async function ensureCentralJobIntelligence(job: {
   title: string;
   company: string;
   location: string;
+  source: string;
   description: string;
 }): Promise<CentralIntelligenceResult> {
+  try {
+    assertAiEnrichmentAllowed(job.source);
+  } catch {
+    return { status: 'unavailable', message: 'AI evaluation is not permitted for this listing source.', contentHash: '' };
+  }
   const cleanDescription = (job.description ?? '').replace(/<[^>]*>/g, ' ').trim();
   const hash = contentHash(cleanDescription);
   const db = adminClient() as any;
@@ -264,7 +271,7 @@ export async function readCentralJobIntelligence(db: {
   for (const row of data as Array<Record<string, unknown>>) {
     const id = String(row.job_id);
     const expectedHash = descriptions.get(id);
-    if (!expectedHash || row.content_hash !== contentHash(expectedHash)) continue;
+    if (!expectedHash || row.content_hash !== contentHash(expectedHash.replace(/<[^>]*>/g, ' ').trim())) continue;
     if (row.quality_ok !== true || row.degraded) continue;
     const value = parseStoredIntelligence(row.payload);
     if (value) best.set(id, value);
