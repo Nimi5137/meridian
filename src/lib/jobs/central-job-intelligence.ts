@@ -1,9 +1,6 @@
-import 'server-only';
-
 import { z } from 'zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { aiForTask, generateStructured } from '@/lib/ai/service';
-import { adminClient } from '@/lib/supabase/admin';
 import { contentHash } from './enrichment';
 import { assertAiEnrichmentAllowed } from './ai-policy';
 import type { ExtractedRequirement, QualificationCategory } from './match';
@@ -81,7 +78,7 @@ export function toEligibilityRequirements(value: CentralJobIntelligence): Extrac
  * A short-lived database claim prevents concurrent users from paying for the
  * same central analysis. The candidate profile is never sent to this function.
  */
-export async function ensureCentralJobIntelligence(job: {
+export async function ensureCentralJobIntelligence(db: SupabaseClient, job: {
   id: string;
   title: string;
   company: string;
@@ -96,7 +93,6 @@ export async function ensureCentralJobIntelligence(job: {
   }
   const cleanDescription = (job.description ?? '').replace(/<[^>]*>/g, ' ').trim();
   const hash = contentHash(cleanDescription);
-  const db = adminClient();
   const readCurrent = async () => {
     const { data, error } = await db
       .from('job_enrichments')
