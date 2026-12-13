@@ -117,7 +117,12 @@ describe('eligibility: qualified, not qualified, needs review', () => {
   });
 
   it('uses central AI importance weights without collapsing the whole fit score for one mandatory gap', () => {
-    const base = inputFor('Central AI requirements are assessed separately.', FULL_PROFILE);
+    const centralProfile = profileWith({
+      summary: 'I have Python experience. I have English at C1 level.',
+      skills: 'Python',
+      languages: [{ language: 'English', level: 'C1', verified: true }],
+    });
+    const base = inputFor('Central AI requirements are assessed separately.', centralProfile);
     const result = assessEligibility({
       ...base,
       requirements: [
