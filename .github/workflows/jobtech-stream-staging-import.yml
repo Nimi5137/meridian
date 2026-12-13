@@ -1,0 +1,64 @@
+name: JobTech JobStream staging sample import
+
+on:
+  push:
+    branches:
+      - ui/magicpath-dashboard-integration
+    paths:
+      - 'src/lib/jobs/jobtech.ts'
+      - 'src/lib/jobs/jobtech-stream.ts'
+      - 'src/lib/jobs/sources.ts'
+      - 'src/lib/jobs/search.ts'
+      - 'scripts/import-jobtech-stream-sample.ts'
+      - 'tests/mission12-jobtech-stream-adapter.test.ts'
+      - 'package.json'
+      - '.github/workflows/jobtech-stream-staging-import.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jobtech-stream-staging-sample
+  cancel-in-progress: false
+
+jobs:
+  import-sample:
+    name: Import one bounded JobTech sample into Meridian Staging
+    runs-on: ubuntu-latest
+    environment: meridian-staging
+    timeout-minutes: 10
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://wtvjlrjjwpzfcttkrizu.supabase.co
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      MERIDIAN_STAGING_IMPORT_CONFIRM: wtvjlrjjwpzfcttkrizu
+      JOBTECH_STREAM_LOOKBACK_HOURS: '24'
+      JOBTECH_STREAM_MAX_RECORDS: '50'
+      JOBTECH_STREAM_MAX_RESPONSE_BYTES: '16777216'
+    steps:
+      - name: Check out the staging branch
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Verify the staging-only credentials are present
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$NEXT_PUBLIC_SUPABASE_URL" = "https://wtvjlrjjwpzfcttkrizu.supabase.co"
+          test "$MERIDIAN_STAGING_IMPORT_CONFIRM" = "wtvjlrjjwpzfcttkrizu"
+          if [[ -z "$SUPABASE_SERVICE_ROLE_KEY" ]]; then
+            echo "::error::Set SUPABASE_SERVICE_ROLE_KEY in the GitHub environment named meridian-staging. No database changes were made."
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Fetch and import up to 50 recent JobStream ads
+        run: npm run import-jobtech-stream-sample
