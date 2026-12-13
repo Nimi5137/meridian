@@ -70,11 +70,12 @@ function feedHref(opts: {
   workplace?: string;
   employment?: string;
   skill?: string;
+  industry?: string;
   location?: string;
   min_fit?: string;
 }): string {
   const params = new URLSearchParams();
-  for (const key of ['q', 'role', 'seniority', 'workplace', 'employment', 'skill', 'location', 'min_fit'] as const) {
+  for (const key of ['q', 'role', 'seniority', 'workplace', 'employment', 'industry', 'skill', 'location', 'min_fit'] as const) {
     const value = opts[key]?.trim();
     if (value) params.set(key, value);
   }
@@ -272,6 +273,7 @@ export default async function Opportunities({
     workplace?: string;
     employment?: string;
     skill?: string;
+    industry?: string;
     location?: string;
     min_fit?: string;
   }>;
@@ -291,6 +293,7 @@ export default async function Opportunities({
     workplace: (p.workplace ?? '').slice(0, 40),
     employment: (p.employment ?? '').slice(0, 40),
     skill: (p.skill ?? '').slice(0, 100),
+    industry: (p.industry ?? '').slice(0, 80),
     location: (p.location ?? '').slice(0, 100),
     min_fit: ['50', '60', '70', '80', '90'].includes(p.min_fit ?? '') ? p.min_fit ?? '' : '',
   };
@@ -505,6 +508,7 @@ export default async function Opportunities({
     if (filters.seniority && intelligence?.seniority !== filters.seniority) return false;
     if (filters.workplace && intelligence?.workplace_arrangement !== filters.workplace) return false;
     if (filters.employment && intelligence?.employment_type !== filters.employment) return false;
+    if (filters.industry && !intelligence?.industry_tags.some((item) => item.toLowerCase() === filters.industry.toLowerCase())) return false;
     if (filters.skill) {
       const haystack = [
         ...(intelligence?.skills ?? []),
@@ -547,6 +551,8 @@ export default async function Opportunities({
   const seniorityOptions = uniqueValues(personalizedCards, (item) => item.seniority);
   const workplaceOptions = uniqueValues(personalizedCards, (item) => item.workplace_arrangement);
   const employmentOptions = uniqueValues(personalizedCards, (item) => item.employment_type);
+  const industryOptions = [...new Set(personalizedCards.flatMap((card) => card.centralIntelligence?.industry_tags ?? []))]
+    .sort((a, b) => a.localeCompare(b));
   const currentHrefOptions = { q, sort, category, ...filters };
 
   return (
@@ -583,6 +589,10 @@ export default async function Opportunities({
         <select name="employment" defaultValue={filters.employment} aria-label="Employment type">
           <option value="">Any employment type</option>
           {employmentOptions.map((item) => <option value={item} key={item}>{item.replaceAll('_', ' ')}</option>)}
+        </select>
+        <select name="industry" defaultValue={filters.industry} aria-label="Industry">
+          <option value="">Any industry</option>
+          {industryOptions.map((item) => <option value={item} key={item}>{item}</option>)}
         </select>
         <input name="skill" maxLength={100} defaultValue={filters.skill} placeholder="Required skill" aria-label="Required skill" />
         <select name="min_fit" defaultValue={filters.min_fit} aria-label="Minimum personal fit">
