@@ -100,6 +100,20 @@ function AiCommentarySection({ result }: { result: MatchResult }) {
   );
 }
 
+/**
+ * Only expose explicitly supplied HTTPS application URLs. Source metadata is
+ * external data; reject javascript:, data:, malformed and non-HTTPS targets.
+ */
+function safeApplicationUrl(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length > 4096) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 export default async function JobDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; analyzed?: string }> }) {
   const { id } = await params;
   if (!z.string().uuid().safeParse(id).success) notFound();
@@ -111,6 +125,10 @@ export default async function JobDetail({ params, searchParams }: { params: Prom
   ]);
   if (!job.data) notFound();
   const p = await searchParams;
+  const sourceMeta = job.data.source_meta && typeof job.data.source_meta === 'object'
+    ? job.data.source_meta as Record<string, unknown>
+    : {};
+  const applicationUrl = safeApplicationUrl(sourceMeta.application_url);
   const parsed = match.data ? matchResultSchema.safeParse(match.data.analysis) : null;
   const stale = !!match.data && (match.data.profile_updated_at !== profile.data?.updated_at || match.data.job_verified_at !== job.data.last_verified_at);
 
@@ -133,6 +151,11 @@ export default async function JobDetail({ params, searchParams }: { params: Prom
           <p className="disclaimer">{job.data.last_verified_at ? `Last observed in source on ${new Date(job.data.last_verified_at).toLocaleDateString()}.` : 'Source verification date unavailable.'} This listing may have expired; confirm on the original site.</p>
           <p className="job-full-description">{job.data.description.replace(/<[^>]*>/g, ' ') || 'No description was provided by the source.'}</p>
           <a className="download-link" href={job.data.listing_url} target="_blank" rel="noopener noreferrer">Open original listing <ArrowUpRight size={14} /></a>
+          {applicationUrl && (
+            <a className="button button-dark" href={applicationUrl} target="_blank" rel="noopener noreferrer">
+              Apply on employer site <ArrowUpRight size={14} />
+            </a>
+          )}
           <form action={saveJob}>
             <input type="hidden" name="job_id" value={id} />
             <button className="button button-dark">Save opportunity</button>
