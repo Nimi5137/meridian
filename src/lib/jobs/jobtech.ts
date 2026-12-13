@@ -64,15 +64,25 @@ export interface JobtechAdapterOptions {
 
 /** Map JobTech employment-type codes to the normalized vocabulary. */
 function mapEmploymentType(value: unknown): string | undefined {
-  if (typeof value !== 'string' || !value.trim()) return undefined;
-  const key = value.trim().toLowerCase();
+  const concept = value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+  const label = typeof value === 'string'
+    ? value
+    : firstString(concept?.label ?? concept?.name ?? concept?.value);
+  if (!label) return undefined;
+  const key = label.trim().toLowerCase().replace(/[\\s-]+/g, '_');
   const map: Record<string, string> = {
     permanent: 'full_time',
+    tillsvidare: 'full_time',
     fixed_term: 'contract',
     temporary: 'temporary',
     substitute: 'temporary',
+    vikariat: 'temporary',
     on_demand: 'contract',
     seasonal: 'temporary',
+    heltid: 'full_time',
+    deltid: 'part_time',
   };
   return map[key];
 }
@@ -109,7 +119,9 @@ export function mapJobtechHit(hit: unknown, sourceId = 'jobtech'): RawListing | 
       ? firstString((h.description as Record<string, unknown>).text)
       : firstString(h.description);
 
-  const location = locationFromWorkplace(h.workplace_address ?? h.workplace ?? h.location);
+  const location = locationFromWorkplace(
+    h.workplace_address ?? h.workplace_addresses ?? h.workplace ?? h.location,
+  );
   // Preserve the source location text even when structured fields are absent.
   if (!location.original) {
     const text = firstString(h.workplace_address_text ?? h.location_text ?? h.municipality);
@@ -122,7 +134,7 @@ export function mapJobtechHit(hit: unknown, sourceId = 'jobtech'): RawListing | 
     id,
     // The public Platsbanken ad page is the canonical user-facing source link.
     // Keep the employer's actual application URL separately as source metadata.
-    url: firstString(h.webpage_url ?? h.url ?? h.application_url) ??
+    url: firstString(h.webpage_url) ?? firstString(h.url) ?? firstString(h.application_url) ??
       (h.application_details && typeof h.application_details === 'object'
         ? firstString((h.application_details as Record<string, unknown>).url)
         : undefined),
