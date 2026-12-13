@@ -74,6 +74,7 @@ export interface RequirementEvidence {
   kind: ExtractedRequirement['kind'];
   category?: ExtractedRequirement['category'];
   context?: string;
+  importance?: number;
   state: RequirementState;
   /** Profile facts that support the conclusion. */
   profileFacts: string[];
@@ -527,6 +528,7 @@ export function assessEligibility(input: EligibilityInput): EligibilityResult {
       kind: req.kind,
       category: req.category,
       context: req.context,
+      importance: req.importance ?? 3,
       state,
       profileFacts,
       missing: state === 'NOT_SATISFIED' || state === 'UNKNOWN' ? [req.text] : [],
@@ -606,19 +608,26 @@ export function assessEligibility(input: EligibilityInput): EligibilityResult {
   const assessedPreferred = preferred.filter((r) => r.state !== 'UNKNOWN' && r.state !== 'UNASSESSED');
   const satisfiedMandatory = assessedMandatory.filter((r) => r.state === 'SATISFIED').length;
   const satisfiedPreferred = assessedPreferred.filter((r) => r.state === 'SATISFIED').length;
-  const disqualifying = mandatoryConflicted.length + mandatoryNotSatisfied.length;
+  // Importance is extracted once by the central AI job evaluation. Apply it
+  // only to the per-requirement fit contribution: a single mandatory gap must
+  // not collapse the score for every other requirement. Hard eligibility is
+  // still governed separately by explicit mandatory shortfalls.
+  const importanceWeight = (requirement: RequirementEvidence) =>
+    Math.max(1, Math.min(5, requirement.importance ?? 3));
+  const weightedDimensionScore = (items: RequirementEvidence[]) => {
+    const totalWeight = items.reduce((sum, item) => sum + importanceWeight(item), 0);
+    if (!totalWeight) return 0;
+    const satisfiedWeight = items
+      .filter((item) => item.state === 'SATISFIED')
+      .reduce((sum, item) => sum + importanceWeight(item), 0);
+    return Math.round((satisfiedWeight / totalWeight) * 100);
+  };
 
   // Unknown is neither a pass nor a fail: it is excluded from fit and lowers
   // confidence. A description with no extracted requirements remains unscorable.
   const hasRequirements = requirements.length + coverage.unassessedCount > 0;
-  const mandatoryScore = assessedMandatory.length === 0
-    ? 0
-    : disqualifying > 0
-      ? 0
-      : Math.round((satisfiedMandatory / assessedMandatory.length) * 100);
-  const preferredScore = assessedPreferred.length === 0
-    ? 0
-    : Math.round((satisfiedPreferred / assessedPreferred.length) * 100);
+  const mandatoryScore = assessedMandatory.length === 0 ? 0 : weightedDimensionScore(assessedMandatory);
+  const preferredScore = assessedPreferred.length === 0 ? 0 : weightedDimensionScore(assessedPreferred);
 
   const rawComponents = [
     {
