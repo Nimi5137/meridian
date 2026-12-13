@@ -34,7 +34,7 @@ export async function analyzeMatch(form: FormData) {
 
   const [job, profile, entries] = await Promise.all([
     db.from('jobs')
-      .select('id,title,company,location,description,last_verified_at')
+      .select('id,title,company,location,source,description,last_verified_at')
       .eq('id', id.data)
       .eq('active', true)
       .maybeSingle(),
@@ -69,6 +69,7 @@ export async function analyzeMatch(form: FormData) {
     title: job.data.title,
     company: job.data.company,
     location: job.data.location,
+    source: job.data.source,
     description: job.data.description,
   });
   if (central.status !== 'ready') {
