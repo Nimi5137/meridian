@@ -67,7 +67,7 @@ function EvidenceRequirements({ requirements }: { requirements: EvidenceRequirem
       {requirements.map((item, index) => {
         const statusClass = item.state === 'SATISFIED'
           ? 'supported'
-          : item.state === 'NOT_SATISFIED'
+          : item.state === 'NOT_SATISFIED' || item.state === 'CONFLICTED'
             ? 'contradicted'
             : 'unverified';
         return (
@@ -180,7 +180,8 @@ export default async function JobDetail({ params, searchParams }: { params: Prom
   const confidenceScore = typeof storedEligibility?.confidenceScore === 'number'
     ? storedEligibility.confidenceScore
     : null;
-  const aiScored = storedEligibility?.scoringMethod === 'ai_evidence_weighted_v1';
+  const aiScored = storedEligibility?.scoringMethod === 'ai_evidence_weighted_v1' ||
+    storedEligibility?.scoringMethod === 'central_ai_personal_v1';
   const aiRequirements = Array.isArray(storedEligibility?.requirements)
     ? storedEligibility.requirements as EvidenceRequirementView[]
     : [];
