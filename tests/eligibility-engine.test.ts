@@ -199,14 +199,18 @@ describe('eligibility: mandatory vs preferred semantics', () => {
   });
 
   it('preferred requirements affect fit score only, not eligibility', () => {
+    const profileWithExplicitGap = profileWith({
+      ...FULL_PROFILE,
+      summary: `${FULL_PROFILE.summary} I have no Rust experience.`,
+    });
     const withPref = assessEligibility(
-      inputFor('You must have Python experience. You should have Rust experience.', FULL_PROFILE),
+      inputFor('You must have Python experience. You should have Rust experience.', profileWithExplicitGap),
     );
     const withoutPref = assessEligibility(
       inputFor('You must have Python experience.', FULL_PROFILE),
     );
     expect(withPref.eligibility).toBe('QUALIFIED');
-    // The preferred-experience component lowers the fit score when unsatisfied.
+    // An explicit preferred-qualification shortfall lowers fit without disqualifying.
     const prefComponent = withPref.components.find((c) => c.name === 'Preferred requirements');
     expect(prefComponent).toBeDefined();
     expect(prefComponent!.value).toBeLessThan(100);
