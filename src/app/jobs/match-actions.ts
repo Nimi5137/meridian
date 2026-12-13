@@ -13,6 +13,7 @@ import {
   DETERMINISTIC_ONLY_ANALYSIS,
 } from '@/lib/jobs/match-result';
 import { assessEligibility } from '@/lib/jobs/eligibility';
+import { aiMatchSchema, scoreAiJobFit } from '@/lib/jobs/ai-job-fit';
 import { profileFromRaw } from '@/lib/jobs/profile-model';
 import { ensureJobRequirements } from '@/lib/jobs/requirements';
 import { notifyUser, notificationTemplates } from '@/lib/notifications/notifier';
@@ -170,6 +171,7 @@ export async function analyzeMatch(form: FormData) {
   let aiProvider = 'deterministic';
   let aiModel = 'deterministic';
   let aiAccess = false;
+  let aiFitAssessment: z.infer<typeof aiMatchSchema> | null = null;
   try {
     aiAccess = await hasAiAccess(db, user.id);
   } catch {
@@ -189,6 +191,7 @@ export async function analyzeMatch(form: FormData) {
         matchSchema,
       );
       analysis = output.value;
+      aiFitAssessment = output.value;
       aiUsed = true;
       aiProvider = output.usage.provider;
       aiModel = output.usage.model;
@@ -205,12 +208,18 @@ export async function analyzeMatch(form: FormData) {
   // Deterministic eligibility engine: authoritative verdict, fit score,
   // evidence and recommendation. This runs independently of AI and is
   // stored alongside the match analysis.
-  const eligibility = assessEligibility({
-    description,
-    candidateEvidence,
-    profile: candidateProfile,
-    job: { location: job.data.location, workplace_type: null, employment_type: null },
-  });
+  const eligibility = aiFitAssessment
+    ? scoreAiJobFit({
+        description,
+        candidateEvidenceText: JSON.stringify(candidatePayload),
+        assessment: aiFitAssessment,
+      })
+    : assessEligibility({
+        description,
+        candidateEvidence,
+        profile: candidateProfile,
+        job: { location: job.data.location, workplace_type: null, employment_type: null },
+      });
 
   const { error } = await db.from('job_matches').upsert(
     {
