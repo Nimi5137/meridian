@@ -255,6 +255,7 @@ function toFlatJob(record: JobRecord, source: string): Record<string, unknown> {
           provider: record.enrichment.provider,
           model: record.enrichment.model,
           degraded: record.enrichment.degraded,
+          central_intelligence: record.enrichment.central_intelligence ?? null,
           // Full enrichment output fields (preserved from the JobRecord)
           skills: record.skills ?? [],
           required_experience: record.required_experience ?? null,
