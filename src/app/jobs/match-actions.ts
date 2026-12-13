@@ -198,8 +198,10 @@ Set importance 1-5 based on how central the requirement is to job performance. C
         },
         aiMatchSchema,
       );
-      analysis = output.value;
-      aiFitAssessment = output.value;
+      const validatedAssessment = aiMatchSchema.safeParse(output.value);
+      if (!validatedAssessment.success) throw new Error('AI matching response failed validation.');
+      analysis = validatedAssessment.data;
+      aiFitAssessment = validatedAssessment.data;
       aiUsed = true;
       aiProvider = output.usage.provider;
       aiModel = output.usage.model;
