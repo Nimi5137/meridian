@@ -39,14 +39,31 @@ function normalizeEvidence(value: string): string {
   return value.toLocaleLowerCase().replace(/\s+/g, ' ').trim();
 }
 
-function parseStoredIntelligence(payload: unknown): CentralJobIntelligence | null {
+function parseStoredIntelligence(payload: unknown, description: string): CentralJobIntelligence | null {
   if (!payload || typeof payload !== 'object') return null;
   const obj = payload as Record<string, unknown>;
   const candidate = obj.central_intelligence ?? (obj.payload && typeof obj.payload === 'object'
     ? (obj.payload as Record<string, unknown>).central_intelligence
     : undefined);
   const parsed = centralJobIntelligenceSchema.safeParse(candidate);
-  return parsed.success ? parsed.data : null;
+  if (!parsed.success) return null;
+
+  // Schema-valid does not mean evidence-valid. Apply the same verbatim source
+  // quote check to worker-produced payloads and on-demand central evaluations.
+  const sourceText = normalizeEvidence(description.replace(/<[^>]*>/g, ' '));
+  const groundedRequirements = parsed.data.requirements.filter((item) =>
+    sourceText.includes(normalizeEvidence(item.quote)),
+  );
+  const groundingRatio = parsed.data.requirements.length > 0
+    ? groundedRequirements.length / parsed.data.requirements.length
+    : 0;
+  return centralJobIntelligenceSchema.parse({
+    ...parsed.data,
+    requirements: groundedRequirements,
+    jobCoverageConfidence: groundedRequirements.length
+      ? Number((parsed.data.jobCoverageConfidence * groundingRatio).toFixed(3))
+      : 0,
+  });
 }
 
 function toEngineCategory(category: z.infer<typeof centralRequirementCategorySchema>): QualificationCategory {
@@ -112,7 +129,7 @@ export async function ensureCentralJobIntelligence(db: SupabaseClient, job: {
   }
 
   if (current && current.quality_ok === true && !current.degraded) {
-    const stored = parseStoredIntelligence(current.payload);
+    const stored = parseStoredIntelligence(current.payload, cleanDescription);
     if (stored) {
       return {
         status: 'ready',
@@ -172,7 +189,7 @@ export async function ensureCentralJobIntelligence(db: SupabaseClient, job: {
       current = null;
     }
     const stored = current && current.quality_ok === true && !current.degraded
-      ? parseStoredIntelligence(current.payload)
+      ? parseStoredIntelligence(current.payload, cleanDescription)
       : null;
     if (stored && current) {
       return {
@@ -271,7 +288,7 @@ export async function readCentralJobIntelligence(db: SupabaseClient, jobIds: str
     const expectedHash = descriptions.get(id);
     if (!expectedHash || row.content_hash !== contentHash(expectedHash.replace(/<[^>]*>/g, ' ').trim())) continue;
     if (row.quality_ok !== true || row.degraded) continue;
-    const value = parseStoredIntelligence(row.payload);
+    const value = parseStoredIntelligence(row.payload, expectedHash);
     if (value) best.set(id, value);
   }
   return best;
