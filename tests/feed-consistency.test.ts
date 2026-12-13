@@ -12,6 +12,7 @@ import {
   primaryCategory,
   eligibilityCategory,
   applicationFeedRole,
+  FEED_CATEGORY_META,
   APPLIED_STATUSES,
   SAVED_STATUSES,
 } from '../src/lib/jobs/feed-consistency';
@@ -33,6 +34,16 @@ describe('eligibilityCategory', () => {
   it('maps null/undefined to recent (unassessed)', () => {
     expect(eligibilityCategory(null)).toBe('recent');
     expect(eligibilityCategory(undefined)).toBe('recent');
+  });
+
+  it('keeps jobs without centrally assessable requirements out of Needs review', () => {
+    expect(eligibilityCategory('NEEDS_REVIEW', false)).toBe('recent');
+    expect(primaryCategory('NEEDS_REVIEW', false, false, false)).toBe('recent');
+  });
+
+  it('keeps the all-opportunities category available before every other view', () => {
+    expect(FEED_CATEGORY_META.all.label).toBe('All opportunities');
+    expect(primaryCategory('QUALIFIED', false, false)).toBe('best');
   });
 });
 

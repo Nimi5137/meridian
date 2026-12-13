@@ -22,6 +22,7 @@
 import type { Eligibility } from './eligibility';
 
 export type FeedCategory =
+  | 'all'
   | 'best'
   | 'needs_review'
   | 'not_qualified'
@@ -70,7 +71,11 @@ export function applicationFeedRole(
  */
 export function eligibilityCategory(
   eligibility: Eligibility | null | undefined,
+  hasAssessableRequirements = true,
 ): Exclude<FeedCategory, 'saved' | 'applied'> {
+  // A job that has no centrally extracted requirements is not a user review
+  // task. It stays in the all/recent inventory until job intelligence exists.
+  if (!hasAssessableRequirements) return 'recent';
   switch (eligibility) {
     case 'QUALIFIED':
       return 'best';
@@ -99,10 +104,11 @@ export function primaryCategory(
   eligibility: Eligibility | null | undefined,
   isSaved: boolean,
   isApplied: boolean,
+  hasAssessableRequirements = true,
 ): FeedCategory {
   if (isApplied) return 'applied';
   if (isSaved) return 'saved';
-  return eligibilityCategory(eligibility);
+  return eligibilityCategory(eligibility, hasAssessableRequirements);
 }
 
 /** The feed category labels for UI rendering. */
@@ -110,6 +116,7 @@ export const FEED_CATEGORY_META: Record<
   FeedCategory,
   { label: string; overline: string }
 > = {
+  all: { label: 'All opportunities', overline: 'THE FULL OPPORTUNITY MARKET' },
   best: { label: 'Best matches', overline: 'QUALIFIED FOR YOU' },
   needs_review: { label: 'Needs review', overline: 'CONFIRM THE DETAILS' },
   not_qualified: { label: 'Not qualified', overline: 'NOT A MATCH' },

@@ -74,6 +74,7 @@ export interface RequirementEvidence {
   kind: ExtractedRequirement['kind'];
   category?: ExtractedRequirement['category'];
   context?: string;
+  importance?: number;
   state: RequirementState;
   /** Profile facts that support the conclusion. */
   profileFacts: string[];
@@ -136,6 +137,10 @@ export interface EligibilityInput {
     workplace_type?: string | null;
     employment_type?: string | null;
   };
+  /** Centrally extracted AI requirements; never candidate-specific. */
+  requirements?: ExtractedRequirement[];
+  /** Confidence in the shared job-level extraction (0–1). */
+  centralExtractionConfidence?: number;
   /** Reference date for expiry/experience calculations (defaults to now). */
   now?: Date;
 }
@@ -428,8 +433,24 @@ export function assessEligibility(input: EligibilityInput): EligibilityResult {
   const now = input.now ?? new Date();
   const { description, candidateEvidence, profile } = input;
 
-  const requirements = extractRequirements(description);
-  const coverage: CoverageReport = detectCoverage(description, requirements);
+  const requirements = input.requirements ?? extractRequirements(description);
+  const centralExtractionConfidence = input.requirements === undefined
+    ? null
+    : Math.max(0, Math.min(1, input.centralExtractionConfidence ?? 0));
+  const coverage: CoverageReport = input.requirements
+    ? {
+        complete: (centralExtractionConfidence ?? 0) >= 0.85,
+        extractedCount: requirements.length,
+        unassessedCount: (centralExtractionConfidence ?? 0) >= 0.85 ? 0 : 1,
+        unassessed: (centralExtractionConfidence ?? 0) >= 0.85
+          ? []
+          : [{
+              statement: 'Central AI extraction confidence is limited; some job requirements may be missing.',
+              context: 'Central AI job evaluation',
+              reason: 'The shared extraction confidence is below the threshold for a complete assessment.',
+            }],
+      }
+    : detectCoverage(description, requirements);
 
   const requirementsOut: RequirementEvidence[] = [];
   const supported: string[] = [];
@@ -507,6 +528,7 @@ export function assessEligibility(input: EligibilityInput): EligibilityResult {
       kind: req.kind,
       category: req.category,
       context: req.context,
+      importance: req.importance ?? 3,
       state,
       profileFacts,
       missing: state === 'NOT_SATISFIED' || state === 'UNKNOWN' ? [req.text] : [],
@@ -570,7 +592,8 @@ export function assessEligibility(input: EligibilityInput): EligibilityResult {
     mandatory.length === 0 ||
     mandatoryUnknown.length > 0 ||
     mandatoryUnassessed.length > 0 ||
-    unassessedMandatory.length > 0
+    unassessedMandatory.length > 0 ||
+    (centralExtractionConfidence !== null && centralExtractionConfidence < 0.75)
   ) {
     // No mandatory requirements, or mandatory requirements without evidence,
     // cannot establish a definitive eligibility verdict.
@@ -585,30 +608,35 @@ export function assessEligibility(input: EligibilityInput): EligibilityResult {
   const assessedPreferred = preferred.filter((r) => r.state !== 'UNKNOWN' && r.state !== 'UNASSESSED');
   const satisfiedMandatory = assessedMandatory.filter((r) => r.state === 'SATISFIED').length;
   const satisfiedPreferred = assessedPreferred.filter((r) => r.state === 'SATISFIED').length;
-  const disqualifying = mandatoryConflicted.length + mandatoryNotSatisfied.length;
+  // Importance is extracted once by the central AI job evaluation. Apply it
+  // only to the per-requirement fit contribution: a single mandatory gap must
+  // not collapse the score for every other requirement. Hard eligibility is
+  // still governed separately by explicit mandatory shortfalls.
+  const importanceWeight = (requirement: RequirementEvidence) =>
+    Math.max(1, Math.min(5, requirement.importance ?? 3));
+  const weightedDimensionScore = (items: RequirementEvidence[]) => {
+    const totalWeight = items.reduce((sum, item) => sum + importanceWeight(item), 0);
+    if (!totalWeight) return 0;
+    const satisfiedWeight = items
+      .filter((item) => item.state === 'SATISFIED')
+      .reduce((sum, item) => sum + importanceWeight(item), 0);
+    return Math.round((satisfiedWeight / totalWeight) * 100);
+  };
 
   // Unknown is neither a pass nor a fail: it is excluded from fit and lowers
   // confidence. A description with no extracted requirements remains unscorable.
   const hasRequirements = requirements.length + coverage.unassessedCount > 0;
-  const mandatoryScore = assessedMandatory.length === 0
-    ? 0
-    : disqualifying > 0
-      ? 0
-      : Math.round((satisfiedMandatory / assessedMandatory.length) * 100);
-  const preferredScore = assessedPreferred.length === 0
-    ? 0
-    : Math.round((satisfiedPreferred / assessedPreferred.length) * 100);
+  const mandatoryScore = assessedMandatory.length === 0 ? 0 : weightedDimensionScore(assessedMandatory);
+  const preferredScore = assessedPreferred.length === 0 ? 0 : weightedDimensionScore(assessedPreferred);
 
   const rawComponents = [
     {
       name: 'Mandatory requirements',
       value: mandatoryScore,
       baseWeight: assessedMandatory.length > 0 ? 0.6 : 0,
-      note: disqualifying > 0
-        ? 'A mandatory requirement is contradicted or not satisfied, so this dimension scores 0.'
-        : assessedMandatory.length > 0
-          ? `${satisfiedMandatory} of ${assessedMandatory.length} assessed mandatory requirement(s) satisfied; unknown requirements are excluded from fit.`
-          : 'No mandatory requirements have enough evidence to score this dimension.',
+      note: assessedMandatory.length > 0
+        ? `${satisfiedMandatory} of ${assessedMandatory.length} assessed mandatory requirement(s) satisfied; fit is importance-weighted and unknown requirements are excluded.`
+        : 'No mandatory requirements have enough evidence to score this dimension.',
     },
     {
       name: 'Preferred requirements',
@@ -632,9 +660,11 @@ export function assessEligibility(input: EligibilityInput): EligibilityResult {
       )))
     : 0;
 
-  const extractionConfidence = hasRequirements
-    ? requirements.length / (requirements.length + coverage.unassessedCount)
-    : 0;
+  const extractionConfidence = centralExtractionConfidence !== null
+    ? centralExtractionConfidence
+    : hasRequirements
+      ? requirements.length / (requirements.length + coverage.unassessedCount)
+      : 0;
   const evidencedRequirements = requirementsOut.filter(
     (r) => r.state !== 'UNKNOWN' && r.state !== 'UNASSESSED',
   ).length;
@@ -693,7 +723,8 @@ export function assessEligibility(input: EligibilityInput): EligibilityResult {
     requirements: requirementsOut,
     evidence: { supported, missing, uncertain, contradicted },
     recommendation: { attractive, disadvantages, uncertainties, improvements },
-    extractionComplete: hasRequirements && coverage.unassessedCount === 0,
+    extractionComplete: hasRequirements && coverage.unassessedCount === 0 &&
+      (centralExtractionConfidence === null || centralExtractionConfidence >= 0.85),
     experienceMonths,
   };
 }

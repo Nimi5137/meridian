@@ -20,12 +20,13 @@
  * here; this script is invoked only by the external scheduler with the
  * service-role client.
  */
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { runIngestion, runMission12Ingestion } from '../src/lib/jobs/worker';
 import { SupabaseRecordStore, type SupabaseLike } from '../src/lib/jobs/store-supabase';
 import { buildRegistry, globalProviderRegistrations, type SourceRegistration } from '../src/lib/jobs/source-registry';
 import { getAdapter, resolveAdapterFetch } from '../src/lib/jobs/sources';
 import { aiForTask, type Adapter, type Task } from '../src/lib/ai/service';
+import { ensureCentralJobIntelligence } from '../src/lib/jobs/central-job-intelligence';
 
 /**
  * CORRECTION ROUND 4 — production enrichment wiring.
@@ -60,6 +61,65 @@ export function buildEnrichmentConfig(
   }
 }
 
+/**
+ * Central job intelligence is platform-level data, not a per-user analysis.
+ * Evaluate recently discovered listings from the ingestion worker so the
+ * first person to open a job does not need to trigger its extraction. The
+ * helper caches by (job id, description hash), so repeated scheduled runs and
+ * multiple users reuse the exact same central result.
+ */
+export async function evaluateRecentlyDiscoveredJobs(
+  db: SupabaseClient,
+  options: { limit?: number; concurrency?: number; since?: string } = {},
+): Promise<{ checked: number; ready: number; pending: number; failed: number; blocked: number }> {
+  const cutoff = options.since ?? new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const { data, error } = await db
+    .from('jobs')
+    .select('id,title,company,location,source,description')
+    .eq('active', true)
+    .gte('discovered_at', cutoff)
+    .order('discovered_at', { ascending: false, nullsFirst: false })
+    .limit(Math.max(1, Math.min(options.limit ?? 150, 500)));
+
+  if (error || !Array.isArray(data)) {
+    console.warn('Central job evaluation could not load recently discovered jobs');
+    return { checked: 0, ready: 0, pending: 0, failed: 1, blocked: 0 };
+  }
+
+  const batchSize = Math.max(1, Math.min(options.concurrency ?? 4, 8));
+  let ready = 0;
+  let pending = 0;
+  let failed = 0;
+  let blocked = 0;
+
+  for (let offset = 0; offset < data.length; offset += batchSize) {
+    const batch = data.slice(offset, offset + batchSize) as Array<Record<string, unknown>>;
+    const outcomes = await Promise.all(batch.map((job) => {
+      const description = String(job.description ?? '');
+      if (description.trim().length < 40) {
+        return Promise.resolve({ status: 'failed' as const, message: 'Description too short to evaluate.' });
+      }
+      return ensureCentralJobIntelligence(db, {
+        id: String(job.id),
+        title: String(job.title ?? ''),
+        company: String(job.company ?? ''),
+        location: String(job.location ?? ''),
+        source: String(job.source ?? ''),
+        description,
+      });
+    }));
+
+    for (const outcome of outcomes) {
+      if (outcome.status === 'ready') ready += 1;
+      else if (outcome.status === 'pending') pending += 1;
+      else if (outcome.status === 'unavailable' && /not permitted/i.test(outcome.message)) blocked += 1;
+      else failed += 1;
+    }
+  }
+
+  return { checked: data.length, ready, pending, failed, blocked };
+}
+
 async function main() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -71,6 +131,8 @@ async function main() {
   if (!useMission12) {
     const result = await runIngestion(db);
     console.log(`Ingestion finished: ${result.processed} tasks, ${result.imported} records, ${result.failed} failed`);
+    const central = await evaluateRecentlyDiscoveredJobs(db);
+    console.log(`Central job intelligence: ${central.ready}/${central.checked} ready, ${central.pending} pending, ${central.failed} failed, ${central.blocked} source-policy blocked`);
     if (result.failed) process.exitCode = 1;
     return;
   }
@@ -206,6 +268,8 @@ async function main() {
       `${result.failed} failed, ${result.created} created, ${result.merged} merged, ${result.enriched} enriched`,
   );
   console.log(`Registry: ${accepted.length} accepted, ${rejected.length} rejected`);
+  const central = await evaluateRecentlyDiscoveredJobs(db);
+  console.log(`Central job intelligence: ${central.ready}/${central.checked} ready, ${central.pending} pending, ${central.failed} failed, ${central.blocked} source-policy blocked`);
   if (result.failed) process.exitCode = 1;
 }
 
