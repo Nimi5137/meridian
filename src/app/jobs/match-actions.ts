@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { requireUser } from '@/lib/auth';
 import { aiForTask, generateStructured } from '@/lib/ai/service';
 import { trackedAdapter } from '@/lib/ai/usage';
-import { matchInstruction, matchSchema, buildCandidateEvidence } from '@/lib/jobs/match';
+import { matchInstruction, buildCandidateEvidence } from '@/lib/jobs/match';
 import { hasAiAccess } from '@/lib/billing/access';
 import {
   buildMatchResult,
