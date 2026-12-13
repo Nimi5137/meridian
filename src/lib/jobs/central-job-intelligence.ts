@@ -162,7 +162,6 @@ export async function ensureCentralJobIntelligence(job: {
         enriched_at: now.toISOString(),
       })
       .eq('id', current.id)
-      .eq('degraded', true)
       .lt('enriched_at', staleBefore)
       .select('id')
       .maybeSingle();
