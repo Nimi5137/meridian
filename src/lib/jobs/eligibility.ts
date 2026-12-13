@@ -136,6 +136,10 @@ export interface EligibilityInput {
     workplace_type?: string | null;
     employment_type?: string | null;
   };
+  /** Centrally extracted AI requirements; never candidate-specific. */
+  requirements?: ExtractedRequirement[];
+  /** Confidence in the shared job-level extraction (0–1). */
+  centralExtractionConfidence?: number;
   /** Reference date for expiry/experience calculations (defaults to now). */
   now?: Date;
 }
@@ -428,8 +432,24 @@ export function assessEligibility(input: EligibilityInput): EligibilityResult {
   const now = input.now ?? new Date();
   const { description, candidateEvidence, profile } = input;
 
-  const requirements = extractRequirements(description);
-  const coverage: CoverageReport = detectCoverage(description, requirements);
+  const requirements = input.requirements ?? extractRequirements(description);
+  const centralExtractionConfidence = input.requirements === undefined
+    ? null
+    : Math.max(0, Math.min(1, input.centralExtractionConfidence ?? 0));
+  const coverage: CoverageReport = input.requirements
+    ? {
+        complete: (centralExtractionConfidence ?? 0) >= 0.85,
+        extractedCount: requirements.length,
+        unassessedCount: (centralExtractionConfidence ?? 0) >= 0.85 ? 0 : 1,
+        unassessed: (centralExtractionConfidence ?? 0) >= 0.85
+          ? []
+          : [{
+              statement: 'Central AI extraction confidence is limited; some job requirements may be missing.',
+              context: 'Central AI job evaluation',
+              reason: 'The shared extraction confidence is below the threshold for a complete assessment.',
+            }],
+      }
+    : detectCoverage(description, requirements);
 
   const requirementsOut: RequirementEvidence[] = [];
   const supported: string[] = [];
@@ -570,7 +590,8 @@ export function assessEligibility(input: EligibilityInput): EligibilityResult {
     mandatory.length === 0 ||
     mandatoryUnknown.length > 0 ||
     mandatoryUnassessed.length > 0 ||
-    unassessedMandatory.length > 0
+    unassessedMandatory.length > 0 ||
+    (centralExtractionConfidence !== null && centralExtractionConfidence < 0.75)
   ) {
     // No mandatory requirements, or mandatory requirements without evidence,
     // cannot establish a definitive eligibility verdict.
@@ -632,9 +653,11 @@ export function assessEligibility(input: EligibilityInput): EligibilityResult {
       )))
     : 0;
 
-  const extractionConfidence = hasRequirements
-    ? requirements.length / (requirements.length + coverage.unassessedCount)
-    : 0;
+  const extractionConfidence = centralExtractionConfidence !== null
+    ? centralExtractionConfidence
+    : hasRequirements
+      ? requirements.length / (requirements.length + coverage.unassessedCount)
+      : 0;
   const evidencedRequirements = requirementsOut.filter(
     (r) => r.state !== 'UNKNOWN' && r.state !== 'UNASSESSED',
   ).length;
@@ -693,7 +716,8 @@ export function assessEligibility(input: EligibilityInput): EligibilityResult {
     requirements: requirementsOut,
     evidence: { supported, missing, uncertain, contradicted },
     recommendation: { attractive, disadvantages, uncertainties, improvements },
-    extractionComplete: hasRequirements && coverage.unassessedCount === 0,
+    extractionComplete: hasRequirements && coverage.unassessedCount === 0 &&
+      (centralExtractionConfidence === null || centralExtractionConfidence >= 0.85),
     experienceMonths,
   };
 }
