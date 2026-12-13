@@ -22,16 +22,15 @@ import { log } from '@/lib/logging';
 /**
  * Mission007 production matching action.
  *
- * The deterministic Mission006 qualification engine is the authority for
- * qualification status. AI is strictly downstream: it supplies an explanation
- * and a raw score that the evidence-sufficiency guard caps. If AI is
- * unavailable or returns invalid data, a deterministic-only result is still
- * produced and saved, so qualification assessment never depends on AI.
+ * AI performs semantic, requirement-by-requirement job/profile comparison.
+ * Its conclusions are accepted only when they cite verbatim source text from
+ * both the job and candidate profile. Conventional code validates that evidence
+ * and calculates the aggregate fit score; the model never supplies the final
+ * score. If AI is unavailable or invalid, the conservative deterministic
+ * qualification engine remains available as a fallback.
  *
- * The deterministic eligibility engine (Mission: comprehensive profile) runs
- * alongside the match analysis and stores its authoritative eligibility
- * verdict, fit-score components, evidence and recommendation in the
- * `job_matches.eligibility` column.
+ * The resulting eligibility verdict, weighted fit components, confidence,
+ * requirement evidence and recommendation are stored in job_matches.eligibility.
  */
 export async function analyzeMatch(form: FormData) {
   const { db, user } = await requireUser();
