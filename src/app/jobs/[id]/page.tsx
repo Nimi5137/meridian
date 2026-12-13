@@ -174,14 +174,24 @@ export default async function JobDetail({ params, searchParams }: { params: Prom
   const storedEligibility = match.data?.eligibility && typeof match.data.eligibility === 'object'
     ? match.data.eligibility as Record<string, unknown>
     : null;
-  const fitScore = typeof storedEligibility?.fitScore === 'number'
-    ? storedEligibility.fitScore
-    : parsed?.success ? parsed.data.score : null;
-  const confidenceScore = typeof storedEligibility?.confidenceScore === 'number'
-    ? storedEligibility.confidenceScore
+  const centralEvaluation = storedEligibility?.centralJobEvaluation &&
+    typeof storedEligibility.centralJobEvaluation === 'object'
+    ? storedEligibility.centralJobEvaluation as Record<string, unknown>
     : null;
   const aiScored = storedEligibility?.scoringMethod === 'ai_evidence_weighted_v1' ||
     storedEligibility?.scoringMethod === 'central_ai_personal_v1';
+  const hasCentralRequirements = !centralEvaluation ||
+    Number(centralEvaluation.requirementCount ?? 0) > 0;
+  const fitScore = aiScored && !hasCentralRequirements
+    ? null
+    : typeof storedEligibility?.fitScore === 'number'
+      ? storedEligibility.fitScore
+      : parsed?.success ? parsed.data.score : null;
+  const confidenceScore = aiScored && !hasCentralRequirements
+    ? null
+    : typeof storedEligibility?.confidenceScore === 'number'
+      ? storedEligibility.confidenceScore
+      : null;
   const aiRequirements = Array.isArray(storedEligibility?.requirements)
     ? storedEligibility.requirements as EvidenceRequirementView[]
     : [];
@@ -219,7 +229,7 @@ export default async function JobDetail({ params, searchParams }: { params: Prom
         <section className="panel form-section">
           <div className="overline">PERSONALIZED ANALYSIS</div>
           <h3>Understand the fit.</h3>
-          <p>Compare this role against your saved profile. Your profile and job description are sent to the configured AI provider when you request analysis.</p>
+          <p>The job is evaluated once by AI at job level. Meridian then compares those shared requirements against your saved profile; your personal profile is not sent to the job-extraction AI.</p>
           <form action={analyzeMatch}>
             <input type="hidden" name="job_id" value={id} />
             <button className="button button-dark">{parsed?.success ? 'Re-analyze' : 'Analyze match'} ✳</button>
@@ -240,9 +250,9 @@ export default async function JobDetail({ params, searchParams }: { params: Prom
                   </div>
                 )}
                 {aiScored
-                  ? aiRequirements.length > 0
+                  ? hasCentralRequirements && aiRequirements.length > 0
                     ? <EvidenceRequirements requirements={aiRequirements} />
-                    : <p>No assessable job requirements were found. A reliable fit score cannot be calculated.</p>
+                    : <p>No assessable job requirements were found in the shared AI evaluation. This job remains in All opportunities until its central evaluation contains enough information to calculate a personal fit.</p>
                   : <QualificationList result={parsed.data} />}
                 {!aiScored && <CoverageAudit result={parsed.data} />}
               </div>
