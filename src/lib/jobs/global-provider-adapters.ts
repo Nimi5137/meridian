@@ -397,7 +397,13 @@ function mapArbeitnowJob(item: unknown): RawListing | null {
     location: text(job.location, 1_000) ?? '',
     description: text(job.description, 12_000) ?? '',
     url,
-    postedAt: text(job.created_at),
+    postedAt: (() => {
+      if (typeof job.created_at === 'number' && Number.isFinite(job.created_at)) {
+        const createdAt = new Date(job.created_at * 1000);
+        return Number.isNaN(createdAt.valueOf()) ? undefined : createdAt.toISOString();
+      }
+      return text(job.created_at);
+    })(),
     last_verified_at: new Date().toISOString(),
     source_meta: meta,
   };
