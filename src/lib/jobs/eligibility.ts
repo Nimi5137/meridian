@@ -585,7 +585,6 @@ export function assessEligibility(input: EligibilityInput): EligibilityResult {
   const assessedPreferred = preferred.filter((r) => r.state !== 'UNKNOWN' && r.state !== 'UNASSESSED');
   const satisfiedMandatory = assessedMandatory.filter((r) => r.state === 'SATISFIED').length;
   const satisfiedPreferred = assessedPreferred.filter((r) => r.state === 'SATISFIED').length;
-  const totalMandatory = mandatory.length;
   const disqualifying = mandatoryConflicted.length + mandatoryNotSatisfied.length;
 
   // Unknown is neither a pass nor a fail: it is excluded from fit and lowers
