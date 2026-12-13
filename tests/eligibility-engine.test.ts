@@ -116,6 +116,33 @@ describe('eligibility: qualified, not qualified, needs review', () => {
     expect(locationOnly.fitScore).toBe(0);
   });
 
+  it('uses central AI importance weights without collapsing the whole fit score for one mandatory gap', () => {
+    const base = inputFor('Central AI requirements are assessed separately.', FULL_PROFILE);
+    const result = assessEligibility({
+      ...base,
+      requirements: [
+        {
+          kind: 'mandatory',
+          category: 'skill',
+          text: 'Python experience',
+          quote: 'Python experience',
+          importance: 5,
+        },
+        {
+          kind: 'mandatory',
+          category: 'skill',
+          text: 'English at C2 level',
+          quote: 'English at C2 level',
+          importance: 1,
+        },
+      ],
+      centralExtractionConfidence: 0.95,
+    });
+    expect(result.eligibility).toBe('NOT_QUALIFIED');
+    expect(result.fitScore).toBeGreaterThan(50);
+    expect(result.fitScore).toBeLessThan(100);
+  });
+
   it('returns QUALIFIED when every mandatory requirement is satisfied', () => {
     const result = assessEligibility(
       inputFor(
