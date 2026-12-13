@@ -13,6 +13,7 @@ import {
   Layers,
 } from 'lucide-react';
 import { requireUser } from '@/lib/auth';
+import { adminClient } from '@/lib/supabase/admin';
 import { Shell } from '@/components/Shell';
 import { saveJob } from '@/app/actions';
 import { assessEligibility, ELIGIBILITY_LABELS, type Eligibility, type EligibilityResult } from '@/lib/jobs/eligibility';
@@ -383,9 +384,10 @@ export default async function Opportunities({
     .filter((card) => !centralByJob.has(card.job_id) && card.description.trim().length >= 40)
     .sort((a, b) => new Date(b.match_created_at).getTime() - new Date(a.match_created_at).getTime())
     .slice(0, 6);
+  const centralAdmin = pendingCentralJobs.length ? adminClient() : null;
   for (let offset = 0; offset < pendingCentralJobs.length; offset += 3) {
     const batch = pendingCentralJobs.slice(offset, offset + 3);
-    const outcomes = await Promise.all(batch.map((card) => ensureCentralJobIntelligence({
+    const outcomes = await Promise.all(batch.map((card) => ensureCentralJobIntelligence(centralAdmin!, {
       id: card.job_id,
       title: card.title,
       company: card.company,
