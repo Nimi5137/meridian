@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { aiForTask, generateStructured } from '@/lib/ai/service';
+import { aiForTask, generateStructured } from '../ai/service';
 import { contentHash } from './enrichment';
 import { assertAiEnrichmentAllowed } from './ai-policy';
 import type { ExtractedRequirement, QualificationCategory } from './match';
