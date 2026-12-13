@@ -15,6 +15,8 @@ const m = vi.hoisted(() => ({
   trackedAdapter: vi.fn(),
   hasAiAccess: vi.fn(),
   saveJob: vi.fn(),
+  ensureCentralJobIntelligence: vi.fn(),
+  toEligibilityRequirements: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -37,6 +39,13 @@ vi.mock('@/lib/ai/usage', () => ({
 vi.mock('@/lib/billing/access', () => ({ hasAiAccess: m.hasAiAccess }));
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/jobs/requirements', () => ({ ensureJobRequirements: vi.fn().mockResolvedValue([]) }));
+vi.mock('@/lib/jobs/central-job-intelligence', () => ({
+  ensureCentralJobIntelligence: m.ensureCentralJobIntelligence,
+  toEligibilityRequirements: m.toEligibilityRequirements,
+}));
+vi.mock('@/lib/supabase/admin', () => ({
+  adminClient: () => ({ from: m.from }),
+}));
 vi.mock('@/lib/notifications/notifier', () => ({
   notifyUser: vi.fn().mockResolvedValue({ inApp: true, email: false }),
   notificationTemplates: { matchAlert: () => ({ type: 'match_alert', title: 'Match', message: 'Match found' }) },
@@ -126,6 +135,35 @@ const VALID_AI_ANALYSIS = {
   eligibility_concerns: [],
   opportunities: [],
 };
+
+const CENTRAL_JOB_INTELLIGENCE = {
+  summary: 'Site reliability engineering opportunity.',
+  job_family: 'Site Reliability Engineering',
+  industry_tags: ['Technology'],
+  seniority: 'experienced',
+  workplace_arrangement: 'remote',
+  employment_type: 'full_time',
+  skills: ['AWS'],
+  requirements: [{
+    text: 'AWS experience',
+    category: 'skill',
+    mandatory: true,
+    importance: 5,
+    quote: 'AWS experience is required.',
+    context: '',
+  }],
+  jobCoverageConfidence: 0.95,
+};
+
+const CENTRAL_REQUIREMENTS = [{
+  kind: 'mandatory',
+  category: 'skill',
+  text: 'AWS experience',
+  quote: 'AWS experience is required.',
+  context: undefined,
+  importance: 5,
+  ambiguous: false,
+}];
 
 function profileRow(over: Partial<Record<string, unknown>> = {}) {
   return {
@@ -548,6 +586,14 @@ describe('Mission007 analyzeMatch action', () => {
     m.hasAiAccess.mockResolvedValue(false);
     m.aiForTask.mockReturnValue({ adapter: {}, provider: 'groq', model: 'm' });
     m.trackedAdapter.mockResolvedValue({});
+    m.ensureCentralJobIntelligence.mockResolvedValue({
+      status: 'ready',
+      value: CENTRAL_JOB_INTELLIGENCE,
+      provider: 'groq',
+      model: 'central-job-model',
+      contentHash: 'central-content-hash',
+    });
+    m.toEligibilityRequirements.mockReturnValue(CENTRAL_REQUIREMENTS);
   });
 
   it('invokes the deterministic engine and stores a matchResultSchema row', async () => {
@@ -566,7 +612,7 @@ describe('Mission007 analyzeMatch action', () => {
     const upsertCall = m.from.mock.calls.find((c) => c[0] === 'job_matches');
     expect(upsertCall).toBeTruthy();
     expect(m.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({ user_id: USER_ID, job_id: JOB_ID, provider: 'deterministic', model: 'deterministic' }),
+      expect.objectContaining({ user_id: USER_ID, job_id: JOB_ID, provider: 'central-job-intelligence', model: 'deterministic-profile-match-v1' }),
       { onConflict: 'user_id,job_id' },
     );
   });
@@ -699,7 +745,7 @@ describe('Mission007 analyzeMatch action', () => {
 
     await expect(analyzeMatch(formWith())).rejects.toThrow(`/jobs/${JOB_ID}?analyzed=1`);
     expect(m.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({ provider: 'deterministic' }),
+      expect.objectContaining({ provider: 'central-job-intelligence' }),
       { onConflict: 'user_id,job_id' },
     );
   });
