@@ -134,6 +134,7 @@ export async function analyzeMatch(form: FormData) {
     scoringMethod: 'central_ai_personal_v1',
     centralJobEvaluation: {
       status: 'ready',
+      requirementCount: central.value.requirements.length,
       confidence: central.value.jobCoverageConfidence,
       jobFamily: central.value.job_family,
       industryTags: central.value.industry_tags,
