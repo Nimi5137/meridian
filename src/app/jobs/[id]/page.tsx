@@ -180,6 +180,7 @@ export default async function JobDetail({ params, searchParams }: { params: Prom
   const confidenceScore = typeof storedEligibility?.confidenceScore === 'number'
     ? storedEligibility.confidenceScore
     : null;
+  const aiScored = storedEligibility?.scoringMethod === 'ai_evidence_weighted_v1';
   const aiRequirements = Array.isArray(storedEligibility?.requirements)
     ? storedEligibility.requirements as EvidenceRequirementView[]
     : [];
@@ -231,16 +232,18 @@ export default async function JobDetail({ params, searchParams }: { params: Prom
                 {confidenceScore !== null && <p className="match-disclaimer">Evidence confidence: {confidenceScore}%. This reflects how much of the job requirements and candidate evidence could be verified.</p>}
                 <p className="match-disclaimer">Fit measures evidence-backed alignment with the role, not the probability of an interview or offer. Verify important requirements with the employer.</p>
                 {stale && <div className="alert">Your profile or listing changed since this analysis. Re-analyze for a current assessment.</div>}
-                {aiRequirements.length === 0 && parsed.data.deterministicSummary && (
+                {!aiScored && parsed.data.deterministicSummary && (
                   <div className="deterministic-summary">
                     <p className="deterministic-assessment-label">Deterministic assessment (authoritative)</p>
                     <p>{parsed.data.deterministicSummary}</p>
                   </div>
                 )}
-                {aiRequirements.length > 0
-                  ? <EvidenceRequirements requirements={aiRequirements} />
+                {aiScored
+                  ? aiRequirements.length > 0
+                    ? <EvidenceRequirements requirements={aiRequirements} />
+                    : <p>No assessable job requirements were found. A reliable fit score cannot be calculated.</p>
                   : <QualificationList result={parsed.data} />}
-                {aiRequirements.length === 0 && <CoverageAudit result={parsed.data} />}
+                {!aiScored && <CoverageAudit result={parsed.data} />}
               </div>
               <AiCommentarySection result={parsed.data} />
               <small>Generated {new Date(match.data.created_at).toLocaleDateString()} · {match.data.provider} / {match.data.model}</small>
