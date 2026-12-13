@@ -224,7 +224,7 @@ describe('global job provider adapters', () => {
           location: 'Berlin',
           description: 'Support customers',
           url: 'https://www.arbeitnow.com/jobs/arbeitnow-1',
-          created_at: '2026-12-09T10:00:00Z',
+          created_at: 1796923854,
           tags: ['customer-success'],
           remote: false,
         }],
@@ -240,6 +240,7 @@ describe('global job provider adapters', () => {
     });
 
     expect(result).toMatchObject({ partial: false, pages: 2, skipped: 0 });
+    expect(result.listings[0].postedAt).toBe(new Date(1796923854 * 1000).toISOString());
     expect(result.listings[0]).toMatchObject({
       id: 'arbeitnow-1',
       source_id: 'arbeitnow',
