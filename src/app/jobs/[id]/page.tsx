@@ -53,8 +53,7 @@ function CoverageAudit({ result }: { result: MatchResult }) {
       <h4>Coverage audit</h4>
       <p className="coverage-warning">Coverage is incomplete</p>
       <p className="coverage-disclaimer">
-        The score shown is based only on requirements assessed by the qualification engine.
-        It does not account for the unassessed statements listed below.
+        The score reflects assessed requirements only. The unassessed statements below may materially change the result.
       </p>
       <ul>
         {coverage.unassessed.map((item, i) => (
@@ -74,12 +73,11 @@ function AiCommentarySection({ result }: { result: MatchResult }) {
   if (!ai) return null;
   return (
     <div className="ai-commentary">
-      <h4>AI commentary (non-authoritative)</h4>
+      <h4>AI analysis</h4>
       <p className="ai-disclaimer">
-        AI commentary is provided for context only and does not affect the deterministic
-        eligibility assessment above.
+        AI helps interpret the job requirements and candidate experience. Meridian's fit score
+        is calculated separately from requirement-level assessments and source evidence.
       </p>
-      <div className="match-score">{ai.score}<span>/ 100</span></div>
       <p>{ai.explanation}</p>
       {([
         ['Strengths', ai.strengths],
