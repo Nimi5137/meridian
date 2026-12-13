@@ -209,11 +209,14 @@ export async function ensureCentralJobIntelligence(job: {
     const groundedRequirements = value.requirements.filter((item) =>
       normalizeEvidence(cleanDescription).includes(normalizeEvidence(item.quote)),
     );
+    const groundingRatio = value.requirements.length > 0
+      ? groundedRequirements.length / value.requirements.length
+      : 0;
     const grounded = centralJobIntelligenceSchema.parse({
       ...value,
       requirements: groundedRequirements,
       jobCoverageConfidence: groundedRequirements.length
-        ? value.jobCoverageConfidence
+        ? Number((value.jobCoverageConfidence * groundingRatio).toFixed(3))
         : 0,
     });
     const { error } = await db
