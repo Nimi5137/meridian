@@ -75,7 +75,7 @@ function AiCommentarySection({ result }: { result: MatchResult }) {
     <div className="ai-commentary">
       <h4>AI analysis</h4>
       <p className="ai-disclaimer">
-        AI helps interpret the job requirements and candidate experience. Meridian's fit score
+        AI helps interpret the job requirements and candidate experience. Meridian&apos;s fit score
         is calculated separately from requirement-level assessments and source evidence.
       </p>
       <p>{ai.explanation}</p>
