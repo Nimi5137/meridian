@@ -45,6 +45,49 @@ function QualificationList({ result }: { result: MatchResult }) {
   );
 }
 
+type EvidenceRequirementView = {
+  text: string;
+  kind?: string;
+  state: string;
+  rationale: string;
+  matchScore?: number;
+};
+
+function EvidenceRequirements({ requirements }: { requirements: EvidenceRequirementView[] }) {
+  if (!requirements.length) return null;
+  const labels: Record<string, string> = {
+    SATISFIED: 'Met',
+    NOT_SATISFIED: 'Not met',
+    UNKNOWN: 'Partially met / unknown',
+    UNASSESSED: 'Unverified',
+  };
+  return (
+    <div className="qualification-list">
+      <h4>AI-assessed job requirements</h4>
+      {requirements.map((item, index) => {
+        const statusClass = item.state === 'SATISFIED'
+          ? 'supported'
+          : item.state === 'NOT_SATISFIED'
+            ? 'contradicted'
+            : 'unverified';
+        return (
+          <div className="qualification-row" key={index}>
+            <div className="qualification-text">
+              {item.text}
+              {item.kind === 'preferred' && <span className="preferred-marker">Preferred</span>}
+            </div>
+            <span className={`status-badge ${statusClass}`}>{labels[item.state] ?? item.state}</span>
+            <span className="qualification-rationale">
+              {item.rationale}
+              {typeof item.matchScore === 'number' ? ` · ${item.matchScore}/100` : ''}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function CoverageAudit({ result }: { result: MatchResult }) {
   const coverage = result.coverage;
   if (!coverage || coverage.complete) return null;
@@ -53,8 +96,7 @@ function CoverageAudit({ result }: { result: MatchResult }) {
       <h4>Coverage audit</h4>
       <p className="coverage-warning">Coverage is incomplete</p>
       <p className="coverage-disclaimer">
-        The score shown is based only on requirements assessed by the qualification engine.
-        It does not account for the unassessed statements listed below.
+        The score shown is based only on requirements assessed by the qualification engine.\n        It does not account for the unassessed statements listed below.
       </p>
       <ul>
         {coverage.unassessed.map((item, i) => (
@@ -76,10 +118,9 @@ function AiCommentarySection({ result }: { result: MatchResult }) {
     <div className="ai-commentary">
       <h4>AI commentary (non-authoritative)</h4>
       <p className="ai-disclaimer">
-        AI commentary is provided for context only and does not affect the deterministic
-        eligibility assessment above.
+        AI helps interpret the job requirements and candidate experience. Meridian&apos;s fit score
+        is calculated separately from requirement-level assessments and source evidence.
       </p>
-      <div className="match-score">{ai.score}<span>/ 100</span></div>
       <p>{ai.explanation}</p>
       {([
         ['Strengths', ai.strengths],
@@ -130,6 +171,19 @@ export default async function JobDetail({ params, searchParams }: { params: Prom
     : {};
   const applicationUrl = safeApplicationUrl(sourceMeta.application_url);
   const parsed = match.data ? matchResultSchema.safeParse(match.data.analysis) : null;
+  const storedEligibility = match.data?.eligibility && typeof match.data.eligibility === 'object'
+    ? match.data.eligibility as Record<string, unknown>
+    : null;
+  const fitScore = typeof storedEligibility?.fitScore === 'number'
+    ? storedEligibility.fitScore
+    : parsed?.success ? parsed.data.score : null;
+  const confidenceScore = typeof storedEligibility?.confidenceScore === 'number'
+    ? storedEligibility.confidenceScore
+    : null;
+  const aiScored = storedEligibility?.scoringMethod === 'ai_evidence_weighted_v1';
+  const aiRequirements = Array.isArray(storedEligibility?.requirements)
+    ? storedEligibility.requirements as EvidenceRequirementView[]
+    : [];
   const stale = !!match.data && (match.data.profile_updated_at !== profile.data?.updated_at || match.data.job_verified_at !== job.data.last_verified_at);
 
   return (
@@ -174,17 +228,22 @@ export default async function JobDetail({ params, searchParams }: { params: Prom
             <div className="match-analysis">
               <div className="qualification-assessment">
                 <h3>Qualification assessment</h3>
-                <div className="match-score">{parsed.data.score}<span>/ 100</span></div>
-                <p className="match-disclaimer">Deterministic status — a fit estimate from the qualification engine, not the probability of an interview or offer. AI can be wrong; verify requirements with the employer.</p>
+                {fitScore !== null && <div className="match-score">{fitScore}<span>/ 100 fit</span></div>}
+                {confidenceScore !== null && <p className="match-disclaimer">Evidence confidence: {confidenceScore}%. This reflects how much of the job requirements and candidate evidence could be verified.</p>}
+                <p className="match-disclaimer">Deterministic status — fit measures evidence-backed alignment with the role, not the probability of an interview or offer. Verify important requirements with the employer.</p>
                 {stale && <div className="alert">Your profile or listing changed since this analysis. Re-analyze for a current assessment.</div>}
-                {parsed.data.deterministicSummary && (
+                {!aiScored && parsed.data.deterministicSummary && (
                   <div className="deterministic-summary">
                     <p className="deterministic-assessment-label">Deterministic assessment (authoritative)</p>
                     <p>{parsed.data.deterministicSummary}</p>
                   </div>
                 )}
-                <QualificationList result={parsed.data} />
-                <CoverageAudit result={parsed.data} />
+                {aiScored
+                  ? aiRequirements.length > 0
+                    ? <EvidenceRequirements requirements={aiRequirements} />
+                    : <p>No assessable job requirements were found. A reliable fit score cannot be calculated.</p>
+                  : <QualificationList result={parsed.data} />}
+                {!aiScored && <CoverageAudit result={parsed.data} />}
               </div>
               <AiCommentarySection result={parsed.data} />
               <small>Generated {new Date(match.data.created_at).toLocaleDateString()} · {match.data.provider} / {match.data.model}</small>

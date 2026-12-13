@@ -140,6 +140,9 @@ function FitBreakdown({ result }: { result: EligibilityResult }) {
       <div className="fit-score-line">
         <span className="fit-score">{result.fitScore}</span>
         <span className="fit-max">/ 100 fit</span>
+        {typeof result.confidenceScore === 'number' && (
+          <span className="fit-max"> · {result.confidenceScore}% evidence confidence</span>
+        )}
       </div>
       <div className="fit-components">
         {result.components.map((c) => (
@@ -434,7 +437,7 @@ export default async function Opportunities({
           Your personalized <span>feed.</span>
         </h1>
         <p>
-          Every opportunity is assessed against your actual profile with deterministic rules. Fit scores are
+          Every opportunity is assessed using AI-assisted requirement interpretation and evidence-checked scoring. Fit scores are
           transparent estimates, never a promise of an interview or offer.
         </p>
       </div>

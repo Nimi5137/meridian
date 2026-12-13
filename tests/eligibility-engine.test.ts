@@ -100,6 +100,22 @@ const FULL_PROFILE = profileWith({
 });
 
 describe('eligibility: qualified, not qualified, needs review', () => {
+  it('does not award a perfect score when no requirements can be extracted', () => {
+    const result = assessEligibility(inputFor('Join our growing team. We offer a competitive salary.', emptyProfile()));
+    expect(result.fitScore).toBe(0);
+    expect(result.confidenceScore).toBe(0);
+    expect(result.eligibility).toBe('NEEDS_REVIEW');
+    expect(result.extractionComplete).toBe(false);
+
+    // A compatible location/work-authorization constraint alone must not
+    // turn a job with no actual requirements into a qualified opportunity.
+    const locationOnly = assessEligibility(
+      inputFor('Join our growing team.', FULL_PROFILE, { location: 'Germany' }),
+    );
+    expect(locationOnly.eligibility).toBe('NEEDS_REVIEW');
+    expect(locationOnly.fitScore).toBe(0);
+  });
+
   it('returns QUALIFIED when every mandatory requirement is satisfied', () => {
     const result = assessEligibility(
       inputFor(
@@ -183,14 +199,18 @@ describe('eligibility: mandatory vs preferred semantics', () => {
   });
 
   it('preferred requirements affect fit score only, not eligibility', () => {
+    const profileWithExplicitGap = profileWith({
+      ...FULL_PROFILE,
+      summary: `${FULL_PROFILE.summary} I have no Rust experience.`,
+    });
     const withPref = assessEligibility(
-      inputFor('You must have Python experience. You should have Rust experience.', FULL_PROFILE),
+      inputFor('You must have Python experience. You should have Rust experience.', profileWithExplicitGap),
     );
     const withoutPref = assessEligibility(
       inputFor('You must have Python experience.', FULL_PROFILE),
     );
     expect(withPref.eligibility).toBe('QUALIFIED');
-    // The preferred-experience component lowers the fit score when unsatisfied.
+    // An explicit preferred-qualification shortfall lowers fit without disqualifying.
     const prefComponent = withPref.components.find((c) => c.name === 'Preferred requirements');
     expect(prefComponent).toBeDefined();
     expect(prefComponent!.value).toBeLessThan(100);
