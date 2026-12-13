@@ -396,6 +396,7 @@ export function adapterIdentity(adapter: SourceAdapter, meta: NormalizeMeta): st
  * any fetch runs.
  */
 import { createJobtechAdapter } from './jobtech';
+import { createJobtechStreamAdapter } from './jobtech-stream';
 import { createUsajobsAdapter } from './usajobs';
 import { createNavAdapter } from './nav';
 import { createTheirStackAdapter } from './theirstack-adapter';
@@ -407,6 +408,7 @@ import {
 } from './global-provider-adapters';
 
 registerAdapter(createJobtechAdapter());
+registerAdapter(createJobtechStreamAdapter());
 registerAdapter(createUsajobsAdapter());
 registerAdapter(createNavAdapter());
 registerAdapter(createAdzunaAdapter());
