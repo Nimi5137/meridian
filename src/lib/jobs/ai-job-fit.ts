@@ -42,7 +42,7 @@ const CATEGORY_WEIGHTS: Record<z.infer<typeof categorySchema>, number> = {
 };
 
 function normalizeEvidence(value: string): string {
-  return value.toLocaleLowerCase().replace(/\\s+/g, ' ').trim();
+  return value.toLocaleLowerCase().replace(/\s+/g, ' ').trim();
 }
 
 function clamp(value: number, min: number, max: number): number {
