@@ -71,7 +71,7 @@ function mapEmploymentType(value: unknown): string | undefined {
     ? value
     : firstString(concept?.label ?? concept?.name ?? concept?.value);
   if (!label) return undefined;
-  const key = label.trim().toLowerCase().replace(/[\\s-]+/g, '_');
+  const key = label.trim().toLowerCase().replace(/[\s-]+/g, '_');
   const map: Record<string, string> = {
     permanent: 'full_time',
     tillsvidare: 'full_time',
