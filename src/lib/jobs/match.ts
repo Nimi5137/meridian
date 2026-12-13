@@ -2229,7 +2229,7 @@ export function applyEvidenceSufficiencyGuard(input: {
     );
   });
   const lowSignal = signal === 'low_signal' || (requirements.length > 0 && !hasQualContent);
-  const { cap, reasons } = computeScoreCap({
+  const computed = computeScoreCap({
     contradictedMandatory,
     unverifiedMandatory,
     contradictedClaims,
@@ -2238,6 +2238,14 @@ export function applyEvidenceSufficiencyGuard(input: {
     insufficient: signal === 'insufficient',
     lowSignal,
   });
+  // No extracted requirements means there is no evidence on which to award
+  // fit points. Never let a sparse/empty job description inherit the model's
+  // optimistic raw score.
+  const noAssessableRequirements = requirements.length === 0;
+  const cap = noAssessableRequirements ? 0 : computed.cap;
+  const reasons = noAssessableRequirements
+    ? [...computed.reasons, 'No assessable job requirements were extracted; a fit score cannot be established.']
+    : computed.reasons;
 
   const score = Math.max(0, Math.min(analysis.score ?? 0, cap));
 
