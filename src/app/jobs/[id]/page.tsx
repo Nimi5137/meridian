@@ -230,7 +230,7 @@ export default async function JobDetail({ params, searchParams }: { params: Prom
                 <h3>Qualification assessment</h3>
                 {fitScore !== null && <div className="match-score">{fitScore}<span>/ 100 fit</span></div>}
                 {confidenceScore !== null && <p className="match-disclaimer">Evidence confidence: {confidenceScore}%. This reflects how much of the job requirements and candidate evidence could be verified.</p>}
-                <p className="match-disclaimer">Fit measures evidence-backed alignment with the role, not the probability of an interview or offer. Verify important requirements with the employer.</p>
+                <p className="match-disclaimer">Deterministic status — fit measures evidence-backed alignment with the role, not the probability of an interview or offer. Verify important requirements with the employer.</p>
                 {stale && <div className="alert">Your profile or listing changed since this analysis. Re-analyze for a current assessment.</div>}
                 {!aiScored && parsed.data.deterministicSummary && (
                   <div className="deterministic-summary">
