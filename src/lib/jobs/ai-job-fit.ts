@@ -141,26 +141,41 @@ export function scoreAiJobFit(input: {
     group.push(item);
     groups.set(item.category, group);
   }
-  const activeCategoryWeight = [...groups.keys()].reduce(
-    (sum, category) => sum + CATEGORY_WEIGHTS[category as keyof typeof CATEGORY_WEIGHTS], 0,
+  // Unknown is not a failure and is not a success: exclude it from the fit
+  // denominator, but let it reduce confidence. If nothing is assessable, fit
+  // remains 0 rather than manufacturing a perfect score.
+  const assessedGroups = [...groups.entries()].map(([category, items]) => ({
+    category,
+    items,
+    assessedItems: items.filter((item) => item.status !== 'UNKNOWN'),
+  }));
+  const activeCategoryWeight = assessedGroups.reduce(
+    (sum, group) => sum + (group.assessedItems.length
+      ? CATEGORY_WEIGHTS[group.category as keyof typeof CATEGORY_WEIGHTS]
+      : 0),
+    0,
   );
-  const components = [...groups.entries()].map(([category, items]) => {
-    const total = items.reduce((sum, item) => sum + item.weight, 0);
+  const components = assessedGroups.map(({ category, items, assessedItems }) => {
+    const total = assessedItems.reduce((sum, item) => sum + item.weight, 0);
     const value = total > 0
-      ? Math.round(items.reduce((sum, item) => sum + item.matchScore * item.weight, 0) / total)
+      ? Math.round(assessedItems.reduce((sum, item) => sum + item.matchScore * item.weight, 0) / total)
       : 0;
-    const weight = CATEGORY_WEIGHTS[category as keyof typeof CATEGORY_WEIGHTS] / activeCategoryWeight;
+    const weight = total > 0 && activeCategoryWeight > 0
+      ? CATEGORY_WEIGHTS[category as keyof typeof CATEGORY_WEIGHTS] / activeCategoryWeight
+      : 0;
     return {
       name: category.charAt(0).toUpperCase() + category.slice(1),
       value,
       max: 100,
       weight,
-      note: `${items.filter((item) => item.status === 'MET').length} met, ${items.filter((item) => item.status === 'PARTIAL').length} partially met, ${items.filter((item) => item.status === 'NOT_MET').length} not met, ${items.filter((item) => item.status === 'UNKNOWN').length} unknown.`,
+      note: `${items.filter((item) => item.status === 'MET').length} met, ${items.filter((item) => item.status === 'PARTIAL').length} partially met, ${items.filter((item) => item.status === 'NOT_MET').length} not met, ${items.filter((item) => item.status === 'UNKNOWN').length} unknown. Unknown requirements are excluded from fit and lower confidence.`,
     };
   });
-  const fitScore = clamp(Math.round(
-    components.reduce((sum, component) => sum + component.value * component.weight, 0),
-  ), 0, 100);
+  const fitScore = activeCategoryWeight > 0
+    ? clamp(Math.round(
+        components.reduce((sum, component) => sum + component.value * component.weight, 0),
+      ), 0, 100)
+    : 0;
 
   const totalWeight = checked.reduce((sum, item) => sum + item.weight, 0);
   const evidencedWeight = checked
