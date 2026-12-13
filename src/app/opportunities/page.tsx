@@ -189,7 +189,9 @@ function CentralJobTags({ intelligence }: { intelligence: CentralJobIntelligence
 }
 
 function FeedCardView({ card }: { card: FeedCard }) {
-  const hasPersonalScore = !!card.eligibility && card.eligibility.centralJobEvaluation.requirementCount > 0;
+  const hasPersonalScore = !!card.eligibility &&
+    card.eligibility.centralJobEvaluation.requirementCount > 0 &&
+    card.eligibility.centralJobEvaluation.confidence >= 0.75;
   return (
     <article className="feed-card">
       <div className="feed-card-head">
@@ -213,7 +215,9 @@ function FeedCardView({ card }: { card: FeedCard }) {
       ) : (
         <p className="feed-unassessed">
           {card.centralIntelligence
-            ? 'The central AI evaluation found no assessable requirements, so Meridian will not invent a personal fit score.'
+            ? card.centralIntelligence.requirements.length === 0
+              ? 'The central AI evaluation found no assessable requirements, so Meridian will not invent a personal fit score.'
+              : 'The central AI evaluation is not yet sufficiently complete to produce a reliable personal fit score. This stays in All opportunities.'
             : 'Central AI job evaluation is pending. This opportunity remains visible in All opportunities; no unsupported fit score is shown.'}
         </p>
       )}
@@ -480,7 +484,9 @@ export default async function Opportunities({
       card.eligibility?.eligibility ?? null,
       card.saved,
       appliedIds.has(card.job_id),
-      Boolean(card.centralIntelligence && card.centralIntelligence.requirements.length > 0),
+      Boolean(card.centralIntelligence &&
+        card.centralIntelligence.requirements.length > 0 &&
+        card.centralIntelligence.jobCoverageConfidence >= 0.75),
     ),
   }));
 
