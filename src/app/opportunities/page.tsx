@@ -31,6 +31,7 @@ type PersonalEligibility = EligibilityResult & {
   scoringMethod: 'central_ai_personal_v1';
   centralJobEvaluation: {
     status: 'ready';
+    requirementCount: number;
     confidence: number;
     jobFamily: string;
     industryTags: string[];
@@ -188,7 +189,7 @@ function CentralJobTags({ intelligence }: { intelligence: CentralJobIntelligence
 }
 
 function FeedCardView({ card }: { card: FeedCard }) {
-  const hasPersonalScore = !!card.eligibility && card.eligibility.requirements.length > 0;
+  const hasPersonalScore = !!card.eligibility && card.eligibility.centralJobEvaluation.requirementCount > 0;
   return (
     <article className="feed-card">
       <div className="feed-card-head">
@@ -460,6 +461,7 @@ export default async function Opportunities({
         scoringMethod: 'central_ai_personal_v1',
         centralJobEvaluation: {
           status: 'ready',
+          requirementCount: centralIntelligence.requirements.length,
           confidence: centralIntelligence.jobCoverageConfidence,
           jobFamily: centralIntelligence.job_family,
           industryTags: centralIntelligence.industry_tags,
