@@ -330,7 +330,7 @@ async function runEnrichment(
       model: outcome.ok ? outcome.model : prior?.model ?? 'unknown',
       degraded: outcome.degraded,
       central_intelligence: outcome.ok
-        ? outcome.value.central_intelligence
+        ? outcome.value.central_intelligence ?? prior?.central_intelligence
         : prior?.central_intelligence,
     };
     r.enrichment = state;
