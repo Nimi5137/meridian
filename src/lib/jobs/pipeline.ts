@@ -329,6 +329,9 @@ async function runEnrichment(
       provider: outcome.ok ? outcome.provider : prior?.provider ?? 'unknown',
       model: outcome.ok ? outcome.model : prior?.model ?? 'unknown',
       degraded: outcome.degraded,
+      central_intelligence: outcome.ok
+        ? outcome.value.central_intelligence
+        : prior?.central_intelligence,
     };
     r.enrichment = state;
     await store.upsert(r);
