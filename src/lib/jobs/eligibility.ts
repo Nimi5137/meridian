@@ -567,7 +567,7 @@ export function assessEligibility(input: EligibilityInput): EligibilityResult {
     eligibility = 'NOT_QUALIFIED';
   } else if (mandatoryUnknown.length > 0 || mandatoryUnassessed.length > 0 || unassessedMandatory.length > 0) {
     eligibility = 'NEEDS_REVIEW';
-  } else if (mandatory.length === 0 && requirementsOut.filter((r) => r.kind === 'preferred').length === 0) {
+  } else if (requirements.length === 0 && coverage.unassessedCount === 0) {
     // Nothing was extracted at all: a description with no assessable
     // requirements cannot support a definitive qualified verdict. This is the
     // vacuous-qualification guard — the design rule requires that incomplete
