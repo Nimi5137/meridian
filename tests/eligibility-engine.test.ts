@@ -100,6 +100,14 @@ const FULL_PROFILE = profileWith({
 });
 
 describe('eligibility: qualified, not qualified, needs review', () => {
+  it('does not award a perfect score when no requirements can be extracted', () => {
+    const result = assessEligibility(inputFor('Join our growing team. We offer a competitive salary.', emptyProfile()));
+    expect(result.fitScore).toBe(0);
+    expect(result.confidenceScore).toBe(0);
+    expect(result.eligibility).toBe('NEEDS_REVIEW');
+    expect(result.extractionComplete).toBe(false);
+  });
+
   it('returns QUALIFIED when every mandatory requirement is satisfied', () => {
     const result = assessEligibility(
       inputFor(
