@@ -114,6 +114,29 @@ describe('AI evidence-based job-fit scoring', () => {
     expect(result.fitScore).toBeLessThan(100);
   });
 
+  it('keeps unknown requirements neutral in fit while reducing confidence and requiring review', () => {
+    const result = scoreAiJobFit({
+      description: 'Python backend experience required. Kubernetes experience required.',
+      candidateEvidenceText: JSON.stringify(candidate),
+      assessment: assessment([
+        pythonRequirement,
+        {
+          ...pythonRequirement,
+          text: 'Kubernetes experience',
+          status: 'UNKNOWN',
+          matchScore: 0,
+          candidateEvidenceQuote: null,
+          jobEvidenceQuote: 'Kubernetes experience required',
+          rationale: 'No Kubernetes evidence is recorded in the profile.',
+          confidence: 0.9,
+        },
+      ]),
+    });
+    expect(result.fitScore).toBe(100);
+    expect(result.confidenceScore).toBeLessThan(100);
+    expect(result.eligibility).toBe('NEEDS_REVIEW');
+  });
+
   it('reduces confidence when the model reports incomplete job-description coverage', () => {
     const full = scoreAiJobFit({
       description: 'Python backend experience required',
