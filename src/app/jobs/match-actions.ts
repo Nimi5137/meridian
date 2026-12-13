@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { requireUser } from '@/lib/auth';
+import { adminClient } from '@/lib/supabase/admin';
 import { buildCandidateEvidence } from '@/lib/jobs/match';
 import {
   buildMatchResult,
@@ -64,7 +65,7 @@ export async function analyzeMatch(form: FormData) {
 
   // This is a shared job-level extraction. It receives no user profile data and
   // is cached by job id + description hash for reuse by every user.
-  const central = await ensureCentralJobIntelligence({
+  const central = await ensureCentralJobIntelligence(adminClient(), {
     id: job.data.id,
     title: job.data.title,
     company: job.data.company,
