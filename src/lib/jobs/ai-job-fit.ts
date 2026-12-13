@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 const categorySchema = z.enum([
   'skill', 'experience', 'responsibility', 'education', 'license',
-  'language', 'location', 'constraint', 'other',
+  'language', 'location', 'work_preference', 'employment_type', 'compensation', 'industry', 'seniority', 'constraint', 'other',
 ]);
 
 export const aiMatchSchema = z.object({
@@ -36,7 +36,12 @@ const CATEGORY_WEIGHTS: Record<z.infer<typeof categorySchema>, number> = {
   education: 10,
   license: 10,
   language: 10,
-  location: 5,
+  location: 4,
+  work_preference: 3,
+  employment_type: 2,
+  compensation: 2,
+  industry: 10,
+  seniority: 10,
   constraint: 5,
   other: 5,
 };
@@ -161,9 +166,13 @@ export function scoreAiJobFit(input: {
   const evidencedWeight = checked
     .filter((item) => item.status !== 'UNKNOWN')
     .reduce((sum, item) => sum + item.weight, 0);
+  const modelConfidence = totalWeight
+    ? checked.reduce((sum, item) => sum + item.confidence * item.weight, 0) / totalWeight
+    : 0;
   const confidenceScore = Math.round(
     (totalWeight ? evidencedWeight / totalWeight : 0) *
-    assessment.jobCoverageConfidence * 100,
+    assessment.jobCoverageConfidence *
+    modelConfidence * 100,
   );
 
   const mandatory = checked.filter((item) => item.mandatory);
