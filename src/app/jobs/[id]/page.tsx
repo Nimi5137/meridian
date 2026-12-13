@@ -180,8 +180,10 @@ export default async function JobDetail({ params, searchParams }: { params: Prom
     : null;
   const aiScored = storedEligibility?.scoringMethod === 'ai_evidence_weighted_v1' ||
     storedEligibility?.scoringMethod === 'central_ai_personal_v1';
-  const hasCentralRequirements = !centralEvaluation ||
-    Number(centralEvaluation.requirementCount ?? 0) > 0;
+  const hasCentralRequirements = !centralEvaluation || (
+    Number(centralEvaluation.requirementCount ?? 0) > 0 &&
+    Number(centralEvaluation.confidence ?? 0) >= 0.75
+  );
   const fitScore = aiScored && !hasCentralRequirements
     ? null
     : typeof storedEligibility?.fitScore === 'number'
