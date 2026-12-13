@@ -180,16 +180,17 @@ export default async function JobDetail({ params, searchParams }: { params: Prom
     : null;
   const aiScored = storedEligibility?.scoringMethod === 'ai_evidence_weighted_v1' ||
     storedEligibility?.scoringMethod === 'central_ai_personal_v1';
+  const legacyScoreNeedsRefresh = !!storedEligibility && !aiScored;
   const hasCentralRequirements = !centralEvaluation || (
     Number(centralEvaluation.requirementCount ?? 0) > 0 &&
     Number(centralEvaluation.confidence ?? 0) >= 0.85
   );
-  const fitScore = aiScored && !hasCentralRequirements
+  const fitScore = legacyScoreNeedsRefresh || (aiScored && !hasCentralRequirements)
     ? null
     : typeof storedEligibility?.fitScore === 'number'
       ? storedEligibility.fitScore
       : parsed?.success ? parsed.data.score : null;
-  const confidenceScore = aiScored && !hasCentralRequirements
+  const confidenceScore = legacyScoreNeedsRefresh || (aiScored && !hasCentralRequirements)
     ? null
     : typeof storedEligibility?.confidenceScore === 'number'
       ? storedEligibility.confidenceScore
@@ -244,6 +245,12 @@ export default async function JobDetail({ params, searchParams }: { params: Prom
                 {fitScore !== null && <div className="match-score">{fitScore}<span>/ 100 fit</span></div>}
                 {confidenceScore !== null && <p className="match-disclaimer">Evidence confidence: {confidenceScore}%. This reflects how much of the job requirements and candidate evidence could be verified.</p>}
                 <p className="match-disclaimer">Deterministic status — fit measures evidence-backed alignment with the role, not the probability of an interview or offer. Verify important requirements with the employer.</p>
+                {legacyScoreNeedsRefresh && (
+                  <div className="alert">
+                    This saved result uses the previous scoring model and is no longer shown as a current fit score.
+                    Re-analyze to calculate your personal fit from the shared AI job evaluation.
+                  </div>
+                )}
                 {stale && <div className="alert">Your profile or listing changed since this analysis. Re-analyze for a current assessment.</div>}
                 {!aiScored && parsed.data.deterministicSummary && (
                   <div className="deterministic-summary">
