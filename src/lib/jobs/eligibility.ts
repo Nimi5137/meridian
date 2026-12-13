@@ -634,11 +634,9 @@ export function assessEligibility(input: EligibilityInput): EligibilityResult {
       name: 'Mandatory requirements',
       value: mandatoryScore,
       baseWeight: assessedMandatory.length > 0 ? 0.6 : 0,
-      note: disqualifying > 0
-        ? 'A mandatory requirement is contradicted or not satisfied, so this dimension scores 0.'
-        : assessedMandatory.length > 0
-          ? `${satisfiedMandatory} of ${assessedMandatory.length} assessed mandatory requirement(s) satisfied; unknown requirements are excluded from fit.`
-          : 'No mandatory requirements have enough evidence to score this dimension.',
+      note: assessedMandatory.length > 0
+        ? `${satisfiedMandatory} of ${assessedMandatory.length} assessed mandatory requirement(s) satisfied; fit is importance-weighted and unknown requirements are excluded.`
+        : 'No mandatory requirements have enough evidence to score this dimension.',
     },
     {
       name: 'Preferred requirements',
