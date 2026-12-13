@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { z } from 'zod';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { aiForTask, generateStructured } from '@/lib/ai/service';
 import { adminClient } from '@/lib/supabase/admin';
 import { contentHash } from './enrichment';
@@ -94,7 +95,7 @@ export async function ensureCentralJobIntelligence(job: {
   }
   const cleanDescription = (job.description ?? '').replace(/<[^>]*>/g, ' ').trim();
   const hash = contentHash(cleanDescription);
-  const db = adminClient() as any;
+  const db = adminClient();
   const readCurrent = async () => {
     const { data, error } = await db
       .from('job_enrichments')
@@ -257,9 +258,7 @@ export async function ensureCentralJobIntelligence(job: {
 }
 
 /** Read-only helper used by the opportunities feed; it never triggers AI. */
-export async function readCentralJobIntelligence(db: {
-  from(table: string): any;
-}, jobIds: string[], descriptions: Map<string, string>) {
+export async function readCentralJobIntelligence(db: SupabaseClient, jobIds: string[], descriptions: Map<string, string>) {
   if (!jobIds.length) return new Map<string, CentralJobIntelligence>();
   const { data, error } = await db
     .from('job_enrichments')
