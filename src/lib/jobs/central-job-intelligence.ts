@@ -71,6 +71,7 @@ export function toEligibilityRequirements(value: CentralJobIntelligence): Extrac
     text: requirement.text,
     quote: requirement.quote,
     context: requirement.context || undefined,
+    importance: requirement.importance,
     ambiguous: false,
   }));
 }
