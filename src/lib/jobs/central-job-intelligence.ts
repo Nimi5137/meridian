@@ -12,6 +12,7 @@ import {
 } from './central-job-intelligence-schema';
 
 export { centralJobIntelligenceSchema };
+export type { CentralJobIntelligence };
 
 export type CentralIntelligenceResult =
   | { status: 'ready'; value: CentralJobIntelligence; provider: string; model: string; contentHash: string }
