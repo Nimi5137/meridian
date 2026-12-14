@@ -30,6 +30,7 @@ vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 
 import { askCareerAgent } from '../src/app/agent/agent-actions';
 import { AGENT_SYSTEM_PROMPT } from '../src/app/agent/agent-prompt';
+import { CAREER_AGENT_QUESTION_MAX_LENGTH } from '../src/app/agent/agent-constants';
 
 /** A chainable mock Supabase client with configurable RPC handlers and
  * per-table query responses. */
@@ -166,6 +167,36 @@ describe('askCareerAgent — durable conversation history', () => {
     expect(appendCalls[0].p_text).toBe('Am I qualified for senior roles?');
     expect(appendCalls[1].p_role).toBe('agent');
     expect(appendCalls[1].p_grounding).toBeTypeOf('object');
+  });
+
+  it('accepts and preserves a question at the 10,000-character limit', async () => {
+    const { appendCalls } = setup({ priorMessages: [] });
+    const longQuestion = 'A'.repeat(CAREER_AGENT_QUESTION_MAX_LENGTH);
+
+    const state = await askCareerAgent(
+      { turns: [], message: '', aiConfigured: true },
+      formWith(longQuestion),
+    );
+
+    expect(state.message).toBe('');
+    expect(state.turns[1].text).toBe('Based on your profile, you satisfy the mandatory requirements.');
+    const request = m.runAiTask.mock.calls.at(-1)?.[3] as { prompt: string };
+    expect(request.prompt).toContain(longQuestion);
+    expect(appendCalls[0].p_text).toBe(longQuestion);
+  });
+
+  it('rejects questions longer than 10,000 characters with a clear validation message', async () => {
+    const { appendCalls } = setup({ priorMessages: [] });
+    const tooLongQuestion = 'A'.repeat(CAREER_AGENT_QUESTION_MAX_LENGTH + 1);
+
+    const state = await askCareerAgent(
+      { turns: [], message: '', aiConfigured: true },
+      formWith(tooLongQuestion),
+    );
+
+    expect(state.message).toContain('10,000 characters or fewer');
+    expect(m.runAiTask).not.toHaveBeenCalled();
+    expect(appendCalls).toHaveLength(0);
   });
 
   it('uses career-entry records and removes a duplicate grounding footer', async () => {
