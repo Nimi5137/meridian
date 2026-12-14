@@ -127,6 +127,9 @@ async function loadActiveModelPricing(db: SupabaseClient, provider: Provider, mo
     throw new Error(`AI pricing is not configured for ${provider}/${model}. Ask an administrator to configure this model before using it.`);
   }
   const row = data as { input_usd_per_million?: unknown; output_usd_per_million?: unknown };
+  if (row.input_usd_per_million == null || row.output_usd_per_million == null) {
+    throw new Error(`AI pricing is incomplete for ${provider}/${model}.`);
+  }
   const inputUsdPerMillion = Number(row.input_usd_per_million);
   const outputUsdPerMillion = Number(row.output_usd_per_million);
   if (!Number.isFinite(inputUsdPerMillion) || inputUsdPerMillion < 0 ||
