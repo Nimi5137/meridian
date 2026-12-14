@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { aiForTask, generateStructured } from '../ai/service';
+import { generateStructuredWithFailover } from '../ai/failover';
 import { contentHash } from './enrichment';
 import { assertAiEnrichmentAllowed } from './ai-policy';
 import type { ExtractedRequirement, QualificationCategory } from './match';
@@ -143,7 +143,9 @@ export async function ensureCentralJobIntelligence(db: SupabaseClient, job: {
   }
 
   const now = new Date();
-  const staleBefore = new Date(now.getTime() - 10 * 60 * 1000).toISOString();
+  // Failed attempts are retried after a short cooldown; the evaluator itself
+  // now uses schema-constrained output and serialized requests to avoid bursts.
+  const staleBefore = new Date(now.getTime() - 2 * 60 * 1000).toISOString();
   let claimId: string | null = null;
 
   if (!current) {
@@ -209,15 +211,17 @@ export async function ensureCentralJobIntelligence(db: SupabaseClient, job: {
   }
 
   try {
-    const config = aiForTask('extraction');
-    const output = await generateStructured(
-      config.adapter,
+    const output = await generateStructuredWithFailover(
+      db,
+      'extraction',
       {
         system: SYSTEM_PROMPT,
-        prompt: `JOB TITLE: ${job.title}\nEMPLOYER: ${job.company}\nLOCATION: ${job.location}\nSOURCE DESCRIPTION:\n${cleanDescription.slice(0, 60_000)}`,
+        prompt: `JOB TITLE: ${job.title}\\nEMPLOYER: ${job.company}\\nLOCATION: ${job.location}\\nSOURCE DESCRIPTION:\\n${cleanDescription.slice(0, 60_000)}`,
         maxTokens: 5000,
+        schemaName: 'central_job_intelligence',
       },
       centralJobIntelligenceSchema,
+      { attemptsPerProvider: 2, maxProviders: 3, backoffBaseMs: 1200 },
     );
 
     const value = centralJobIntelligenceSchema.parse(output.value);
@@ -237,8 +241,8 @@ export async function ensureCentralJobIntelligence(db: SupabaseClient, job: {
     const { error } = await db
       .from('job_enrichments')
       .update({
-        provider: config.provider,
-        model: config.model,
+        provider: output.result.provider,
+        model: output.result.model,
         degraded: false,
         quality_ok: true,
         payload: { central_intelligence: grounded },
@@ -250,8 +254,8 @@ export async function ensureCentralJobIntelligence(db: SupabaseClient, job: {
     return {
       status: 'ready',
       value: grounded,
-      provider: config.provider,
-      model: config.model,
+      provider: output.result.provider,
+      model: output.result.model,
       contentHash: hash,
     };
   } catch (error) {
