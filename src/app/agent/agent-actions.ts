@@ -152,7 +152,7 @@ export async function askCareerAgent(
       .limit(51),
     db
       .from('job_matches')
-      .select('job_id,eligibility,profile_updated_at,job_verified_at,job_content_hash,jobs(id,title,company,location,last_verified_at,content_hash)')
+      .select('job_id,eligibility,profile_updated_at,job_verified_at,job_snapshot_hash,jobs(id,title,company,location,last_verified_at,listing_snapshot_hash)')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false })
       .limit(20),
