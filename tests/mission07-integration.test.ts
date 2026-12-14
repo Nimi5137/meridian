@@ -581,6 +581,13 @@ describe('Mission007 analyzeMatch action', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetDb();
+    tables['profile_field_sources'] = {
+      data: [
+        { field: 'summary', review_state: 'accepted', verification_level: 'user_confirmed' },
+        { field: 'skills', review_state: 'accepted', verification_level: 'user_confirmed' },
+      ],
+      error: null,
+    };
     m.requireUser.mockResolvedValue(authed());
     m.revalidate.mockReturnValue(undefined);
     m.hasAiAccess.mockResolvedValue(false);
