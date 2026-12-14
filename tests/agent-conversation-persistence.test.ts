@@ -61,6 +61,11 @@ function mockDb(opts: {
         else if (table === 'career_entries') data = opts.entriesData ?? [];
         else if (table === 'job_matches') data = opts.matchesData ?? [];
         else if (table === 'agent_messages') data = [...(opts.priorMessages ?? [])].reverse();
+        else if (table === 'profile_field_sources') data = [
+          'full_name','headline','location','summary','skills','desired_roles','work_preferences',
+          'languages','licenses','certifications','work_authorization','employment_preferences',
+          'salary_expectations','career_goals','additional_qualifications',
+        ].map((field) => ({ field, review_state: 'accepted', verification_level: 'user_confirmed' }));
         resolve({ data, error: null });
       }),
     };
@@ -209,6 +214,8 @@ describe('askCareerAgent — durable conversation history', () => {
         start_date: '2022-01-01',
         end_date: null,
         description: 'Updated and checked geographic records.',
+        review_state: 'accepted',
+        verification_level: 'user_confirmed',
       }],
       aiText:
         'Your profile records a Map technician role at Maps GmbH.\n\n' +
