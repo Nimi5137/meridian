@@ -1,0 +1,101 @@
+/**
+ * Canonical provenance vocabulary for candidate profile facts.
+ *
+ * A source describes where a value came from. Review state describes whether
+ * the candidate accepted the proposed value. Verification level describes
+ * what has actually been checked. These are deliberately separate: a user
+ * confirming a CV extraction does not make it independently verified.
+ *
+ * This contract is introduced before the persistence migration so profile,
+ * CV-import and Career Agent code can converge on one vocabulary.
+ */
+export const PROFILE_FACT_SOURCES = [
+  'manual',
+  'cv_import',
+  'conversation_proposal',
+  'external_source',
+  'inferred',
+  'unknown',
+] as const;
+
+export type ProfileFactSource = (typeof PROFILE_FACT_SOURCES)[number];
+
+export const PROFILE_REVIEW_STATES = ['pending', 'accepted', 'rejected'] as const;
+export type ProfileReviewState = (typeof PROFILE_REVIEW_STATES)[number];
+
+export const PROFILE_VERIFICATION_LEVELS = [
+  'unverified',
+  'user_confirmed',
+  'independently_verified',
+] as const;
+export type ProfileVerificationLevel = (typeof PROFILE_VERIFICATION_LEVELS)[number];
+
+export interface ProfileFactEvidence {
+  /** Stable identifier of the source record, e.g. CV ID or conversation message ID. */
+  sourceId?: string;
+  /** Short excerpt supporting the fact; never use the entire source document. */
+  excerpt?: string;
+  /** Extractor/model version when AI produced the proposal. */
+  extractorVersion?: string;
+}
+
+export interface ProfileFactProvenance {
+  source: ProfileFactSource;
+  reviewState: ProfileReviewState;
+  verification: ProfileVerificationLevel;
+  /** Model confidence is informational, never proof of truth. */
+  confidence?: number;
+  evidence?: ProfileFactEvidence;
+}
+
+/** New AI-derived facts are always pending and unverified until reviewed. */
+export function proposedProfileFact(
+  source: Extract<ProfileFactSource, 'cv_import' | 'conversation_proposal' | 'inferred'>,
+  options: { confidence?: number; evidence?: ProfileFactEvidence } = {},
+): ProfileFactProvenance {
+  const confidence =
+    typeof options.confidence === 'number' && Number.isFinite(options.confidence)
+      ? Math.min(1, Math.max(0, options.confidence))
+      : undefined;
+  return {
+    source,
+    reviewState: 'pending',
+    verification: 'unverified',
+    ...(confidence === undefined ? {} : { confidence }),
+    ...(options.evidence ? { evidence: options.evidence } : {}),
+  };
+}
+
+/** User acceptance changes review state, not independent-verification status. */
+export function acceptProfileFact(
+  provenance: ProfileFactProvenance,
+): ProfileFactProvenance {
+  return {
+    ...provenance,
+    reviewState: 'accepted',
+    verification:
+      provenance.verification === 'independently_verified'
+        ? 'independently_verified'
+        : 'user_confirmed',
+  };
+}
+
+/** A fact can be shown as candidate-confirmed without claiming external proof. */
+export function isCandidateConfirmedFact(
+  provenance: ProfileFactProvenance,
+): boolean {
+  return (
+    provenance.reviewState === 'accepted' &&
+    provenance.verification !== 'unverified'
+  );
+}
+
+/** Only an independent verification process may set this state. */
+export function isIndependentlyVerifiedFact(
+  provenance: ProfileFactProvenance,
+): boolean {
+  return (
+    provenance.reviewState === 'accepted' &&
+    provenance.verification === 'independently_verified'
+  );
+}
