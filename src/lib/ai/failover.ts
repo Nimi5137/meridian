@@ -256,7 +256,7 @@ export async function generateStructuredWithFailover<T>(
   delete jsonSchema.$schema;
   const suffixed: GenerateRequest = {
     ...request,
-    system: `${request.system}\\nReturn only a valid JSON object that exactly follows the supplied schema. Do not include markdown or extra fields.`,
+    system: `${request.system}\nReturn only a valid JSON object that exactly follows the supplied schema. Do not include markdown or extra fields.`,
     jsonSchema,
     schemaName: request.schemaName || `${task}_structured_response`,
   };
