@@ -2,6 +2,7 @@
 import { useActionState, useState } from 'react';
 import { ArrowRight, Plus, Trash2 } from 'lucide-react';
 import { saveProfileSections, type ProfileSectionsFormState } from '@/app/profile/profile-section-actions';
+import { confirmStructuredProfileSections, type ConfirmProfileFieldsState } from '@/app/profile/provenance-actions';
 import type {
   CandidateProfile,
   ProfileLicense,
@@ -41,6 +42,10 @@ export function ProfileSectionsForm({ initial, version, disabled, sources }: Pro
   const [state, form, pending] = useActionState<ProfileSectionsFormState, FormData>(
     saveProfileSections,
     { kind: 'idle', message: '', version },
+  );
+  const [confirmationState, confirmAction, confirming] = useActionState<ConfirmProfileFieldsState, FormData>(
+    confirmStructuredProfileSections,
+    { status: 'idle', message: '' },
   );
 
   const sourceStatus = (field: string) => {
@@ -311,6 +316,19 @@ export function ProfileSectionsForm({ initial, version, disabled, sources }: Pro
               }
             />
           </label>
+        </section>
+
+        <section className="panel form-section profile-confirmation">
+          <h3>Confirm your structured details.</h3>
+          <p>Review the languages, credentials, work authorization, preferences and goals above. Confirm the populated sections so Meridian can use them as your assertions. This does not independently verify them.</p>
+          {confirmationState.message && (
+            <div className={confirmationState.status === 'confirmed' ? 'alert' : 'alert error'} role={confirmationState.status === 'error' || confirmationState.status === 'conflict' ? 'alert' : 'status'}>
+              {confirmationState.message}
+            </div>
+          )}
+          <button className="button button-outline" type="submit" formAction={confirmAction} disabled={pending || disabled || confirming || !state.version}>
+            {confirming ? 'Confirming…' : 'I reviewed these sections — confirm for matching'}
+          </button>
         </section>
 
         <button className="button button-dark" type="submit" disabled={pending || disabled}>
