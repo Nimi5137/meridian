@@ -115,7 +115,28 @@ export function providerChain(task: UsageTask, env: Record<string, string | unde
   return chain;
 }
 
-/** Estimate the USD cost of a provider call. */
+/** Load the active price that the database will use for cost accounting. */
+async function loadActiveModelPricing(db: SupabaseClient, provider: Provider, model: string): Promise<Pricing> {
+  const { data, error } = await db
+    .from('active_ai_models')
+    .select('input_usd_per_million,output_usd_per_million')
+    .eq('provider', provider)
+    .eq('model', model)
+    .maybeSingle();
+  if (error || !data) {
+    throw new Error(`AI pricing is not configured for ${provider}/${model}. Ask an administrator to configure this model before using it.`);
+  }
+  const row = data as { input_usd_per_million?: unknown; output_usd_per_million?: unknown };
+  const inputUsdPerMillion = Number(row.input_usd_per_million);
+  const outputUsdPerMillion = Number(row.output_usd_per_million);
+  if (!Number.isFinite(inputUsdPerMillion) || inputUsdPerMillion < 0 ||
+      !Number.isFinite(outputUsdPerMillion) || outputUsdPerMillion < 0) {
+    throw new Error(`AI pricing is invalid for ${provider}/${model}.`);
+  }
+  return { inputUsdPerMillion, outputUsdPerMillion };
+}
+
+/** Estimate the USD cost of a provider call. Unknown models never default to zero. */
 export function estimateCostUsd(
   provider: Provider,
   model: string,
@@ -123,7 +144,11 @@ export function estimateCostUsd(
   outputTokens: number,
   pricing: Pricing | undefined = undefined,
 ): number {
-  const p = pricing ?? DEFAULT_PRICING[`${provider}/${model}`] ?? { inputUsdPerMillion: 0, outputUsdPerMillion: 0 };
+  const p = pricing ?? DEFAULT_PRICING[`${provider}/${model}`];
+  if (!p || !Number.isFinite(p.inputUsdPerMillion) || p.inputUsdPerMillion < 0 ||
+      !Number.isFinite(p.outputUsdPerMillion) || p.outputUsdPerMillion < 0) {
+    throw new Error(`AI pricing is not configured for ${provider}/${model}.`);
+  }
   const input = Math.max(0, Number.isFinite(inputTokens) ? inputTokens : 0);
   const output = Math.max(0, Number.isFinite(outputTokens) ? outputTokens : 0);
   return (p.inputUsdPerMillion * input + p.outputUsdPerMillion * output) / 1_000_000;
@@ -196,6 +221,13 @@ export async function generateWithFailover(
     const config = chain[i];
     for (let a = 0; a < attemptsPerProvider; a += 1) {
       if (abortOn.some((code) => lastError && lastError.includes(code))) break;
+      let pricing: Pricing;
+      try {
+        pricing = await loadActiveModelPricing(db, config.provider, config.model);
+      } catch (error) {
+        lastError = error instanceof Error ? error.message : 'AI pricing configuration is unavailable.';
+        break;
+      }
       step.attempted = true;
       attemptCount += 1;
       let adapter: Adapter | undefined;
@@ -213,7 +245,10 @@ export async function generateWithFailover(
       }
       try {
         const result = await adapter.generate(request);
-        const cost = estimateCostUsd(result.provider, result.model, result.inputTokens ?? 0, result.outputTokens ?? 0);
+        if (result.provider !== config.provider || result.model !== config.model) {
+          throw new Error('AI provider returned a model that does not match the priced configuration.');
+        }
+        const cost = estimateCostUsd(result.provider, result.model, result.inputTokens ?? 0, result.outputTokens ?? 0, pricing);
         step.succeeded = true;
         return { ...result, attempts: attemptCount, providerChain: trace, estimatedCostUsd: cost };
       } catch (error) {
@@ -265,6 +300,13 @@ export async function generateStructuredWithFailover<T>(
     const step = trace[i];
     const config = chain[i];
     for (let a = 0; a < attemptsPerProvider; a += 1) {
+      let pricing: Pricing;
+      try {
+        pricing = await loadActiveModelPricing(db, config.provider, config.model);
+      } catch (error) {
+        lastError = error instanceof Error ? error.message : 'AI pricing configuration is unavailable.';
+        break;
+      }
       step.attempted = true;
       attemptCount += 1;
       let adapter: Adapter | undefined;
@@ -290,7 +332,10 @@ export async function generateStructuredWithFailover<T>(
         }
         const parsed = schema.safeParse(json);
         if (!parsed.success) throw new Error('AI provider returned an invalid structured response.');
-        const cost = estimateCostUsd(result.provider, result.model, result.inputTokens ?? 0, result.outputTokens ?? 0);
+        if (result.provider !== config.provider || result.model !== config.model) {
+          throw new Error('AI provider returned a model that does not match the priced configuration.');
+        }
+        const cost = estimateCostUsd(result.provider, result.model, result.inputTokens ?? 0, result.outputTokens ?? 0, pricing);
         step.succeeded = true;
         return { value: parsed.data, result: { ...result, attempts: attemptCount, providerChain: trace, estimatedCostUsd: cost } };
       } catch (error) {
