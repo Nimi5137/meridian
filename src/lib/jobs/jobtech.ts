@@ -64,15 +64,25 @@ export interface JobtechAdapterOptions {
 
 /** Map JobTech employment-type codes to the normalized vocabulary. */
 function mapEmploymentType(value: unknown): string | undefined {
-  if (typeof value !== 'string' || !value.trim()) return undefined;
-  const key = value.trim().toLowerCase();
+  const concept = value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+  const label = typeof value === 'string'
+    ? value
+    : firstString(concept?.label ?? concept?.name ?? concept?.value);
+  if (!label) return undefined;
+  const key = label.trim().toLowerCase().replace(/[\s-]+/g, '_');
   const map: Record<string, string> = {
     permanent: 'full_time',
+    tillsvidare: 'full_time',
     fixed_term: 'contract',
     temporary: 'temporary',
     substitute: 'temporary',
+    vikariat: 'temporary',
     on_demand: 'contract',
     seasonal: 'temporary',
+    heltid: 'full_time',
+    deltid: 'part_time',
   };
   return map[key];
 }
@@ -83,7 +93,8 @@ function firstString(value: unknown): string | undefined {
 }
 
 function locationFromWorkplace(workplace: unknown): Record<string, unknown> {
-  if (!workplace || typeof workplace !== 'object' || Array.isArray(workplace)) return {};
+  if (Array.isArray(workplace)) return locationFromWorkplace(workplace[0]);
+  if (!workplace || typeof workplace !== 'object') return {};
   const w = workplace as Record<string, unknown>;
   return {
     country: firstString(w.country ?? w.countryCode ?? w.country_code),
@@ -94,7 +105,7 @@ function locationFromWorkplace(workplace: unknown): Record<string, unknown> {
   };
 }
 
-function mapHit(hit: unknown): RawListing | null {
+export function mapJobtechHit(hit: unknown, sourceId = 'jobtech'): RawListing | null {
   if (!hit || typeof hit !== 'object' || Array.isArray(hit)) return null;
   const h = hit as Record<string, unknown>;
   const id = firstString(h.id ?? h.ad_id ?? h.adId);
@@ -108,7 +119,9 @@ function mapHit(hit: unknown): RawListing | null {
       ? firstString((h.description as Record<string, unknown>).text)
       : firstString(h.description);
 
-  const location = locationFromWorkplace(h.workplace_address ?? h.workplace ?? h.location);
+  const location = locationFromWorkplace(
+    h.workplace_address ?? h.workplace_addresses ?? h.workplace ?? h.location,
+  );
   // Preserve the source location text even when structured fields are absent.
   if (!location.original) {
     const text = firstString(h.workplace_address_text ?? h.location_text ?? h.municipality);
@@ -119,17 +132,27 @@ function mapHit(hit: unknown): RawListing | null {
     // Bare provider id: normalizeListing prefixes the board itself when
     // building source_job_id (`${board}:${id}`).
     id,
-    url: firstString(h.url ?? h.webpage_url ?? h.application_url),
+    // The public Platsbanken ad page is the canonical user-facing source link.
+    // Keep the employer's actual application URL separately as source metadata.
+    url: firstString(h.webpage_url) ?? firstString(h.url) ?? firstString(h.application_url) ??
+      (h.application_details && typeof h.application_details === 'object'
+        ? firstString((h.application_details as Record<string, unknown>).url)
+        : undefined),
     title,
     company: firstString(employer.name) ?? '',
     location,
     description: description ?? '',
     postedAt: firstString(h.publication_date ?? h.published_at ?? h.publishedAt),
     last_verified_at: firstString(h.last_modified ?? h.updated_at ?? h.updatedAt),
-    source_id: 'jobtech',
+    source_id: sourceId,
   };
   // Preserve source-specific identifiers and metadata without inventing values.
   const meta: Record<string, unknown> = {};
+  const applicationDetails = h.application_details && typeof h.application_details === 'object'
+    ? h.application_details as Record<string, unknown>
+    : {};
+  const applicationUrl = firstString(applicationDetails.url ?? applicationDetails.application_url);
+  if (applicationUrl) meta.application_url = applicationUrl;
   const orgNumber = firstString(employer.organization_number ?? employer.organisation_number ?? employer.orgnr);
   if (orgNumber) meta.employer_org_number = orgNumber;
   const occupation = h.occupation && typeof h.occupation === 'object' ? (h.occupation as Record<string, unknown>) : {};
@@ -231,7 +254,7 @@ export function createJobtechAdapter(options: JobtechAdapterOptions = {}): Sourc
           }
           break;
         }
-        const raw = mapHit(hit);
+        const raw = mapJobtechHit(hit);
         if (!raw) {
           skipped += 1;
           continue;
