@@ -16,6 +16,16 @@ describe('AI gateway',()=>{
  ] as const)('rejects incomplete or unconfirmed %s output without leaking the content',async(provider,body)=>{const adapter=new HttpAdapter({provider,model:'model',key:'secret'},vi.fn().mockResolvedValue(new Response(JSON.stringify(body))));try{await adapter.generate({system:'',prompt:''});throw new Error('unexpected success');}catch(error){expect(String(error)).toContain('did not return a complete response');expect(String(error)).not.toContain('partial private content');}});
  it('omits Gemini thought parts instead of storing them as user-facing output',async()=>{const body={candidates:[{finishReason:'STOP',content:{parts:[{text:'internal thought',thought:true},{text:'Final answer'},{text:' continued',thought:false}]}}]};const adapter=new HttpAdapter({provider:'google',model:'model',key:'secret'},vi.fn().mockResolvedValue(new Response(JSON.stringify(body))));expect((await adapter.generate({system:'',prompt:''})).text).toBe('Final answer continued');});
  it('does not report a failed provider as successful',async()=>{const adapter=new HttpAdapter({provider:'groq',model:'x',key:'x'},vi.fn().mockResolvedValue(new Response('',{status:503})));await expect(adapter.generate({system:'',prompt:''})).rejects.toThrow('503');});
+ it('includes a bounded sanitized provider error message for invalid requests',async()=>{
+  const body={error:{message:'Unsupported schema keyword minLength. gsk_secret_must_not_leak'}};
+  const adapter=new HttpAdapter({provider:'groq',model:'openai/gpt-oss-20b',key:'secret'},vi.fn().mockResolvedValue(new Response(JSON.stringify(body),{status:400})));
+  try{await adapter.generate({system:'',prompt:'',jsonSchema:{type:'object'}});throw new Error('unexpected success');}
+  catch(error){
+   expect(String(error)).toContain('HTTP 400');
+   expect(String(error)).toContain('Unsupported schema keyword minLength');
+   expect(String(error)).not.toContain('gsk_secret_must_not_leak');
+  }
+ });
  it('sends strict JSON Schema to supported Groq GPT-OSS models',async()=>{
   const body={choices:[{finish_reason:'stop',message:{content:'{"score":7}'}}]};
   const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify(body)));
