@@ -73,24 +73,7 @@ export default async function Profile({
         disabled={!!error}
       />
 
-      <section className="panel form-section">
-        <div className="overline">YOUR LANGUAGES</div>
-        <h3>Languages and proficiency.</h3>
-        <p>These are the language levels Meridian uses when assessing opportunities. New levels suggested by Meridian are only saved after you confirm them.</p>
-        <p className="label-hint">{languageConfirmationLabel}</p>
-        {structuredProfile.languages.length ? (
-          <div className="profile-language-list">
-            {structuredProfile.languages.map((language) => (
-              <div className="original-row" key={language.language.toLowerCase()}>
-                <span><strong>{language.language}</strong></span>
-                <span className="profile-language-level">{language.level}</span>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="muted">No languages recorded yet. Tell Meridian about a language level and it can prepare an update for your confirmation.</p>
-        )}
-      </section>
+      <ProfileSectionsForm initial={structuredProfile} version={data?.updated_at || null} disabled={!!error} sources={sources.data || []} />
 
       <section className="panel form-section cv-upload">
         <div className="overline">YOUR CAREER STORY</div>
