@@ -101,6 +101,7 @@ function makeChain(table: string) {
     order: vi.fn(),
     limit: vi.fn(),
     maybeSingle: vi.fn(),
+    then: (resolve: (value: unknown) => unknown) => Promise.resolve(tables[table] ?? { data: [], error: null }).then(resolve),
     upsert: m.upsert,
   };
   call.select.mockReturnValue(call);
