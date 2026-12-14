@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   acceptProfileFact,
   isCandidateConfirmedFact,
+  isCandidateConfirmedStatus,
   isIndependentlyVerifiedFact,
   proposedProfileFact,
 } from '../src/lib/profile/provenance';
@@ -34,6 +35,14 @@ describe('profile fact provenance contract', () => {
       verification: 'independently_verified',
     });
     expect(isIndependentlyVerifiedFact(accepted)).toBe(true);
+  });
+
+  it('only admits accepted, confirmed persisted facts into matching', () => {
+    expect(isCandidateConfirmedStatus('accepted', 'user_confirmed')).toBe(true);
+    expect(isCandidateConfirmedStatus('accepted', 'independently_verified')).toBe(true);
+    expect(isCandidateConfirmedStatus('pending', 'user_confirmed')).toBe(false);
+    expect(isCandidateConfirmedStatus('accepted', 'unverified')).toBe(false);
+    expect(isCandidateConfirmedStatus('rejected', 'independently_verified')).toBe(false);
   });
 
   it('does not treat rejected facts as candidate-confirmed', () => {
