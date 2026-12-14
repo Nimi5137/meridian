@@ -18,7 +18,7 @@ import { Shell } from '@/components/Shell';
 import { saveJob } from '@/app/actions';
 import { assessEligibility, ELIGIBILITY_LABELS, type Eligibility, type EligibilityResult } from '@/lib/jobs/eligibility';
 import { buildCandidateEvidence } from '@/lib/jobs/match';
-import { profileFromRaw } from '@/lib/jobs/profile-model';
+import { buildFeedProfileEvidence } from '@/lib/jobs/feed-profile';
 import { readCentralJobIntelligence, toEligibilityRequirements, type CentralJobIntelligence } from '@/lib/jobs/central-job-intelligence';
 import {
   primaryCategory,
@@ -368,7 +368,7 @@ export default async function Opportunities({
     .eq('user_id', user.id)
     .maybeSingle();
 
-  const [matches, applications, jobs, profileResult, entriesResult] = await Promise.all([
+  const [matches, applications, jobs, profileResult, entriesResult, profileSourcesResult] = await Promise.all([
     db.from('job_matches')
       .select('job_id,created_at,jobs(id,title,company,location,source,listing_url,published_at,last_verified_at,description,active)')
       .eq('user_id', user.id)
@@ -382,10 +382,13 @@ export default async function Opportunities({
     allActiveJobsPromise,
     profileQuery,
     db.from('career_entries')
-      .select('kind,title,organization,start_date,end_date,description')
+      .select('kind,title,organization,start_date,end_date,description,review_state,verification_level')
       .eq('user_id', user.id)
       .order('start_date', { ascending: false, nullsFirst: false })
       .limit(51),
+    db.from('profile_field_sources')
+      .select('field,review_state,verification_level')
+      .eq('user_id', user.id),
   ]);
 
   const savedIds = new Set(
@@ -448,48 +451,13 @@ export default async function Opportunities({
   // scheduled ingestion worker, never by ordinary page views. This keeps
   // provider cost and latency out of the user's browse request.
 
-  const entries = entriesResult.data ?? [];
-  const profile = profileResult.data;
-  // A sparse or temporarily unavailable profile must not suppress the score
-  // for every job. Missing facts remain UNKNOWN inside assessEligibility,
-  // reduce evidence confidence, and never count as satisfied requirements.
-  // Cap the evidence input at 50 entries (the same bound as the profile UI),
-  // rather than making an entire feed unscorable.
-  const scoringEntries = entries.slice(0, 50);
-  const candidateEvidence = buildCandidateEvidence({
-    profile: { summary: profile?.summary ?? '', skills: profile?.skills ?? '' },
-    careerEntries: scoringEntries,
-  });
-  const candidateProfile = profileFromRaw({
-    ...(profile ?? {}),
-    experience: scoringEntries.filter((entry) => entry.kind === 'experience').map((entry) => ({
-      kind: 'experience' as const,
-      title: entry.title,
-      organization: entry.organization,
-      start_date: entry.start_date,
-      end_date: entry.end_date,
-      description: entry.description,
-      verified: true,
-    })),
-    education: scoringEntries.filter((entry) => entry.kind === 'education').map((entry) => ({
-      kind: 'education' as const,
-      title: entry.title,
-      organization: entry.organization,
-      start_date: entry.start_date,
-      end_date: entry.end_date,
-      description: entry.description,
-      verified: true,
-    })),
-  });
-
-  candidateProfile.certifications = [
-    ...candidateProfile.certifications,
-    ...scoringEntries.filter((entry) => entry.kind === 'certification').map((entry) => ({
-      name: entry.title,
-      expires_at: null,
-      verified: true,
-    })),
-  ];
+  // Only candidate-confirmed profile fields and career entries may affect a
+  // personal score. If provenance lookup fails, the builder fails closed.
+  const { candidateEvidence, candidateProfile } = buildFeedProfileEvidence(
+    (profileResult.data ?? null) as Record<string, unknown> | null,
+    profileSourcesResult.data ?? [],
+    entriesResult.data ?? [],
+  );
 
   const personalizedCards = cards.map((card): FeedCard => {
     const centralIntelligence = centralByJob.get(card.job_id) ?? null;
