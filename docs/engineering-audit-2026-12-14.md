@@ -53,12 +53,16 @@ Grok's maturity score of 36/100 is a subjective estimate, not a measured enginee
 5. **Malformed document claims could be treated as empty claims.** Approval must reject invalid claim metadata rather than defaulting to no assertions.
 6. **AI pricing had two sources of truth.** App estimates used a hard-coded list while DB records use `ai_model_configs`; unrecognised models were treated as free.
 7. **Request-time job extraction mixed platform work with browsing latency/cost.** A scheduled worker already exists; page rendering should remain read-only.
+
+9. **Usage finalization could fail open after a provider response.** The tracked adapter logged a failed `finish_ai_usage` write but still returned the AI result. The application could then use an output whose cost had not entered the ledger.
+
 8. **Spend cap is still a preflight check, not an atomic budget reservation.** Concurrent AI requests can all pass just below a cap and collectively overshoot. This remains a required follow-up for a strict hard cap.
 
 ## Fixes prepared on the audit branch
 
 - **Fail closed on quota errors.** An unreadable or malformed spend ledger now blocks generation instead of returning zero. The additive SQL migration grants the authenticated user access to their own spend total and denies cross-user reads.
 - **Require explicit AI model pricing.** Failover loads the active database pricing row for the exact provider/model before making each call, validates provider/model identity, and no longer silently prices unknown models at zero.
+- **Fail closed on usage finalization.** The tracked adapter now withholds a provider result if the successful usage record cannot be finalized; the regression test asserts this boundary.
 - **Fix quota bypass semantics.** `skipSpendCapCheck` now skips the preflight query itself.
 - **Preserve user text in prompts.** Replaced destructive phrase/whitespace sanitization with source-preserving untrusted-data framing and escaped delimiter characters. This is defence in depth, not a guarantee against prompt injection.
 - **Retain more conversation context.** Career Agent history is bounded to six turns and 4,000 characters per turn, retaining both the start and end of longer messages.
