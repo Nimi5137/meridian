@@ -26,30 +26,21 @@ describe('AI gateway',()=>{
   expect(request.reasoning_effort).toBe('low');
  });
  it('marks defaulted nested Zod keys required for Groq strict schemas',async()=>{
-  const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify({choices:[{finish_reason:'stop',message:{content:'{"outer":{"inner":"value"}}'}}]})));
+  const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify({
+   choices:[{finish_reason:'stop',message:{content:'{"summary":"","nested":{"inner":""}}'}}],
+  })));
   const adapter=new HttpAdapter({provider:'groq',model:'openai/gpt-oss-20b',key:'secret'},fetcher);
-  await adapter.generate({
-   system:'Return structured data',
-   prompt:'source',
-   jsonSchema:{
-    type:'object',
-    properties:{
-     summary:{type:'string',default:''},
-     nested:{
-      type:'object',
-      properties:{inner:{type:'string',default:''}},
-      additionalProperties:true,
-     },
-    },
-   },
-   schemaName:'nested_defaults',
+  const schema=z.object({
+   summary:z.string().default(''),
+   nested:z.object({inner:z.string().default('')}).default({inner:''}),
   });
+  await generateStructured(adapter,{system:'Return structured data',prompt:'source'},schema);
   const request=JSON.parse(String(fetcher.mock.calls[0][1]?.body));
-  const schema=request.response_format.json_schema.schema;
-  expect(schema.required).toEqual(['summary','nested']);
-  expect(schema.additionalProperties).toBe(false);
-  expect(schema.properties.nested.required).toEqual(['inner']);
-  expect(schema.properties.nested.additionalProperties).toBe(false);
+  const outputSchema=request.response_format.json_schema.schema;
+  expect(outputSchema.required).toEqual(['summary','nested']);
+  expect(outputSchema.additionalProperties).toBe(false);
+  expect(outputSchema.properties.nested.required).toEqual(['inner']);
+  expect(outputSchema.properties.nested.additionalProperties).toBe(false);
  });
  it('uses JSON object mode for Groq models without strict schema support',async()=>{
   const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify({choices:[{finish_reason:'stop',message:{content:'{"score":7}'}}]})));
