@@ -1,3 +1,5 @@
+# Meridian
+
 Meridian is an AI career agent intended to help working people find better opportunities and move with less friction.
 
 It is designed to understand a candidate's professional background and direction, discover and evaluate relevant roles, explain evidence-based fit, and prepare tailored application materials for the candidate to review. The current workflow keeps the candidate in control: documents are reviewed and external applications are submitted manually. Meridian does not autonomously submit applications.
