@@ -19,7 +19,7 @@ import {
 } from '@/lib/jobs/central-job-intelligence';
 import { notifyUser, notificationTemplates } from '@/lib/notifications/notifier';
 import { log } from '@/lib/logging';
-import { confirmedProfileFacts, isCandidateConfirmedStatus } from '@/lib/profile/provenance';
+import { applyProfileFieldProvenance, confirmedProfileFacts, isCandidateConfirmedStatus } from '@/lib/profile/provenance';
 
 /**
  * Personal matching uses the shared, centrally evaluated job intelligence.
@@ -34,7 +34,7 @@ export async function analyzeMatch(form: FormData) {
   if (!id.success) redirect('/jobs?error=Invalid%20job');
   const back = `/jobs/${id.data}`;
 
-  const [job, profile, entries] = await Promise.all([
+  const [job, profile, entries, fieldSources] = await Promise.all([
     db.from('jobs')
       .select('id,title,company,location,source,description,last_verified_at')
       .eq('id', id.data)
@@ -50,15 +50,21 @@ export async function analyzeMatch(form: FormData) {
       .order('start_date', { ascending: false, nullsFirst: false })
       .eq('review_state', 'accepted')
       .limit(51),
+    db.from('profile_field_sources')
+      .select('field,review_state,verification_level')
+      .eq('user_id', user.id),
   ]);
 
   if (job.error || !job.data) redirect('/jobs?error=Job%20not%20available');
-  if (
-    profile.error ||
-    entries.error ||
-    !profile.data ||
-    (!profile.data.summary.trim() && !profile.data.skills.trim() && !entries.data?.length)
-  ) {
+  if (profile.error || entries.error || fieldSources.error || !profile.data) {
+    redirect(`${back}?error=Your%20profile%20or%20confirmation%20status%20could%20not%20be%20loaded`);
+  }
+  const confirmedProfileData = applyProfileFieldProvenance(
+    profile.data as Record<string, unknown>,
+    fieldSources.data ?? [],
+  );
+  const confirmedEntries = confirmedProfileFacts(entries.data ?? []);
+  if (!String(confirmedProfileData.summary ?? '').trim() && !String(confirmedProfileData.skills ?? '').trim() && !confirmedEntries.length) {
     redirect(`${back}?error=Add%20your%20background%20or%20skills%20to%20your%20profile%20first`);
   }
   if ((entries.data?.length || 0) > 50 || JSON.stringify(entries.data).length > 20000) {
@@ -83,14 +89,16 @@ export async function analyzeMatch(form: FormData) {
   }
 
   const description = job.data.description.replace(/<[^>]*>/g, ' ');
-  const confirmedEntries = confirmedProfileFacts(entries.data ?? []);
   const candidateEvidence = buildCandidateEvidence({
-    profile: { summary: profile.data.summary, skills: profile.data.skills },
+    profile: {
+      summary: String(confirmedProfileData.summary ?? ''),
+      skills: String(confirmedProfileData.skills ?? ''),
+    },
     careerEntries: confirmedEntries,
   });
 
   const candidateProfile = profileFromRaw({
-    ...(profile.data as Record<string, unknown>),
+    ...confirmedProfileData,
     experience: confirmedEntries
       .filter((entry) => entry.kind === 'experience')
       .map((entry) => ({
