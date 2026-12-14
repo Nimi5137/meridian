@@ -231,7 +231,7 @@ export default async function AgentPage() {
             <AlertTriangle size={16} />
             <p>
               The Career Agent provides advisory interpretation grounded in your profile and deterministic
-              eligibility results. It never modifies your verified profile and never guarantees hiring
+              eligibility results. It never changes your profile without your approval, and user-confirmed facts are not represented as independently verified. It never guarantees hiring
               outcomes. Confirm all application submissions yourself.
             </p>
           </div>
