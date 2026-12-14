@@ -80,14 +80,22 @@ export function acceptProfileFact(
   };
 }
 
+/** Persisted status check shared by matching and review surfaces. */
+export function isCandidateConfirmedStatus(
+  reviewState: unknown,
+  verification: unknown,
+): boolean {
+  return (
+    reviewState === 'accepted' &&
+    (verification === 'user_confirmed' || verification === 'independently_verified')
+  );
+}
+
 /** A fact can be shown as candidate-confirmed without claiming external proof. */
 export function isCandidateConfirmedFact(
   provenance: ProfileFactProvenance,
 ): boolean {
-  return (
-    provenance.reviewState === 'accepted' &&
-    provenance.verification !== 'unverified'
-  );
+  return isCandidateConfirmedStatus(provenance.reviewState, provenance.verification);
 }
 
 /** Only an independent verification process may set this state. */
