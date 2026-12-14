@@ -117,3 +117,52 @@ export function confirmedProfileFacts<
     isCandidateConfirmedStatus(fact.review_state, fact.verification_level),
   );
 }
+
+
+export interface PersistedProfileFieldStatus {
+  field: string;
+  review_state?: unknown;
+  verification_level?: unknown;
+}
+
+/**
+ * Return only profile values that have an accepted provenance record.
+ * Unknown/legacy values are withheld from AI and matching until the candidate
+ * edits or otherwise explicitly confirms them.
+ */
+export function applyProfileFieldProvenance<T extends Record<string, unknown>>(
+  profile: T,
+  statuses: readonly PersistedProfileFieldStatus[],
+): T {
+  const byField = new Map(statuses.map((status) => [status.field, status]));
+  const defaults: Record<string, unknown> = {
+    full_name: '',
+    headline: '',
+    location: '',
+    summary: '',
+    skills: '',
+    desired_roles: '',
+    work_preferences: '',
+    languages: [],
+    licenses: [],
+    certifications: [],
+    work_authorization: null,
+    employment_preferences: {
+      workplace_type: '',
+      employment_type: '',
+      preferred_countries: [],
+      relocation: false,
+    },
+    salary_expectations: '',
+    career_goals: '',
+    additional_qualifications: '',
+  };
+  const result = { ...profile };
+  for (const [field, fallback] of Object.entries(defaults)) {
+    const status = byField.get(field);
+    if (!status || !isCandidateConfirmedStatus(status.review_state, status.verification_level)) {
+      result[field] = fallback;
+    }
+  }
+  return result;
+}
