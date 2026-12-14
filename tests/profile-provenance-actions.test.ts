@@ -2,14 +2,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const m = vi.hoisted(() => ({
   rpc: vi.fn(),
+  from: vi.fn(),
+  maybeSingle: vi.fn(),
   revalidate: vi.fn(),
 }));
 
 vi.mock('next/cache', () => ({ revalidatePath: m.revalidate }));
 vi.mock('@/lib/auth', () => ({
-  requireUser: async () => ({ db: { rpc: m.rpc }, user: { id: 'user-a' } }),
+  requireUser: async () => ({ db: { rpc: m.rpc, from: m.from }, user: { id: 'user-a' } }),
 }));
 
+import { applyLanguageProposal } from '../src/app/agent/profile-proposal-actions';
 import { saveProfileSections } from '../src/app/profile/profile-section-actions';
 import {
   confirmCoreProfileFields,
@@ -35,12 +38,26 @@ function sectionForm() {
   return form;
 }
 
+function proposalForm(language = 'English', level = 'C1') {
+  const form = new FormData();
+  form.set('language', language);
+  form.set('level', level);
+  return form;
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   m.rpc.mockResolvedValue({
     data: { outcome: 'saved', version: '2026-12-14T10:01:00.000Z' },
     error: null,
   });
+  m.maybeSingle.mockResolvedValue({
+    data: { updated_at: previous.version },
+    error: null,
+  });
+  m.from.mockImplementation(() => ({
+    select: () => ({ maybeSingle: m.maybeSingle }),
+  }));
 });
 
 describe('structured profile persistence and provenance confirmation', () => {
@@ -82,5 +99,39 @@ describe('structured profile persistence and provenance confirmation', () => {
       status: 'conflict',
     });
     expect(m.revalidate).not.toHaveBeenCalled();
+  });
+});
+
+describe('Career Agent profile proposal acceptance', () => {
+  it('uses the dedicated acceptance RPC and current profile version', async () => {
+    m.rpc.mockResolvedValue({ data: 'saved', error: null });
+    await expect(applyLanguageProposal({ status: 'idle', message: '' }, proposalForm())).resolves.toMatchObject({
+      status: 'saved',
+      message: expect.stringContaining('not independently verified'),
+    });
+    expect(m.from).toHaveBeenCalledWith('profiles');
+    expect(m.rpc).toHaveBeenCalledWith('accept_language_profile_proposal', {
+      p_expected: previous.version,
+      p_language: 'English',
+      p_level: 'C1',
+    });
+    expect(m.revalidate).toHaveBeenCalledWith('/opportunities');
+  });
+
+  it('does not accept a proposal into a non-empty unreviewed language section', async () => {
+    m.rpc.mockResolvedValue({ data: 'needs_review', error: null });
+    await expect(applyLanguageProposal({ status: 'idle', message: '' }, proposalForm())).resolves.toMatchObject({
+      status: 'error',
+      message: expect.stringContaining('Review and confirm your existing language section'),
+    });
+    expect(m.revalidate).not.toHaveBeenCalled();
+  });
+
+  it('handles a stale profile version without claiming the proposal was saved', async () => {
+    m.rpc.mockResolvedValue({ data: 'changed', error: null });
+    await expect(applyLanguageProposal({ status: 'idle', message: '' }, proposalForm())).resolves.toMatchObject({
+      status: 'error',
+      message: expect.stringContaining('changed in another session'),
+    });
   });
 });
