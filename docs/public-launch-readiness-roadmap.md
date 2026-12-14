@@ -390,3 +390,17 @@ Do not optimise only for number of jobs or generated documents. Optimise for rel
 - For database changes, inspect SQL, test it, apply to staging only and verify RLS/RPC behaviour.
 - Update this roadmap with completed work, decisions and newly discovered blockers.
 - Never mark a phase complete based only on code existing; require the acceptance criteria and staging evidence.
+
+
+---
+
+## 9. Execution log
+
+### 14 December 2026
+- [x] Created this public-launch readiness programme and acceptance gates.
+- [x] Confirmed PR #37's latest recorded CI run (49347355653) passed lint, tests, production build, type-check, high-severity dependency audit and CV parser container build.
+- [ ] PR #37 review/merge decision remains open.
+- [ ] Apply its additive migration to staging only and run the Phase 0 staging smoke test.
+- [x] Began Phase 1 by adding `src/lib/profile/provenance.ts`, a shared vocabulary that separates source, review state and verification level.
+- [x] Added regression tests proving AI-derived facts start pending/unverified and user acceptance does not imply independent verification.
+- [ ] Next Phase 1 step: persist provenance for career entries and structured profile facts, backfill legacy rows conservatively, and wire the canonical service into matching and proposal review.
