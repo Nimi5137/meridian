@@ -427,7 +427,10 @@ export default async function Opportunities({
 
   for (const match of matches.data ?? []) addJob(match.jobs, match.created_at, savedIds.has(match.job_id));
   for (const application of applications.data ?? []) addJob(application.jobs, application.created_at, savedIds.has(application.job_id));
-  for (const job of jobs.data ?? []) addJob(job, job.published_at, savedIds.has(job.id));
+  for (const job of jobs) {
+    const value = job as Record<string, unknown>;
+    addJob(job, typeof value.published_at === 'string' ? value.published_at : null, savedIds.has(String(value.id ?? '')));
+  }
 
   const cards = [...cardsById.values()].map((card) => ({
     ...card,
