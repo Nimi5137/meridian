@@ -409,3 +409,15 @@ Do not optimise only for number of jobs or generated documents. Optimise for rel
 - [x] Added visible confirmation status to career entries in the profile UI.
 - [ ] Validate the new migration and changes through CI, then apply to staging only and test authenticated writes, provenance tampering, profile rendering and matching.
 - [ ] Extend the same per-fact provenance model to JSONB structured profile sections and CV import review; then connect Career Agent proposals to the same review pipeline.
+
+
+### Additional Phase 1 work — 14 December 2026
+- [x] Added shared profile-field provenance filtering. Legacy/unknown or pending profile values are withheld from matching, Career Agent context and document evidence until accepted.
+- [x] Matching now requires confirmed profile fields and candidate-confirmed career entries; it fails closed if provenance cannot be loaded.
+- [x] Career Agent context and its profile-strength assessment use only candidate-confirmed career entries and profile sections.
+- [x] Generated application documents receive only candidate-confirmed profile facts and career entries; document-approval evidence loading applies the same provenance checks.
+- [x] Clarified eligibility wording so candidate-confirmed work history is not described as independently verified.
+- [x] Added an explicit, version-guarded confirmation action for legacy core profile fields after the candidate reviews the displayed values.
+- [ ] Route confirmed Career Agent language proposals through an explicit `conversation_proposal` provenance record rather than recording them as generic manual edits.
+- [ ] Add end-to-end tests for profile confirmation, source-trigger behavior, application-document evidence and staging migration application.
+- [ ] Verify CI for the latest head, then apply the migrations to staging only and test the complete profile → matching → Career Agent → document-preparation path.
