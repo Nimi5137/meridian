@@ -102,6 +102,8 @@ const profileEvidence: ProfileEvidence = {
   licenses: ['AWS-SAA'],
   languages: ['en'],
   workAuthorizations: ['DE'],
+  experience: [{ title: 'Software Engineer', company: 'Acme' }],
+  education: [{ degree: 'BSc Computer Science', institution: 'TU Berlin' }],
 };
 
 // ---------------------------------------------------------------------------
@@ -185,6 +187,17 @@ describe('Priority 11 — E2E workflow: evidence → document claims → approva
     });
     const violations = validateClaimsAgainstEvidence(claims, profileEvidence);
     expect(violations.some((v) => v.includes('Kubernetes'))).toBe(true);
+  });
+
+  it('rejects experience and education claims that are absent from profile entries', () => {
+    const invented = parseDocumentClaims({
+      skills: [], licenses: [], languages: [], authorizations: [],
+      experience: [{ title: 'Chief Technology Officer', company: 'Unknown Corp' }],
+      education: [{ degree: 'MBA', institution: 'Unknown University' }],
+    });
+    const violations = validateClaimsAgainstEvidence(invented, profileEvidence);
+    expect(violations.some((v) => v.includes('Chief Technology Officer'))).toBe(true);
+    expect(violations.some((v) => v.includes('MBA'))).toBe(true);
   });
 
   it('claims and evidence are consistent: changing evidence propagates to validation', () => {
