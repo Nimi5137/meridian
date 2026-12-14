@@ -182,9 +182,9 @@ export async function generateStructured<T>(adapter:Adapter,request:GenerateRequ
    break;
   }catch(error){
    const message=error instanceof Error?error.message:'AI provider call failed.';
-   const transient=/HTTP 429|HTTP 5\\d\\d|timed out|could not be reached|rate limit|overloaded|network|ECONN|ETIMEDOUT/i.test(message);
+   const transient=/HTTP 429|HTTP 5\d\d|timed out|could not be reached|rate limit|overloaded|network|ECONN|ETIMEDOUT/i.test(message);
    if(!transient||attempt>=maxAttempts-1)throw error;
-   const retryHeader=message.match(/retry-after-ms=(\\d+)/i);
+   const retryHeader=message.match(/retry-after-ms=(\d+)/i);
    const providerDelay=retryHeader?Number(retryHeader[1]):0;
    // Groq's token-per-minute limit can return 429 even below its request-per-
    // minute limit. Respect Retry-After; without it, back off for 15s minimum.
