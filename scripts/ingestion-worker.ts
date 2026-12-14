@@ -70,14 +70,15 @@ export function buildEnrichmentConfig(
  */
 export async function evaluateRecentlyDiscoveredJobs(
   db: SupabaseClient,
-  options: { limit?: number; concurrency?: number; since?: string } = {},
+  options: { limit?: number; concurrency?: number; since?: string; includeAll?: boolean } = {},
 ): Promise<{ checked: number; ready: number; pending: number; failed: number; blocked: number }> {
-  const cutoff = options.since ?? new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-  const { data, error } = await db
+  const cutoff = options.since ?? (options.includeAll ? null : new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString());
+  let jobsQuery = db
     .from('jobs')
     .select('id,title,company,location,source,description')
-    .eq('active', true)
-    .gte('discovered_at', cutoff)
+    .eq('active', true);
+  if (cutoff) jobsQuery = jobsQuery.gte('discovered_at', cutoff);
+  const { data, error } = await jobsQuery
     .order('discovered_at', { ascending: false, nullsFirst: false })
     .limit(Math.max(1, Math.min(options.limit ?? 150, 500)));
 
@@ -86,7 +87,9 @@ export async function evaluateRecentlyDiscoveredJobs(
     return { checked: 0, ready: 0, pending: 0, failed: 1, blocked: 0 };
   }
 
-  const batchSize = Math.max(1, Math.min(options.concurrency ?? 4, 8));
+  // Central extraction is rate-limited per provider; default to one request at
+  // a time. Operators may raise this deliberately when provider limits allow.
+  const batchSize = Math.max(1, Math.min(options.concurrency ?? 1, 8));
   let ready = 0;
   let pending = 0;
   let failed = 0;
@@ -127,6 +130,20 @@ async function main() {
   const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 
   const useMission12 = process.env.MISSION12_INGESTION === '1';
+
+  // A dedicated scheduled service can run central job extraction without
+  // touching the ingestion queue. This fills the entire active inventory once
+  // and keeps new jobs evaluated on subsequent cron runs.
+  if (process.env.CENTRAL_AI_ONLY === '1') {
+    const central = await evaluateRecentlyDiscoveredJobs(db, {
+      includeAll: process.env.CENTRAL_AI_EVALUATE_ALL === '1',
+      concurrency: 1,
+      limit: 500,
+    });
+    console.log(`Central job intelligence: ${central.ready}/${central.checked} ready, ${central.pending} pending, ${central.failed} failed, ${central.blocked} source-policy blocked`);
+    if (central.failed) process.exitCode = 1;
+    return;
+  }
 
   if (!useMission12) {
     const result = await runIngestion(db);
