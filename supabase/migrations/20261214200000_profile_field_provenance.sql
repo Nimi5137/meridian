@@ -51,17 +51,25 @@ set search_path = ''
 as $$
 begin
   if auth.uid() is not null then
-    -- User-scoped RPCs can record a source, but cannot claim external proof.
-    new.review_state := case
-      when new.source in ('manual','cv_import') then 'accepted'
-      else 'pending'
-    end;
-    new.verification_level := case
-      when new.source in ('manual','cv_import') then 'user_confirmed'
-      else 'unverified'
-    end;
-    new.confidence := null;
-    new.evidence := null;
+    if current_setting('meridian.allow_profile_field_confirmation', true) = 'on' then
+      -- Explicit review confirms the fact but does not rewrite its origin.
+      new.review_state := 'accepted';
+      new.verification_level := 'user_confirmed';
+      new.confidence := null;
+      new.evidence := null;
+    else
+      -- Ordinary user-scoped provenance writes cannot claim external proof.
+      new.review_state := case
+        when new.source in ('manual','cv_import') then 'accepted'
+        else 'pending'
+      end;
+      new.verification_level := case
+        when new.source in ('manual','cv_import') then 'user_confirmed'
+        else 'unverified'
+      end;
+      new.confidence := null;
+      new.evidence := null;
+    end if;
   end if;
   return new;
 end;
