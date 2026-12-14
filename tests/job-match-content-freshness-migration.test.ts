@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 describe('job match listing snapshot migration', () => {
   it('stores a generated listing snapshot and persists it with personal assessments', () => {
     const sql = readFileSync(
-      join(process.cwd(), 'supabase/migrations/20261214240000_job_match_content_freshness.sql'),
+      join(process.cwd(), 'supabase/migrations/20261215000000_job_match_content_freshness.sql'),
       'utf8',
     );
     expect(sql).toMatch(/alter table public\.job_matches/i);
