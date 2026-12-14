@@ -66,6 +66,7 @@ const LOCAL_ONLY = [
   '20261210240000_enforce_cv_upload_scan_boundary.sql',
   '20261212132850_expand_job_source_identifiers.sql',
   '20261212133755_persist_job_source_metadata.sql',
+  '20261214180000_meridian_integrity_hardening.sql',
 ];
 
 function readMigration(name: string): string {
