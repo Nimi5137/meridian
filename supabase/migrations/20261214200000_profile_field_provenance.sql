@@ -8,6 +8,20 @@ alter table public.profile_field_sources
   add column if not exists confidence numeric,
   add column if not exists evidence jsonb;
 
+-- The original foundation migration restricted this column to seven scalar
+-- fields. Structured confirmation and Career Agent proposals also record
+-- provenance for JSONB sections, so expand the field whitelist before those
+-- RPCs run.
+alter table public.profile_field_sources
+  drop constraint if exists profile_field_sources_field_check;
+alter table public.profile_field_sources
+  add constraint profile_field_sources_field_check
+  check (field in (
+    'full_name','headline','location','summary','skills','desired_roles','work_preferences',
+    'languages','licenses','certifications','work_authorization',
+    'employment_preferences','salary_expectations','career_goals','additional_qualifications'
+  ));
+
 alter table public.profile_field_sources
   drop constraint if exists profile_field_sources_source_check;
 alter table public.profile_field_sources
