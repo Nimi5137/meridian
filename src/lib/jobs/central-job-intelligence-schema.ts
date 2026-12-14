@@ -22,7 +22,7 @@ export const centralJobIntelligenceSchema = z.object({
     importance: z.number().int().min(1).max(5),
     quote: z.string().min(2).max(200),
     context: z.string().max(150).default(''),
-  })).max(10).default([]),
+  })).max(8).default([]),
   jobCoverageConfidence: z.number().min(0).max(1).default(0),
 }).strict();
 
