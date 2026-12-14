@@ -800,12 +800,12 @@ describe('Mission007 job detail UI', () => {
     m.trackedAdapter.mockResolvedValue({});
   });
 
-  async function renderPage() {
+  async function renderPage(jobLastVerifiedAt = '2026-11-20T09:00:00Z') {
     tables['jobs'] = {
-      data: { id: JOB_ID, source: 'linkedin', title: 'SRE', company: 'Acme', location: 'BUD', description: 'x', listing_url: 'https://example.org', last_verified_at: null, published_at: null, discovered_at: null, active: true },
+      data: { id: JOB_ID, source: 'linkedin', title: 'SRE', company: 'Acme', location: 'BUD', description: 'x', listing_url: 'https://example.org', last_verified_at: jobLastVerifiedAt, published_at: null, discovered_at: null, active: true },
       error: null,
     };
-    tables['job_matches'] = { data: { id: 'm1', user_id: USER_ID, job_id: JOB_ID, analysis: analysisWithQualifications(), provider: 'deterministic', model: 'deterministic', profile_updated_at: '2026-11-20T10:00:00Z', job_verified_at: null, created_at: '2026-11-20T10:00:00Z' }, error: null };
+    tables['job_matches'] = { data: { id: 'm1', user_id: USER_ID, job_id: JOB_ID, analysis: analysisWithQualifications(), provider: 'deterministic', model: 'deterministic', profile_updated_at: '2026-11-20T10:00:00Z', job_verified_at: '2026-11-20T09:00:00Z', created_at: '2026-11-20T10:00:00Z' }, error: null };
     tables['profiles'] = { data: { updated_at: '2026-11-20T10:00:00Z' }, error: null };
     return renderToStaticMarkup(
       await JobDetail({
@@ -814,6 +814,16 @@ describe('Mission007 job detail UI', () => {
       }),
     );
   }
+
+  it('hides saved scores, evidence and commentary when the job has changed since analysis', async () => {
+    const html = await renderPage('2026-11-21T09:00:00Z');
+    expect(html).toContain('changed after this assessment was saved');
+    expect(html).toContain('Re-analyze');
+    expect(html).not.toContain('Qualification assessment');
+    expect(html).not.toContain('Python experience');
+    expect(html).not.toContain('/ 100');
+    expect(html).not.toContain('AI commentary (non-authoritative)');
+  });
 
   it('renders each deterministic status label for its requirement', async () => {
     const html = await renderPage();
