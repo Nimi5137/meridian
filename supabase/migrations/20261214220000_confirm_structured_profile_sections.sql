@@ -45,14 +45,14 @@ begin
       has_value := jsonb_typeof(section_value) = 'object'
         and (
           nullif(btrim(section_value->>'text'), '') is not null
-          or coalesce(jsonb_array_length(section_value->'countries'), 0) > 0
+          or (case when jsonb_typeof(section_value->'countries') = 'array' then jsonb_array_length(section_value->'countries') else 0 end) > 0
         );
     elsif field = 'employment_preferences' then
       has_value := jsonb_typeof(section_value) = 'object'
         and (
           nullif(btrim(section_value->>'workplace_type'), '') is not null
           or nullif(btrim(section_value->>'employment_type'), '') is not null
-          or coalesce(jsonb_array_length(section_value->'preferred_countries'), 0) > 0
+          or (case when jsonb_typeof(section_value->'preferred_countries') = 'array' then jsonb_array_length(section_value->'preferred_countries') else 0 end) > 0
           or section_value->>'relocation' = 'true'
         );
     else
