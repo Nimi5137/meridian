@@ -74,6 +74,9 @@ begin
     end if;
   end loop;
 
+  -- A provenance-only change still changes the candidate evidence snapshot.
+  update public.profiles set updated_at = clock_timestamp() where user_id = uid;
+
   return 'confirmed';
 end;
 $$;
