@@ -44,7 +44,7 @@ export async function analyzeMatch(form: FormData) {
       .eq('user_id', user.id)
       .maybeSingle(),
     db.from('career_entries')
-      .select('kind,title,organization,start_date,end_date,description')
+      .select('kind,title,organization,start_date,end_date,description,review_state,verification_level')
       .eq('user_id', user.id)
       .order('start_date', { ascending: false, nullsFirst: false })
       .limit(51),
@@ -97,7 +97,7 @@ export async function analyzeMatch(form: FormData) {
         start_date: entry.start_date,
         end_date: entry.end_date,
         description: entry.description,
-        verified: true,
+        verified: entry.review_state === 'accepted' && entry.verification_level !== 'unverified',
       })),
     education: (entries.data ?? [])
       .filter((entry) => entry.kind === 'education')
