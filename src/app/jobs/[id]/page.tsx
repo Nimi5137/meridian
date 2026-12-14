@@ -189,6 +189,7 @@ export default async function JobDetail({ params, searchParams }: { params: Prom
   const stale = !!match.data && !isMatchSnapshotFresh({
     profile_updated_at: match.data.profile_updated_at,
     job_verified_at: match.data.job_verified_at,
+    job_snapshot_hash: match.data.job_snapshot_hash,
     jobs: job.data,
   }, typeof profile.data?.updated_at === 'string' ? profile.data.updated_at : null);
   const fitScore = stale || legacyScoreNeedsRefresh || (aiScored && !hasCentralRequirements)
