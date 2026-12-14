@@ -7,6 +7,7 @@ import type { EligibilityResult } from '@/lib/jobs/eligibility';
 import { wrapAsData } from '@/lib/security/prompt-injection';
 import { detectLanguageProfileProposal, type LanguageProfileProposal } from '@/lib/agent/profile-proposals';
 import { applyProfileFieldProvenance, confirmedProfileFacts } from '@/lib/profile/provenance';
+import { isMatchSnapshotFresh } from '@/lib/jobs/match-freshness';
 import { AGENT_SYSTEM_PROMPT } from './agent-prompt';
 import { CAREER_AGENT_QUESTION_MAX_LENGTH } from './agent-constants';
 
@@ -139,7 +140,7 @@ export async function askCareerAgent(
     db
       .from('profiles')
       .select(
-        'full_name,headline,location,summary,skills,desired_roles,work_preferences,languages,licenses,certifications,work_authorization,employment_preferences,salary_expectations,career_goals,additional_qualifications',
+        'full_name,headline,location,summary,skills,desired_roles,work_preferences,languages,licenses,certifications,work_authorization,employment_preferences,salary_expectations,career_goals,additional_qualifications,updated_at',
       )
       .eq('user_id', user.id)
       .maybeSingle(),
@@ -151,7 +152,7 @@ export async function askCareerAgent(
       .limit(51),
     db
       .from('job_matches')
-      .select('job_id,eligibility,jobs(id,title,company,location)')
+      .select('job_id,eligibility,profile_updated_at,job_verified_at,jobs(id,title,company,location,last_verified_at)')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false })
       .limit(20),
@@ -174,10 +175,16 @@ export async function askCareerAgent(
   );
   const profile = profileFromRaw(confirmedProfileData);
 
-  // Deterministic grounding: recompute eligibility for recent matches so the
-  // agent context reflects the current profile, and collect grounded facts.
+  // Saved eligibility is a snapshot, not a live verdict. Only include it when
+  // both the candidate profile version and the job freshness marker still match.
+  const currentProfileVersion = typeof profileRow.data?.updated_at === 'string'
+    ? profileRow.data.updated_at
+    : null;
+  const freshMatches = (matches.data ?? []).filter((match) =>
+    isMatchSnapshotFresh(match, currentProfileVersion),
+  );
   const analyzed: Array<{ title: string; company: string; result: EligibilityResult }> = [];
-  for (const m of matches.data ?? []) {
+  for (const m of freshMatches) {
     const job = Array.isArray(m.jobs) ? m.jobs[0] : m.jobs;
     if (!job) continue;
     const stored = m.eligibility as EligibilityResult | null;
