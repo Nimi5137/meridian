@@ -277,20 +277,30 @@ export async function ensureCentralJobIntelligence(db: SupabaseClient, job: {
 /** Read-only helper used by the opportunities feed; it never triggers AI. */
 export async function readCentralJobIntelligence(db: SupabaseClient, jobIds: string[], descriptions: Map<string, string>) {
   if (!jobIds.length) return new Map<string, CentralJobIntelligence>();
-  const { data, error } = await db
-    .from('job_enrichments')
-    .select('job_id,content_hash,quality_ok,degraded,payload')
-    .in('job_id', jobIds);
-  if (error || !Array.isArray(data)) return new Map<string, CentralJobIntelligence>();
 
+  // Avoid oversized PostgREST URLs and response limits when the opportunity
+  // inventory contains thousands of active listings.
   const best = new Map<string, CentralJobIntelligence>();
-  for (const row of data as Array<Record<string, unknown>>) {
-    const id = String(row.job_id);
-    const expectedHash = descriptions.get(id);
-    if (!expectedHash || row.content_hash !== contentHash(expectedHash.replace(/<[^>]*>/g, ' ').trim())) continue;
-    if (row.quality_ok !== true || row.degraded) continue;
-    const value = parseStoredIntelligence(row.payload, expectedHash);
-    if (value) best.set(id, value);
+  const batchSize = 200;
+  for (let offset = 0; offset < jobIds.length; offset += batchSize) {
+    const ids = jobIds.slice(offset, offset + batchSize);
+    const { data, error } = await db
+      .from('job_enrichments')
+      .select('job_id,content_hash,quality_ok,degraded,payload,enriched_at')
+      .in('job_id', ids)
+      .eq('quality_ok', true)
+      .eq('degraded', false)
+      .order('enriched_at', { ascending: false });
+
+    if (error || !Array.isArray(data)) continue;
+    for (const row of data as Array<Record<string, unknown>>) {
+      const id = String(row.job_id);
+      if (best.has(id)) continue;
+      const expectedHash = descriptions.get(id);
+      if (!expectedHash || row.content_hash !== contentHash(expectedHash.replace(/<[^>]*>/g, ' ').trim())) continue;
+      const value = parseStoredIntelligence(row.payload, expectedHash);
+      if (value) best.set(id, value);
+    }
   }
   return best;
 }
