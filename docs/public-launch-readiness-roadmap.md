@@ -421,3 +421,12 @@ Do not optimise only for number of jobs or generated documents. Optimise for rel
 - [ ] Route confirmed Career Agent language proposals through an explicit `conversation_proposal` provenance record rather than recording them as generic manual edits.
 - [ ] Add end-to-end tests for profile confirmation, source-trigger behavior, application-document evidence and staging migration application.
 - [ ] Verify CI for the latest head, then apply the migrations to staging only and test the complete profile → matching → Career Agent → document-preparation path.
+
+
+### Structured profile completion — 14 December 2026
+- [x] Integrated the existing structured profile editor into the main profile workspace so users can manage languages, licenses, certifications, work authorization, preferences, salary expectations and career goals.
+- [x] Added provenance status labels for each structured profile section.
+- [x] Added a version-guarded confirmation action for populated structured sections, separate from ordinary edits.
+- [x] Prevented confirmation actions from running while the corresponding form has unsaved edits.
+- [x] Invalid repeated language/license/certification data now returns an error instead of silently clearing the saved section.
+- [x] Application-document generation now receives only candidate-confirmed profile fields and career entries; the document claim-evidence loader applies the same checks.
