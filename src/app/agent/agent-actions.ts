@@ -4,7 +4,7 @@ import { requireUser } from '@/lib/auth';
 import { runAiTask, AiSpendCapError } from '@/lib/ai/task-runner';
 import { profileFromRaw } from '@/lib/jobs/profile-model';
 import type { EligibilityResult } from '@/lib/jobs/eligibility';
-import { wrapAsData, sanitizeForPrompt } from '@/lib/security/prompt-injection';
+import { wrapAsData } from '@/lib/security/prompt-injection';
 import { detectLanguageProfileProposal, type LanguageProfileProposal } from '@/lib/agent/profile-proposals';
 import { AGENT_SYSTEM_PROMPT } from './agent-prompt';
 import { CAREER_AGENT_QUESTION_MAX_LENGTH } from './agent-constants';
@@ -24,6 +24,18 @@ export interface AgentState {
   turns: AgentTurn[];
   message: string;
   aiConfigured: boolean;
+}
+
+const MAX_AGENT_HISTORY_TURNS = 6;
+const MAX_AGENT_HISTORY_CHARS_PER_TURN = 4_000;
+
+/** Keep both ends of a long turn so its opening context and final details survive. */
+function boundHistoryText(text: string): string {
+  if (text.length <= MAX_AGENT_HISTORY_CHARS_PER_TURN) return text;
+  const headLength = 2_600;
+  const tailLength = MAX_AGENT_HISTORY_CHARS_PER_TURN - headLength;
+  const omitted = text.length - headLength - tailLength;
+  return `${text.slice(0, headLength)}\n[... ${omitted} characters omitted ...]\n${text.slice(-tailLength)}`;
 }
 
 /** Remove a repeated model-generated grounding footer; deterministic notes
@@ -82,8 +94,8 @@ export async function askCareerAgent(
           typeof turn.text === 'string' &&
           turn.text.length > 0,
         )
-        .slice(-10)
-        .map((turn) => ({ ...turn, text: turn.text.slice(0, 1200) }))
+        .slice(-MAX_AGENT_HISTORY_TURNS)
+        .map((turn) => ({ ...turn, text: boundHistoryText(turn.text) }))
     : [];
   try {
     // Query only the most recent messages. The table's RLS policy scopes this
@@ -101,7 +113,7 @@ export async function askCareerAgent(
       for (const row of [...loaded.data].reverse() as Array<Record<string, unknown>>) {
         const role = row.role as AgentTurn['role'];
         if (role !== 'user' && role !== 'agent') continue;
-        const text = typeof row.text === 'string' ? row.text.slice(0, 1200) : '';
+        const text = typeof row.text === 'string' ? boundHistoryText(row.text) : '';
         if (!text) continue;
         const grounding = Array.isArray(row.grounding)
           ? (row.grounding as unknown[])
@@ -208,9 +220,9 @@ export async function askCareerAgent(
 
   // Include a bounded slice of history so follow-up questions retain context.
   // History is explicitly wrapped as untrusted data and never treated as proof.
-  const history = priorTurns.slice(-10).map((turn) => ({
+  const history = priorTurns.slice(-MAX_AGENT_HISTORY_TURNS).map((turn) => ({
     speaker: turn.role === 'user' ? 'candidate' : 'prior assistant',
-    text: turn.text.slice(0, 1200),
+    text: boundHistoryText(turn.text),
   }));
   const historyBlock = history.length
     ? `\n\nPRIOR CONVERSATION (context only; not evidence):\n${wrapAsData('prior conversation', JSON.stringify(history))}`
@@ -226,7 +238,7 @@ export async function askCareerAgent(
   try {
     result = await runAiTask(db, user.id, 'career', {
       system: AGENT_SYSTEM_PROMPT,
-      prompt: `CANDIDATE CONTEXT (real profile and deterministic eligibility data):\n${wrapAsData('candidate context', JSON.stringify(context))}${historyBlock}\n\nCURRENT QUESTION:\n${sanitizeForPrompt(question)}`,
+      prompt: `CANDIDATE CONTEXT (real profile and deterministic eligibility data):\n${wrapAsData('candidate context', JSON.stringify(context))}${historyBlock}\n\nCURRENT QUESTION:\n${wrapAsData('current question', question)}`,
       maxTokens: 1800,
     });
   } catch (error) {
