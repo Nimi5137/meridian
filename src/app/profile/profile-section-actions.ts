@@ -57,7 +57,7 @@ function parseRepeatedSection(
         }
       }),
     );
-  if (!parsed.success) return [];
+  if (!parsed.success) return null;
   return parsed.data;
 }
 
@@ -77,6 +77,9 @@ export async function saveProfileSections(
   const languages = parseRepeatedSection(form, 'languages', languagesSchema);
   const licenses = parseRepeatedSection(form, 'licenses', licenseSchema);
   const certifications = parseRepeatedSection(form, 'certifications', licenseSchema);
+  if (languages === null || licenses === null || certifications === null) {
+    return fail('One or more language, license or certification entries are invalid. Nothing was saved.');
+  }
 
   const expected = String(form.get('version') || '');
   if (expected.length > 80) return fail('Invalid profile version. Please reload the page.');
