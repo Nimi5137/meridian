@@ -11,6 +11,7 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
+import { confirmedProfileFacts, isCandidateConfirmedStatus } from '@/lib/profile/provenance';
 
 // =============================================================================
 // Claims schema
@@ -128,22 +129,39 @@ export async function loadProfileEvidence(db: SupabaseClient, userId: string): P
   const evidence: ProfileEvidence = {
     skills: [], licenses: [], languages: [], workAuthorizations: [], experience: [], education: [],
   };
-  const [skills, licenses, languages, auths, entries] = await Promise.all([
+  const [skills, licenses, languages, auths, entries, fieldSources] = await Promise.all([
     db.from('profile_skills').select('skill').eq('user_id', userId),
     db.from('profile_licenses').select('name').eq('user_id', userId),
     db.from('profile_languages').select('language').eq('user_id', userId),
     db.from('profile_work_authorizations').select('country_code').eq('user_id', userId),
-    db.from('career_entries').select('kind,title,organization').eq('user_id', userId).limit(200),
+    db.from('career_entries').select('kind,title,organization,review_state,verification_level').eq('user_id', userId).limit(200),
+    db.from('profile_field_sources').select('field,review_state,verification_level').eq('user_id', userId),
   ]);
-  if (!skills.error && Array.isArray(skills.data)) evidence.skills = skills.data.map((r: { skill?: string }) => r.skill ?? '');
-  if (!licenses.error && Array.isArray(licenses.data)) evidence.licenses = licenses.data.map((r: { name?: string }) => r.name ?? '');
-  if (!languages.error && Array.isArray(languages.data)) evidence.languages = languages.data.map((r: { language?: string }) => r.language ?? '');
-  if (!auths.error && Array.isArray(auths.data)) evidence.workAuthorizations = auths.data.map((r: { country_code?: string }) => r.country_code ?? '');
+  const status = (field: string) => (fieldSources.data ?? []).find((row) => row.field === field);
+  const confirmed = (field: string) => {
+    const row = status(field);
+    return Boolean(row && isCandidateConfirmedStatus(row.review_state, row.verification_level));
+  };
+  // Approval must fail closed: if provenance cannot be loaded, no structured
+  // profile evidence is accepted for generated-document claims.
+  if (!fieldSources.error && confirmed('skills') && !skills.error && Array.isArray(skills.data)) {
+    evidence.skills = skills.data.map((r: { skill?: string }) => r.skill ?? '');
+  }
+  if (!fieldSources.error && confirmed('licenses') && !licenses.error && Array.isArray(licenses.data)) {
+    evidence.licenses = licenses.data.map((r: { name?: string }) => r.name ?? '');
+  }
+  if (!fieldSources.error && confirmed('languages') && !languages.error && Array.isArray(languages.data)) {
+    evidence.languages = languages.data.map((r: { language?: string }) => r.language ?? '');
+  }
+  if (!fieldSources.error && confirmed('work_authorization') && !auths.error && Array.isArray(auths.data)) {
+    evidence.workAuthorizations = auths.data.map((r: { country_code?: string }) => r.country_code ?? '');
+  }
   if (!entries.error && Array.isArray(entries.data)) {
-    evidence.experience = entries.data
+    const confirmedEntries = confirmedProfileFacts(entries.data);
+    evidence.experience = confirmedEntries
       .filter((r: { kind?: string }) => r.kind === 'experience')
       .map((r: { title?: string; organization?: string }) => ({ title: r.title ?? '', company: r.organization ?? '' }));
-    evidence.education = entries.data
+    evidence.education = confirmedEntries
       .filter((r: { kind?: string }) => r.kind === 'education')
       .map((r: { title?: string; organization?: string }) => ({ degree: r.title ?? '', institution: r.organization ?? '' }));
   }
