@@ -39,7 +39,7 @@ import {
   type ProviderConfig,
 } from './failover';
 import { type GenerateRequest, type Provider } from './service';
-import { checkAndAlertQuota, type QuotaStatus } from './quota';
+import { checkAndAlertQuota, DEFAULT_MONTHLY_CAP_USD, type QuotaStatus } from './quota';
 import { hasAiAccess } from '@/lib/billing/access';
 
 /** Resolved outcome of a structured or unstructured AI task. */
@@ -161,8 +161,10 @@ export async function runAiTask(
   request: GenerateRequest,
   options: RunAiTaskOptions = {},
 ): Promise<AiTaskOutcome<undefined>> {
-  const quota = await checkAndAlertQuota(db, userId);
-  if (!options.skipSpendCapCheck && quota.exceeded) throw new AiSpendCapError(quota);
+  const quota: QuotaStatus = options.skipSpendCapCheck
+    ? { spentUsd: 0, capUsd: DEFAULT_MONTHLY_CAP_USD, ratio: 0, exceeded: false, warned: false }
+    : await checkAndAlertQuota(db, userId);
+  if (quota.exceeded) throw new AiSpendCapError(quota);
 
   if (!options.skipAccessCheck) {
     // Failure-tolerant: a broken billing check never blocks the task.
@@ -223,8 +225,10 @@ export async function runAiStructuredTask<T>(
   schema: ZodType<T>,
   options: RunAiTaskOptions = {},
 ): Promise<AiTaskOutcome<T>> {
-  const quota = await checkAndAlertQuota(db, userId);
-  if (!options.skipSpendCapCheck && quota.exceeded) throw new AiSpendCapError(quota);
+  const quota: QuotaStatus = options.skipSpendCapCheck
+    ? { spentUsd: 0, capUsd: DEFAULT_MONTHLY_CAP_USD, ratio: 0, exceeded: false, warned: false }
+    : await checkAndAlertQuota(db, userId);
+  if (quota.exceeded) throw new AiSpendCapError(quota);
 
   if (!options.skipAccessCheck) {
     let access = false;
