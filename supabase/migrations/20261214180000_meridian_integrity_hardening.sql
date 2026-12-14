@@ -131,9 +131,11 @@ begin
   select input_usd_per_million, output_usd_per_million into price, outprice
   from public.ai_model_configs
   where provider = usage_row.provider and model = usage_row.model and is_active = true;
-  if not found then raise exception 'AI model pricing disappeared before usage could be recorded'; end if;
-  cost := coalesce(price,0) * coalesce(p_input,0) / 1000000.0
-        + coalesce(outprice,0) * coalesce(p_output,0) / 1000000.0;
+  if not found or price is null or outprice is null or price < 0 or outprice < 0 then
+    raise exception 'AI model pricing disappeared or became invalid before usage could be recorded';
+  end if;
+  cost := price * coalesce(p_input,0) / 1000000.0
+        + outprice * coalesce(p_output,0) / 1000000.0;
   update public.ai_usage_observations
   set outcome = case when p_success then 'provider_completed' else 'provider_failed' end,
       input_tokens = p_input,
