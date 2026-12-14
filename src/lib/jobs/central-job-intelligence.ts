@@ -83,7 +83,7 @@ function normalizeToken(value: string): string {
   return value.toLowerCase().trim().replace(/[\\s-]+/g, '_');
 }
 
-function normalizeStoredCategories(value: CentralJobIntelligence): CentralJobIntelligence {
+export function normalizeStoredCategories(value: CentralJobIntelligence): CentralJobIntelligence {
   const seniorityToken = normalizeToken(value.seniority || 'unknown');
   const workplaceToken = normalizeToken(value.workplace_arrangement || 'unknown');
   const employmentToken = normalizeToken(value.employment_type || 'unknown');
