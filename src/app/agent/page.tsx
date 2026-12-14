@@ -105,7 +105,7 @@ export default async function AgentPage() {
       .maybeSingle(),
     db
       .from('job_matches')
-      .select('job_id,eligibility,profile_updated_at,job_verified_at,jobs(id,title,company,last_verified_at)')
+      .select('job_id,eligibility,profile_updated_at,job_verified_at,job_content_hash,jobs(id,title,company,last_verified_at,content_hash)')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false })
       .limit(20),
