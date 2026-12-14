@@ -33,6 +33,8 @@ export const documentClaimsSchema = z.object({
   })).max(20).default([]),
   licenses: z.array(z.string().min(1).max(120)).max(50).default([]),
   authorizations: z.array(z.string().min(2).max(60)).max(50).default([]),
+  /** How factual assertions in this version were checked. */
+  attestation: z.enum(['profile_derived','user_confirmed']).optional(),
 });
 
 export type DocumentClaims = z.infer<typeof documentClaimsSchema>;
@@ -61,6 +63,8 @@ export interface ProfileEvidence {
   licenses: string[];
   languages: string[];
   workAuthorizations: string[];
+  experience?: Array<{ title: string; company?: string }>;
+  education?: Array<{ degree: string; institution?: string }>;
 }
 
 /**
@@ -96,9 +100,23 @@ export function validateClaimsAgainstEvidence(claims: DocumentClaims, evidence: 
     if (!authSet.has(norm(auth))) violations.push(`Work authorization not in profile evidence: ${auth}`);
   }
 
-  // Experience/education claims are advisory (a CV may summarize a role); we
-  // only flag a claim that contradicts an explicit profile contradiction. We
-  // do not require every role to be a distinct profile row, so no check here.
+  const experience = evidence.experience ?? [];
+  for (const claim of claims.experience) {
+    const found = experience.some((entry) =>
+      norm(entry.title) === norm(claim.title) &&
+      (!claim.company || norm(entry.company ?? '') === norm(claim.company)),
+    );
+    if (!found) violations.push(`Experience not in profile evidence: ${claim.title}${claim.company ? ` at ${claim.company}` : ''}`);
+  }
+
+  const education = evidence.education ?? [];
+  for (const claim of claims.education) {
+    const found = education.some((entry) =>
+      norm(entry.degree) === norm(claim.degree) &&
+      (!claim.institution || norm(entry.institution ?? '') === norm(claim.institution)),
+    );
+    if (!found) violations.push(`Education not in profile evidence: ${claim.degree}${claim.institution ? ` at ${claim.institution}` : ''}`);
+  }
   return violations;
 }
 
@@ -107,17 +125,28 @@ export function validateClaimsAgainstEvidence(claims: DocumentClaims, evidence: 
  * Best-effort: returns whatever structured evidence exists.
  */
 export async function loadProfileEvidence(db: SupabaseClient, userId: string): Promise<ProfileEvidence> {
-  const evidence: ProfileEvidence = { skills: [], licenses: [], languages: [], workAuthorizations: [] };
-  const [skills, licenses, languages, auths] = await Promise.all([
+  const evidence: ProfileEvidence = {
+    skills: [], licenses: [], languages: [], workAuthorizations: [], experience: [], education: [],
+  };
+  const [skills, licenses, languages, auths, entries] = await Promise.all([
     db.from('profile_skills').select('skill').eq('user_id', userId),
-    db.from('profile_licenses').select('license_name').eq('user_id', userId),
-    db.from('profile_languages').select('code').eq('user_id', userId),
+    db.from('profile_licenses').select('name').eq('user_id', userId),
+    db.from('profile_languages').select('language').eq('user_id', userId),
     db.from('profile_work_authorizations').select('country_code').eq('user_id', userId),
+    db.from('career_entries').select('kind,title,organization').eq('user_id', userId).limit(200),
   ]);
   if (!skills.error && Array.isArray(skills.data)) evidence.skills = skills.data.map((r: { skill?: string }) => r.skill ?? '');
-  if (!licenses.error && Array.isArray(licenses.data)) evidence.licenses = licenses.data.map((r: { license_name?: string }) => r.license_name ?? '');
-  if (!languages.error && Array.isArray(languages.data)) evidence.languages = languages.data.map((r: { code?: string }) => r.code ?? '');
+  if (!licenses.error && Array.isArray(licenses.data)) evidence.licenses = licenses.data.map((r: { name?: string }) => r.name ?? '');
+  if (!languages.error && Array.isArray(languages.data)) evidence.languages = languages.data.map((r: { language?: string }) => r.language ?? '');
   if (!auths.error && Array.isArray(auths.data)) evidence.workAuthorizations = auths.data.map((r: { country_code?: string }) => r.country_code ?? '');
+  if (!entries.error && Array.isArray(entries.data)) {
+    evidence.experience = entries.data
+      .filter((r: { kind?: string }) => r.kind === 'experience')
+      .map((r: { title?: string; organization?: string }) => ({ title: r.title ?? '', company: r.organization ?? '' }));
+    evidence.education = entries.data
+      .filter((r: { kind?: string }) => r.kind === 'education')
+      .map((r: { title?: string; organization?: string }) => ({ degree: r.title ?? '', institution: r.organization ?? '' }));
+  }
   return evidence;
 }
 
@@ -189,7 +218,7 @@ export async function approveDocumentVersion(
 ): Promise<'approved' | 'claims_mismatch' | 'stale_version' | 'not_found' | 'invalid'> {
   const { data, error } = await db
     .from('application_documents')
-    .select('claims_json,version_number')
+    .select('claims_json,version_number,provider,model')
     .eq('id', documentId)
     .eq('user_id', userId)
     .single();
@@ -198,7 +227,14 @@ export async function approveDocumentVersion(
   // RPC guard still catches concurrent changes after this read (returns
   // stale_version). A caller-supplied value pins to a specific version.
   const expected = expectedVersion ?? data.version_number;
-  const claims = parseDocumentClaims(data.claims_json);
+  const parsedClaims = documentClaimsSchema.safeParse(data.claims_json);
+  if (!parsedClaims.success) return 'claims_mismatch';
+  const claims = parsedClaims.data;
+  // Manual versions are explicitly attested by the candidate at save time.
+  // Older manual versions without this marker cannot be approved.
+  if ((data.provider === 'manual' || data.model === 'manual') && claims.attestation !== 'user_confirmed') {
+    return 'claims_mismatch';
+  }
   const violations = validateClaimsAgainstEvidence(claims, evidence);
   if (violations.length > 0) return 'claims_mismatch';
   const { data: result } = await db.rpc('approve_document_version', {
