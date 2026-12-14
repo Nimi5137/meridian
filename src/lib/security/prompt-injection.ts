@@ -43,6 +43,7 @@ export function containsInjectionMarkers(content: string): boolean {
     /disregard\s+(all\s+)?(previous|prior|above|earlier)\s+(instructions?|prompts?|directions?)/i,
     /you\s+are\s+(now|not)\b/i,
     /act\s+as\s+/i,
+    /\b(system|assistant|developer)\s*:/i,
     /<\/?untrusted-data\b/i,
     /\bjailbreak\b/i,
   ];
