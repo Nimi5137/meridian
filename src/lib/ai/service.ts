@@ -110,7 +110,30 @@ export class HttpAdapter implements Adapter {
     ...(isGroqStrictModel?{reasoning_effort:'low'}:{}),
    };
   }
-  let response:Response; try {response=await this.transport(url,{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(30000),redirect:'error'});} catch {throw new Error(`AI provider ${provider} could not be reached or timed out.`);} if(!response.ok) throw new Error(`AI provider ${provider} returned HTTP ${response.status}.`);
+  let response:Response;
+  try {
+   response=await this.transport(url,{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(30000),redirect:'error'});
+  } catch {
+   throw new Error(`AI provider ${provider} could not be reached or timed out.`);
+  }
+  if(!response.ok) {
+   let detail='';
+   try {
+    const payload=await readProviderJson(response) as Record<string,unknown>;
+    const error=payload.error && typeof payload.error==='object'
+      ? payload.error as Record<string,unknown>
+      : payload;
+    const message=typeof error.message==='string'?error.message:'';
+    const code=typeof error.code==='string'?error.code:'';
+    detail=[code,message].filter(Boolean).join(': ')
+      .replace(/gsk_[A-Za-z0-9_-]+/g,'[redacted]')
+      .replace(/\\s+/g,' ')
+      .slice(0,220);
+   } catch {
+    // Preserve the status code when the provider error body isn't valid JSON.
+   }
+   throw new Error('AI provider ' + provider + ' returned HTTP ' + response.status + (detail ? ': ' + detail : '') + '.');
+  }
   let data:unknown;try{data=await readProviderJson(response);}catch{throw new Error(`AI provider ${provider} returned an invalid or oversized response.`);} let text:string|undefined; let inputTokens:number|undefined; let outputTokens:number|undefined;
   const tokens=z.number().int().nonnegative().max(100_000_000).optional();
   let finishReason:string|undefined;
