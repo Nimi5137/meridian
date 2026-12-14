@@ -91,7 +91,7 @@ export default async function Profile({
           <div className="alert error">Could not load career entries.</div>
         ) : entries.data?.map((entry) => (
           <div className="original-row" key={entry.id}>
-            <span><strong>{entry.title}</strong><small> · {entry.kind}{entry.organization ? ` · ${entry.organization}` : ''}</small></span>
+            <span><strong>{entry.title}</strong><small> · {entry.kind}{entry.organization ? ` · ${entry.organization}` : ''} · {entry.review_state === 'accepted' ? (entry.verification_level === 'independently_verified' ? 'Independently verified' : 'Confirmed by you') : entry.review_state === 'pending' ? 'Needs review' : 'Not used for matching'}</small></span>
             <Link href={`/profile/entries/${entry.id}`}>Edit ↗</Link>
           </div>
         ))}
