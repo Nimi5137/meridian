@@ -15,6 +15,8 @@ type Source = {
   source: string;
   import_id: string | null;
   recorded_at: string;
+  review_state?: string;
+  verification_level?: string;
 };
 
 export function ProfileForm({
@@ -69,11 +71,15 @@ export function ProfileForm({
 
     return (
       <span className="label-hint">
-        {item.source === 'manual'
-          ? 'Last changed manually'
-          : item.source === 'cv_import'
-            ? 'Applied from a reviewed CV suggestion'
-            : 'Source not recorded before tracking'}
+        {item.review_state === 'accepted' && item.verification_level === 'independently_verified'
+          ? 'Independently verified'
+          : item.review_state === 'accepted' && item.verification_level === 'user_confirmed'
+            ? item.source === 'cv_import' ? 'CV suggestion reviewed and confirmed by you' : item.source === 'conversation_proposal' ? 'Career Agent suggestion confirmed by you' : 'Confirmed by you'
+            : item.review_state === 'pending'
+              ? 'Needs your review'
+              : item.review_state === 'rejected'
+                ? 'Rejected — not used as confirmed evidence'
+                : 'Source not recorded; confirmation status unknown'}
         {item.source === 'cv_import' && item.import_id ? (
           <> · <a href={`/profile/import/${item.import_id}`}>View review ↗</a></>
         ) : null}
