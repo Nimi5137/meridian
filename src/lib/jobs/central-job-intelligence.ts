@@ -40,6 +40,51 @@ function normalizeEvidence(value: string): string {
   return value.toLocaleLowerCase().replace(/\s+/g, ' ').trim();
 }
 
+const CATEGORY_ALIASES: Record<string, z.infer<typeof centralRequirementCategorySchema>> = {
+  tool: 'skill',
+  tools: 'skill',
+  technology: 'skill',
+  technologies: 'skill',
+  software: 'skill',
+  technical_skill: 'skill',
+  technical_skills: 'skill',
+  qualification: 'other',
+  qualifications: 'other',
+  certification: 'license',
+  certifications: 'license',
+  certificate: 'license',
+  certificates: 'license',
+  years_experience: 'experience',
+  work_experience: 'experience',
+  duties: 'responsibility',
+  tasks: 'responsibility',
+  responsibilities: 'responsibility',
+  locations: 'location',
+  remote_work: 'work_preference',
+  work_arrangement: 'work_preference',
+  contract: 'employment_type',
+  salary: 'compensation',
+  pay: 'compensation',
+  seniority_level: 'seniority',
+};
+
+function normalizeCentralCategory(value: string): z.infer<typeof centralRequirementCategorySchema> {
+  const normalized = value.toLowerCase().trim().replace(/[\\s-]+/g, '_');
+  const candidate = CATEGORY_ALIASES[normalized] ?? normalized;
+  const parsed = centralRequirementCategorySchema.safeParse(candidate);
+  return parsed.success ? parsed.data : 'other';
+}
+
+function normalizeStoredCategories(value: CentralJobIntelligence): CentralJobIntelligence {
+  return centralJobIntelligenceSchema.parse({
+    ...value,
+    requirements: value.requirements.map((requirement) => ({
+      ...requirement,
+      category: normalizeCentralCategory(requirement.category),
+    })),
+  });
+}
+
 function parseStoredIntelligence(payload: unknown, description: string): CentralJobIntelligence | null {
   if (!payload || typeof payload !== 'object') return null;
   const obj = payload as Record<string, unknown>;
@@ -48,27 +93,28 @@ function parseStoredIntelligence(payload: unknown, description: string): Central
     : undefined);
   const parsed = centralJobIntelligenceSchema.safeParse(candidate);
   if (!parsed.success) return null;
+  const normalized = normalizeStoredCategories(parsed.data);
 
   // Schema-valid does not mean evidence-valid. Apply the same verbatim source
   // quote check to worker-produced payloads and on-demand central evaluations.
   const sourceText = normalizeEvidence(description.replace(/<[^>]*>/g, ' '));
-  const groundedRequirements = parsed.data.requirements.filter((item) =>
+  const groundedRequirements = normalized.requirements.filter((item) =>
     sourceText.includes(normalizeEvidence(item.quote)),
   );
-  const groundingRatio = parsed.data.requirements.length > 0
-    ? groundedRequirements.length / parsed.data.requirements.length
+  const groundingRatio = normalized.requirements.length > 0
+    ? groundedRequirements.length / normalized.requirements.length
     : 0;
   return centralJobIntelligenceSchema.parse({
-    ...parsed.data,
+    ...normalized,
     requirements: groundedRequirements,
     jobCoverageConfidence: groundedRequirements.length
-      ? Number((parsed.data.jobCoverageConfidence * groundingRatio).toFixed(3))
+      ? Number((normalized.jobCoverageConfidence * groundingRatio).toFixed(3))
       : 0,
   });
 }
 
-function toEngineCategory(category: z.infer<typeof centralRequirementCategorySchema>): QualificationCategory {
-  switch (category) {
+function toEngineCategory(category: string): QualificationCategory {
+  switch (normalizeCentralCategory(category)) {
     case 'experience': return 'experience';
     case 'responsibility': return 'responsibility';
     case 'education': return 'education';
@@ -234,7 +280,7 @@ export async function ensureCentralJobIntelligence(db: SupabaseClient, job: {
       centralJobIntelligenceSchema,
     );
 
-    const value = centralJobIntelligenceSchema.parse(output.value);
+    const value = normalizeStoredCategories(centralJobIntelligenceSchema.parse(output.value));
     const groundedRequirements = value.requirements.filter((item) =>
       normalizeEvidence(cleanDescription).includes(normalizeEvidence(item.quote)),
     );
