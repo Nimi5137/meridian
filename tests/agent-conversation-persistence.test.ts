@@ -82,6 +82,7 @@ function setup(opts: {
   aiFails?: boolean;
   profileMissing?: boolean;
   entriesData?: unknown[];
+  matchesData?: unknown[];
   aiText?: string;
 }) {
   const appendCalls: Array<Record<string, unknown>> = [];
@@ -101,6 +102,7 @@ function setup(opts: {
     salary_expectations: '',
     career_goals: '',
     additional_qualifications: '',
+    updated_at: '2026-12-14T10:00:00.000Z',
   };
   const db = mockDb({
     rpcHandlers: {
@@ -112,7 +114,7 @@ function setup(opts: {
     },
     profileData: opts.profileMissing ? null : profile,
     entriesData: opts.entriesData ?? [],
-    matchesData: [],
+    matchesData: opts.matchesData ?? [],
     priorMessages: opts.priorMessages ?? [],
   });
   m.requireUser.mockResolvedValue({ db, user: USER });
@@ -234,6 +236,46 @@ describe('askCareerAgent — durable conversation history', () => {
       'Your profile records a Map technician role at Maps GmbH.',
     );
     expect(state.turns[1].grounding).toBeUndefined();
+  });
+
+
+  it('excludes saved assessments when either the profile or job has changed', async () => {
+    setup({
+      priorMessages: [],
+      matchesData: [
+        {
+          job_id: 'fresh',
+          profile_updated_at: '2026-12-14T10:00:00.000Z',
+          job_verified_at: '2026-12-14T09:00:00.000Z',
+          jobs: { id: 'fresh', title: 'Engineer', company: 'FreshCo', location: 'DE', last_verified_at: '2026-12-14T09:00:00.000Z' },
+          eligibility: { eligibility: 'QUALIFIED', fitScore: 91, evidence: { missing: [], uncertain: [], contradicted: [] } },
+        },
+        {
+          job_id: 'stale-profile',
+          profile_updated_at: '2026-12-13T10:00:00.000Z',
+          job_verified_at: '2026-12-14T09:00:00.000Z',
+          jobs: { id: 'stale-profile', title: 'Analyst', company: 'StaleProfileCo', location: 'DE', last_verified_at: '2026-12-14T09:00:00.000Z' },
+          eligibility: { eligibility: 'QUALIFIED', fitScore: 88, evidence: { missing: [], uncertain: [], contradicted: [] } },
+        },
+        {
+          job_id: 'stale-job',
+          profile_updated_at: '2026-12-14T10:00:00.000Z',
+          job_verified_at: '2026-12-13T09:00:00.000Z',
+          jobs: { id: 'stale-job', title: 'Designer', company: 'StaleJobCo', location: 'DE', last_verified_at: '2026-12-14T09:00:00.000Z' },
+          eligibility: { eligibility: 'QUALIFIED', fitScore: 86, evidence: { missing: [], uncertain: [], contradicted: [] } },
+        },
+      ],
+    });
+
+    await askCareerAgent(
+      { turns: [], message: '', aiConfigured: true },
+      formWith('What are my latest opportunity results?'),
+    );
+
+    const request = m.runAiTask.mock.calls.at(-1)?.[3] as { prompt: string };
+    expect(request.prompt).toContain('FreshCo');
+    expect(request.prompt).not.toContain('StaleProfileCo');
+    expect(request.prompt).not.toContain('StaleJobCo');
   });
 
   it('continues with an empty profile when a new account has no profile row yet', async () => {
