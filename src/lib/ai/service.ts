@@ -22,6 +22,35 @@ export interface GenerateRequest {
 }
 export interface GenerateResult { text: string; provider: Provider; model: string; inputTokens?: number; outputTokens?: number }
 export interface Adapter { readonly capabilities: { text: boolean; structured: boolean; streaming: boolean; tools: boolean; vision: boolean; embeddings: boolean }; generate(request: GenerateRequest): Promise<GenerateResult> }
+/**
+ * Build a conservative JSON Schema for provider-constrained decoding.
+ * Runtime Zod validation remains authoritative; provider-only schemas omit
+ * validation keywords that are not needed to constrain JSON shape.
+ */
+export function toStructuredJsonSchema<T>(schema: ZodType<T>): Record<string, unknown> {
+ const raw = z.toJSONSchema(schema, { target: 'draft-07' }) as Record<string, unknown>;
+ const supportedKeys = new Set([
+  'type', 'properties', 'required', 'additionalProperties', 'items', 'enum', 'anyOf', 'description',
+ ]);
+ const sanitize = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(sanitize);
+  if (!value || typeof value !== 'object') return value;
+  const source = value as Record<string, unknown>;
+  const result: Record<string, unknown> = {};
+  for (const [key, child] of Object.entries(source)) {
+   if (!supportedKeys.has(key)) continue;
+   if (key === 'properties' && child && typeof child === 'object' && !Array.isArray(child)) {
+    result.properties = Object.fromEntries(
+     Object.entries(child as Record<string, unknown>).map(([name, property]) => [name, sanitize(property)]),
+    );
+   } else {
+    result[key] = sanitize(child);
+   }
+  }
+  return result;
+ };
+ return sanitize(raw) as Record<string, unknown>;
+}
 const providerSchema=z.enum(['groq','openai','anthropic','google']);
 const settingNames: Record<Provider,{key:string;model:string}> = {groq:{key:'GROQ_API_KEY',model:'GROQ_MODEL'},openai:{key:'OPENAI_API_KEY',model:'OPENAI_MODEL'},anthropic:{key:'ANTHROPIC_API_KEY',model:'ANTHROPIC_MODEL'},google:{key:'GOOGLE_API_KEY',model:'GOOGLE_MODEL'}};
 export function resolveConfig(task:Task, env:Record<string,string|undefined>=process.env) {
@@ -86,8 +115,7 @@ export class HttpAdapter implements Adapter {
 export function aiForTask(task:Task):{adapter:Adapter;provider:Provider;model:string} { const config=resolveConfig(task);return {adapter:new HttpAdapter(config),provider:config.provider,model:config.model}; }
 export function aiForProvider(provider:Provider):{adapter:Adapter;provider:Provider;model:string} { const names=settingNames[provider]; const key=process.env[names.key]?.trim();const model=(process.env[names.model] || ((process.env.AI_DEFAULT_PROVIDER || 'groq')===provider ? process.env.AI_DEFAULT_MODEL : undefined))?.trim();if(!key||!validAiModelName(model))throw new Error(`AI provider ${provider} is not configured with a valid key and model.`);return {adapter:new HttpAdapter({provider,key,model}),provider,model}; }
 export async function generateStructured<T>(adapter:Adapter,request:GenerateRequest,schema:ZodType<T>):Promise<{value:T;usage:GenerateResult}> {
- const jsonSchema=z.toJSONSchema(schema,{target:'draft-07'}) as Record<string,unknown>;
- delete jsonSchema.$schema;
+ const jsonSchema=toStructuredJsonSchema(schema);
  const usage=await adapter.generate({
   ...request,
   jsonSchema,
