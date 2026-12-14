@@ -6,7 +6,7 @@ import { profileFromRaw } from '@/lib/jobs/profile-model';
 import type { EligibilityResult } from '@/lib/jobs/eligibility';
 import { wrapAsData } from '@/lib/security/prompt-injection';
 import { detectLanguageProfileProposal, type LanguageProfileProposal } from '@/lib/agent/profile-proposals';
-import { confirmedProfileFacts } from '@/lib/profile/provenance';
+import { applyProfileFieldProvenance, confirmedProfileFacts } from '@/lib/profile/provenance';
 import { AGENT_SYSTEM_PROMPT } from './agent-prompt';
 import { CAREER_AGENT_QUESTION_MAX_LENGTH } from './agent-constants';
 
@@ -135,7 +135,7 @@ export async function askCareerAgent(
     // Fall through to the bounded, client-passed previous state.
   }
 
-  const [profileRow, entries, matches] = await Promise.all([
+  const [profileRow, entries, matches, fieldSources] = await Promise.all([
     db
       .from('profiles')
       .select(
@@ -155,16 +155,24 @@ export async function askCareerAgent(
       .eq('user_id', user.id)
       .order('created_at', { ascending: false })
       .limit(20),
+    db
+      .from('profile_field_sources')
+      .select('field,review_state,verification_level')
+      .eq('user_id', user.id),
   ]);
 
-  if (profileRow.error) {
+  if (profileRow.error || fieldSources.error) {
     return { ...previous, message: 'Your profile could not be loaded. Please try again.' };
   }
 
   // A profile row is not guaranteed to exist for a newly created account.
   // Treat that as an empty profile; the confirmed profile-save RPC can create
   // the row when the user accepts a proposed update.
-  const profile = profileFromRaw((profileRow.data ?? {}) as Record<string, unknown>);
+  const confirmedProfileData = applyProfileFieldProvenance(
+    (profileRow.data ?? {}) as Record<string, unknown>,
+    fieldSources.data ?? [],
+  );
+  const profile = profileFromRaw(confirmedProfileData);
 
   // Deterministic grounding: recompute eligibility for recent matches so the
   // agent context reflects the current profile, and collect grounded facts.
