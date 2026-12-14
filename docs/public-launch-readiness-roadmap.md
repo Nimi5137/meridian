@@ -398,9 +398,14 @@ Do not optimise only for number of jobs or generated documents. Optimise for rel
 
 ### 14 December 2026
 - [x] Created this public-launch readiness programme and acceptance gates.
-- [x] Confirmed PR #37's latest recorded CI run (49347355653) passed lint, tests, production build, type-check, high-severity dependency audit and CV parser container build.
+- [x] Confirmed PR #37 CI run 49349568819 passed lint, tests, production build, type-check, high-severity dependency audit and CV parser container build.
 - [ ] PR #37 review/merge decision remains open.
 - [ ] Apply its additive migration to staging only and run the Phase 0 staging smoke test.
 - [x] Began Phase 1 by adding `src/lib/profile/provenance.ts`, a shared vocabulary that separates source, review state and verification level.
 - [x] Added regression tests proving AI-derived facts start pending/unverified and user acceptance does not imply independent verification.
-- [ ] Next Phase 1 step: persist provenance for career entries and structured profile facts, backfill legacy rows conservatively, and wire the canonical service into matching and proposal review.
+- [x] Added additive career-entry provenance migration: source, review state, verification level, confidence and evidence are separate fields; legacy manual entries are explicitly user-confirmed, never independently verified.
+- [x] Added a database guard so authenticated users cannot self-assign an external source or independent verification; user edits remain user-confirmed assertions.
+- [x] Updated matching to exclude pending/rejected/unverified career entries and removed unconditional verified flags for experience, education and certification entries.
+- [x] Added visible confirmation status to career entries in the profile UI.
+- [ ] Validate the new migration and changes through CI, then apply to staging only and test authenticated writes, provenance tampering, profile rendering and matching.
+- [ ] Extend the same per-fact provenance model to JSONB structured profile sections and CV import review; then connect Career Agent proposals to the same review pipeline.
