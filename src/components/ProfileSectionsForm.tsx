@@ -22,11 +22,12 @@ interface Props {
   >;
   version: string | null;
   disabled?: boolean;
+  sources: Array<{ field: string; review_state?: string; verification_level?: string }>;
 }
 
 const CEFR_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 
-export function ProfileSectionsForm({ initial, version, disabled }: Props) {
+export function ProfileSectionsForm({ initial, version, disabled, sources }: Props) {
   const [values, setValues] = useState({
     languages: initial.languages,
     licenses: initial.licenses,
@@ -41,6 +42,15 @@ export function ProfileSectionsForm({ initial, version, disabled }: Props) {
     saveProfileSections,
     { kind: 'idle', message: '', version },
   );
+
+  const sourceStatus = (field: string) => {
+    const item = sources.find((source) => source.field === field);
+    if (item?.review_state === 'accepted' && item.verification_level === 'independently_verified') return 'Independently verified';
+    if (item?.review_state === 'accepted' && item.verification_level === 'user_confirmed') return 'Confirmed by you — not independently verified';
+    if (item?.review_state === 'pending') return 'Needs review — not used as confirmed evidence';
+    if (item?.review_state === 'rejected') return 'Rejected — not used as confirmed evidence';
+    return 'Confirmation status unknown — not used as confirmed evidence';
+  };
 
   const setLanguages = (next: ProfileLanguage[]) => setValues((v) => ({ ...v, languages: next }));
   const setLicenses = (next: ProfileLicense[]) => setValues((v) => ({ ...v, licenses: next }));
@@ -86,6 +96,7 @@ export function ProfileSectionsForm({ initial, version, disabled }: Props) {
               <div className="overline">03 / LANGUAGES</div>
               <h3>Languages</h3>
               <p>Record languages with CEFR levels (A1–C2). The eligibility engine compares levels directly.</p>
+              <p className="label-hint">{sourceStatus('languages')}</p>
             </div>
             <span>✳</span>
           </div>
@@ -98,6 +109,7 @@ export function ProfileSectionsForm({ initial, version, disabled }: Props) {
               <div className="overline">04 / CREDENTIALS</div>
               <h3>Licenses and certifications</h3>
               <p>Record expiry dates — the engine checks them against requirement dates.</p>
+              <p className="label-hint">Licenses: {sourceStatus('licenses')}<br />Certifications: {sourceStatus('certifications')}</p>
             </div>
             <span>✳</span>
           </div>
@@ -121,6 +133,7 @@ export function ProfileSectionsForm({ initial, version, disabled }: Props) {
               <div className="overline">05 / WORK AUTHORIZATION</div>
               <h3>Where you can work</h3>
               <p>Describe your authorization and list the countries or regions you are authorized for.</p>
+              <p className="label-hint">{sourceStatus('work_authorization')}</p>
             </div>
             <span>✳</span>
           </div>
@@ -177,6 +190,7 @@ export function ProfileSectionsForm({ initial, version, disabled }: Props) {
               <div className="overline">06 / PREFERENCES</div>
               <h3>Work preferences</h3>
               <p>Where and how you prefer to work.</p>
+              <p className="label-hint">{sourceStatus('employment_preferences')}</p>
             </div>
             <span>↗</span>
           </div>
@@ -258,6 +272,7 @@ export function ProfileSectionsForm({ initial, version, disabled }: Props) {
               <div className="overline">07 / YOUR GOALS</div>
               <h3>Expectations and goals</h3>
               <p>What you are looking for next.</p>
+              <p className="label-hint">Salary: {sourceStatus('salary_expectations')}<br />Career goals: {sourceStatus('career_goals')}<br />Additional qualifications: {sourceStatus('additional_qualifications')}</p>
             </div>
             <span>↗</span>
           </div>
