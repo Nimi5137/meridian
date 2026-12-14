@@ -6,6 +6,7 @@ import { profileFromRaw } from '@/lib/jobs/profile-model';
 import type { EligibilityResult } from '@/lib/jobs/eligibility';
 import { wrapAsData } from '@/lib/security/prompt-injection';
 import { detectLanguageProfileProposal, type LanguageProfileProposal } from '@/lib/agent/profile-proposals';
+import { confirmedProfileFacts } from '@/lib/profile/provenance';
 import { AGENT_SYSTEM_PROMPT } from './agent-prompt';
 import { CAREER_AGENT_QUESTION_MAX_LENGTH } from './agent-constants';
 
@@ -144,7 +145,7 @@ export async function askCareerAgent(
       .maybeSingle(),
     db
       .from('career_entries')
-      .select('kind,title,organization,start_date,end_date,description')
+      .select('kind,title,organization,start_date,end_date,description,review_state,verification_level')
       .eq('user_id', user.id)
       .order('start_date', { ascending: false, nullsFirst: false })
       .limit(51),
@@ -199,7 +200,7 @@ export async function askCareerAgent(
       career_goals: profile.career_goals,
       additional_qualifications: profile.additional_qualifications,
     },
-    career_entries: (entries.data ?? []).map((e) => ({
+    career_entries: confirmedProfileFacts(entries.data ?? []).map((e) => ({
       kind: e.kind,
       title: e.title,
       organization: e.organization,
