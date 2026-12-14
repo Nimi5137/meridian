@@ -44,9 +44,19 @@ export function toStructuredJsonSchema<T>(schema: ZodType<T>): Record<string, un
   for (const [key, child] of Object.entries(source)) {
    if (!supportedKeys.has(key)) continue;
    if (key === 'properties' && child && typeof child === 'object' && !Array.isArray(child)) {
-    result.properties = Object.fromEntries(
+    const properties = Object.fromEntries(
      Object.entries(child as Record<string, unknown>).map(([name, property]) => [name, sanitize(property)]),
     );
+    result.properties = properties;
+    // Groq strict Structured Outputs requires every declared object key to be
+    // required and forbids additional properties. Zod still supplies defaults
+    // and performs the authoritative validation after the model response.
+    result.required = Object.keys(properties);
+    result.additionalProperties = false;
+   } else if (key === 'required' || key === 'additionalProperties') {
+    // These are set from the actual property map above, not copied from the
+    // less restrictive validation schema.
+    continue;
    } else {
     result[key] = sanitize(child);
    }
