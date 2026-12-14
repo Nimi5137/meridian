@@ -36,7 +36,7 @@ export async function analyzeMatch(form: FormData) {
 
   const [job, profile, entries, fieldSources] = await Promise.all([
     db.from('jobs')
-      .select('id,title,company,location,source,description,last_verified_at,content_hash')
+      .select('id,title,company,location,source,description,last_verified_at,listing_snapshot_hash')
       .eq('id', id.data)
       .eq('active', true)
       .maybeSingle(),
@@ -182,7 +182,7 @@ export async function analyzeMatch(form: FormData) {
       model: 'deterministic-profile-match-v1',
       profile_updated_at: profile.data.updated_at,
       job_verified_at: job.data.last_verified_at,
-      job_content_hash: job.data.content_hash,
+      job_snapshot_hash: job.data.listing_snapshot_hash,
       created_at: new Date().toISOString(),
     },
     { onConflict: 'user_id,job_id' },
