@@ -22,6 +22,7 @@ import {
   type GenerateRequest,
   type GenerateResult,
   type Provider,
+  toStructuredJsonSchema,
 } from './service';
 import { trackedAdapter } from './usage';
 
@@ -252,7 +253,13 @@ export async function generateStructuredWithFailover<T>(
   }));
   let lastError: string | null = null;
   let attemptCount = 0;
-  const suffixed = { system: `${request.system}\nReturn only a valid JSON object, with no markdown.`, prompt: request.prompt, maxTokens: request.maxTokens };
+  const jsonSchema = toStructuredJsonSchema(schema);
+  const suffixed: GenerateRequest = {
+    ...request,
+    system: `${request.system}\nReturn only a valid JSON object that exactly follows the supplied schema. Do not include markdown or extra fields.`,
+    jsonSchema,
+    schemaName: request.schemaName || `${task}_structured_response`,
+  };
 
   for (let i = 0; i < trace.length; i += 1) {
     const step = trace[i];

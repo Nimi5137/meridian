@@ -452,21 +452,20 @@ export default async function Opportunities({
       card.title, card.company, card.location, card.description.replace(/<[^>]*>/g, ' '),
     ].join(' ').toLowerCase().includes(searchNeedle))
     .sort((a, b) => new Date(b.match_created_at).getTime() - new Date(a.match_created_at).getTime())
-    .slice(0, 6);
+    // A targeted search evaluates its matching listing first. The default feed
+    // evaluates only two jobs per request so provider RPM limits are respected.
+    .slice(0, searchNeedle ? 1 : 2);
   const centralAdmin = pendingCentralJobs.length ? adminClient() : null;
-  for (let offset = 0; offset < pendingCentralJobs.length; offset += 3) {
-    const batch = pendingCentralJobs.slice(offset, offset + 3);
-    const outcomes = await Promise.all(batch.map((card) => ensureCentralJobIntelligence(centralAdmin!, {
+  for (const card of pendingCentralJobs) {
+    const outcome = await ensureCentralJobIntelligence(centralAdmin!, {
       id: card.job_id,
       title: card.title,
       company: card.company,
       location: card.location,
       source: card.source,
       description: card.description,
-    })));
-    outcomes.forEach((outcome, index) => {
-      if (outcome.status === 'ready') centralByJob.set(batch[index].job_id, outcome.value);
     });
+    if (outcome.status === 'ready') centralByJob.set(card.job_id, outcome.value);
   }
 
   const entries = entriesResult.data ?? [];

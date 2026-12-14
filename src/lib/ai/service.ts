@@ -11,9 +11,60 @@ export type Task =
   | 'email'
   | 'interview'
   | 'career';
-export interface GenerateRequest { system: string; prompt: string; maxTokens?: number }
+export interface GenerateRequest {
+ system: string;
+ prompt: string;
+ maxTokens?: number;
+ /** JSON Schema used by providers that support constrained structured output. */
+ jsonSchema?: Record<string, unknown>;
+ /** Stable provider-facing name for a structured response schema. */
+ schemaName?: string;
+ /** Bounded retries for transient provider errors on structured tasks. */
+ maxAttempts?: number;
+ /** Exponential backoff base for structured retries, in milliseconds. */
+ retryBaseMs?: number;
+}
 export interface GenerateResult { text: string; provider: Provider; model: string; inputTokens?: number; outputTokens?: number }
 export interface Adapter { readonly capabilities: { text: boolean; structured: boolean; streaming: boolean; tools: boolean; vision: boolean; embeddings: boolean }; generate(request: GenerateRequest): Promise<GenerateResult> }
+/**
+ * Build a conservative JSON Schema for provider-constrained decoding.
+ * Runtime Zod validation remains authoritative; provider-only schemas omit
+ * validation keywords that are not needed to constrain JSON shape.
+ */
+export function toStructuredJsonSchema<T>(schema: ZodType<T>): Record<string, unknown> {
+ const raw = z.toJSONSchema(schema, { target: 'draft-07' }) as Record<string, unknown>;
+ const supportedKeys = new Set([
+  'type', 'properties', 'required', 'additionalProperties', 'items', 'enum', 'anyOf', 'description',
+ ]);
+ const sanitize = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(sanitize);
+  if (!value || typeof value !== 'object') return value;
+  const source = value as Record<string, unknown>;
+  const result: Record<string, unknown> = {};
+  for (const [key, child] of Object.entries(source)) {
+   if (!supportedKeys.has(key)) continue;
+   if (key === 'properties' && child && typeof child === 'object' && !Array.isArray(child)) {
+    const properties = Object.fromEntries(
+     Object.entries(child as Record<string, unknown>).map(([name, property]) => [name, sanitize(property)]),
+    );
+    result.properties = properties;
+    // Groq strict Structured Outputs requires every declared object key to be
+    // required and forbids additional properties. Zod still supplies defaults
+    // and performs the authoritative validation after the model response.
+    result.required = Object.keys(properties);
+    result.additionalProperties = false;
+   } else if (key === 'required' || key === 'additionalProperties') {
+    // These are set from the actual property map above, not copied from the
+    // less restrictive validation schema.
+    continue;
+   } else {
+    result[key] = sanitize(child);
+   }
+  }
+  return result;
+ };
+ return sanitize(raw) as Record<string, unknown>;
+}
 const providerSchema=z.enum(['groq','openai','anthropic','google']);
 const settingNames: Record<Provider,{key:string;model:string}> = {groq:{key:'GROQ_API_KEY',model:'GROQ_MODEL'},openai:{key:'OPENAI_API_KEY',model:'OPENAI_MODEL'},anthropic:{key:'ANTHROPIC_API_KEY',model:'ANTHROPIC_MODEL'},google:{key:'GOOGLE_API_KEY',model:'GOOGLE_MODEL'}};
 export function resolveConfig(task:Task, env:Record<string,string|undefined>=process.env) {
@@ -42,7 +93,23 @@ export class HttpAdapter implements Adapter {
   const {provider,model,key}=this.config; let url:string; let headers:Record<string,string>={'content-type':'application/json'}; let body:unknown;
   if(provider==='anthropic') {url='https://api.anthropic.com/v1/messages'; headers={...headers,'x-api-key':key,'anthropic-version':'2023-06-01'}; body={model,max_tokens:request.maxTokens??2048,system:request.system,messages:[{role:'user',content:request.prompt}]};}
   else if(provider==='google') {url=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`; headers={...headers,'x-goog-api-key':key}; body={systemInstruction:{parts:[{text:request.system}]},contents:[{role:'user',parts:[{text:request.prompt}]}],generationConfig:{maxOutputTokens:request.maxTokens??2048}};}
-  else {url=provider==='groq'?'https://api.groq.com/openai/v1/chat/completions':'https://api.openai.com/v1/chat/completions'; headers={...headers,authorization:`Bearer ${key}`}; body={model,messages:[{role:'system',content:request.system},{role:'user',content:request.prompt}],max_tokens:request.maxTokens??2048};}
+  else {
+   url=provider==='groq'?'https://api.groq.com/openai/v1/chat/completions':'https://api.openai.com/v1/chat/completions';
+   headers={...headers,authorization:`Bearer ${key}`};
+   const isGroqStrictModel=provider==='groq' && ['openai/gpt-oss-20b','openai/gpt-oss-120b'].includes(model);
+   const responseFormat=request.jsonSchema
+    ? isGroqStrictModel
+      ? {type:'json_schema',json_schema:{name:request.schemaName || 'structured_response',strict:true,schema:request.jsonSchema}}
+      : {type:'json_object'}
+    : undefined;
+   body={
+    model,
+    messages:[{role:'system',content:request.system},{role:'user',content:request.prompt}],
+    max_tokens:request.maxTokens??2048,
+    ...(responseFormat?{response_format:responseFormat}:{}),
+    ...(isGroqStrictModel?{reasoning_effort:'low'}:{}),
+   };
+  }
   let response:Response; try {response=await this.transport(url,{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(30000),redirect:'error'});} catch {throw new Error(`AI provider ${provider} could not be reached or timed out.`);} if(!response.ok) throw new Error(`AI provider ${provider} returned HTTP ${response.status}.`);
   let data:unknown;try{data=await readProviderJson(response);}catch{throw new Error(`AI provider ${provider} returned an invalid or oversized response.`);} let text:string|undefined; let inputTokens:number|undefined; let outputTokens:number|undefined;
   const tokens=z.number().int().nonnegative().max(100_000_000).optional();
@@ -61,4 +128,37 @@ export class HttpAdapter implements Adapter {
 }
 export function aiForTask(task:Task):{adapter:Adapter;provider:Provider;model:string} { const config=resolveConfig(task);return {adapter:new HttpAdapter(config),provider:config.provider,model:config.model}; }
 export function aiForProvider(provider:Provider):{adapter:Adapter;provider:Provider;model:string} { const names=settingNames[provider]; const key=process.env[names.key]?.trim();const model=(process.env[names.model] || ((process.env.AI_DEFAULT_PROVIDER || 'groq')===provider ? process.env.AI_DEFAULT_MODEL : undefined))?.trim();if(!key||!validAiModelName(model))throw new Error(`AI provider ${provider} is not configured with a valid key and model.`);return {adapter:new HttpAdapter({provider,key,model}),provider,model}; }
-export async function generateStructured<T>(adapter:Adapter,request:GenerateRequest,schema:ZodType<T>):Promise<{value:T;usage:GenerateResult}> { const usage=await adapter.generate({...request,system:`${request.system}\nReturn only a valid JSON object, with no markdown.`}); let json:unknown; try{json=JSON.parse(usage.text);}catch{throw new Error('AI provider returned invalid JSON.');} const parsed=schema.safeParse(json); if(!parsed.success) throw new Error('AI provider returned an invalid structured response.'); return {value:parsed.data,usage}; }
+export async function generateStructured<T>(adapter:Adapter,request:GenerateRequest,schema:ZodType<T>):Promise<{value:T;usage:GenerateResult}> {
+ const jsonSchema=toStructuredJsonSchema(schema);
+ const {
+  maxAttempts: requestedAttempts,
+  retryBaseMs: requestedBackoff,
+  ...providerRequest
+ }=request;
+ const maxAttempts=Math.min(Math.max(1,requestedAttempts ?? 3),3);
+ const retryBaseMs=Math.min(Math.max(0,requestedBackoff ?? 1200),8000);
+ const structuredRequest:GenerateRequest={
+  ...providerRequest,
+  jsonSchema,
+  schemaName:providerRequest.schemaName || 'meridian_structured_response',
+  system:`${providerRequest.system}\\nReturn only a valid JSON object that exactly follows the supplied schema. Do not include markdown or extra fields.`,
+ };
+ let usage:GenerateResult | null=null;
+ for(let attempt=0;attempt<maxAttempts;attempt+=1){
+  try{
+   usage=await adapter.generate(structuredRequest);
+   break;
+  }catch(error){
+   const message=error instanceof Error?error.message:'AI provider call failed.';
+   const transient=/HTTP 429|HTTP 5\\d\\d|timed out|could not be reached|rate limit|overloaded|network|ECONN|ETIMEDOUT/i.test(message);
+   if(!transient||attempt>=maxAttempts-1)throw error;
+   await new Promise(resolve=>setTimeout(resolve,retryBaseMs*2**attempt));
+  }
+ }
+ if(!usage)throw new Error('AI provider did not return a structured response.');
+ let json:unknown;
+ try{json=JSON.parse(usage.text);}catch{throw new Error('AI provider returned invalid JSON.');}
+ const parsed=schema.safeParse(json);
+ if(!parsed.success) throw new Error('AI provider returned an invalid structured response.');
+ return {value:parsed.data,usage};
+}

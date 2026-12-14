@@ -143,7 +143,9 @@ export async function ensureCentralJobIntelligence(db: SupabaseClient, job: {
   }
 
   const now = new Date();
-  const staleBefore = new Date(now.getTime() - 10 * 60 * 1000).toISOString();
+  // Failed attempts are retried after a short cooldown; the evaluator itself
+  // now uses schema-constrained output and serialized requests to avoid bursts.
+  const staleBefore = new Date(now.getTime() - 2 * 60 * 1000).toISOString();
   let claimId: string | null = null;
 
   if (!current) {
@@ -214,8 +216,9 @@ export async function ensureCentralJobIntelligence(db: SupabaseClient, job: {
       config.adapter,
       {
         system: SYSTEM_PROMPT,
-        prompt: `JOB TITLE: ${job.title}\nEMPLOYER: ${job.company}\nLOCATION: ${job.location}\nSOURCE DESCRIPTION:\n${cleanDescription.slice(0, 60_000)}`,
+        prompt: `JOB TITLE: ${job.title}\\nEMPLOYER: ${job.company}\\nLOCATION: ${job.location}\\nSOURCE DESCRIPTION:\\n${cleanDescription.slice(0, 60_000)}`,
         maxTokens: 5000,
+        schemaName: 'central_job_intelligence',
       },
       centralJobIntelligenceSchema,
     );
