@@ -443,8 +443,14 @@ export default async function Opportunities({
   // The ingestion worker performs this centrally for new listings. This
   // bounded lazy catch-up covers older/imported records and never sends a
   // candidate profile to AI. A job is evaluated once per description version.
+  const searchNeedle = q.toLowerCase();
   const pendingCentralJobs = cards
     .filter((card) => !centralByJob.has(card.job_id) && card.description.trim().length >= 40)
+    // When a person searches for a specific opportunity, prioritize evaluating
+    // those matching listings so their personal scores can appear immediately.
+    .filter((card) => !searchNeedle || [
+      card.title, card.company, card.location, card.description.replace(/<[^>]*>/g, ' '),
+    ].join(' ').toLowerCase().includes(searchNeedle))
     .sort((a, b) => new Date(b.match_created_at).getTime() - new Date(a.match_created_at).getTime())
     .slice(0, 6);
   const centralAdmin = pendingCentralJobs.length ? adminClient() : null;
@@ -566,7 +572,7 @@ export default async function Opportunities({
       ...(intelligence?.industry_tags ?? []),
       ...(intelligence?.skills ?? []),
       ...(intelligence?.requirements.flatMap((item) => [item.text, item.context, item.quote]) ?? []),
-    ].concat(card.description).join(' ').toLowerCase();
+    ].concat(card.description.replace(/<[^>]*>/g, ' ')).join(' ').toLowerCase();
     if (q && !searchable.includes(q.toLowerCase())) return false;
     if (filters.location && !card.location.toLowerCase().includes(filters.location.toLowerCase())) return false;
     if (filters.company && !card.company.toLowerCase().includes(filters.company.toLowerCase())) return false;
