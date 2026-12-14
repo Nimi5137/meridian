@@ -15,13 +15,14 @@
  */
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { z, type ZodType } from 'zod';
+import { type ZodType } from 'zod';
 import {
   HttpAdapter,
   type Adapter,
   type GenerateRequest,
   type GenerateResult,
   type Provider,
+  toStructuredJsonSchema,
 } from './service';
 import { trackedAdapter } from './usage';
 
@@ -252,8 +253,7 @@ export async function generateStructuredWithFailover<T>(
   }));
   let lastError: string | null = null;
   let attemptCount = 0;
-  const jsonSchema = z.toJSONSchema(schema, { target: 'draft-07' }) as Record<string, unknown>;
-  delete jsonSchema.$schema;
+  const jsonSchema = toStructuredJsonSchema(schema);
   const suffixed: GenerateRequest = {
     ...request,
     system: `${request.system}\nReturn only a valid JSON object that exactly follows the supplied schema. Do not include markdown or extra fields.`,
