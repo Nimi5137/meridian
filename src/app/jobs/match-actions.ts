@@ -19,6 +19,7 @@ import {
 } from '@/lib/jobs/central-job-intelligence';
 import { notifyUser, notificationTemplates } from '@/lib/notifications/notifier';
 import { log } from '@/lib/logging';
+import { isCandidateConfirmedStatus } from '@/lib/profile/provenance';
 
 /**
  * Personal matching uses the shared, centrally evaluated job intelligence.
@@ -99,7 +100,7 @@ export async function analyzeMatch(form: FormData) {
         start_date: entry.start_date,
         end_date: entry.end_date,
         description: entry.description,
-        verified: entry.review_state === 'accepted' && entry.verification_level !== 'unverified',
+        verified: isCandidateConfirmedStatus(entry.review_state, entry.verification_level),
       })),
     education: (entries.data ?? [])
       .filter((entry) => entry.kind === 'education')
