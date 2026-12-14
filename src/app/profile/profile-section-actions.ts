@@ -23,13 +23,11 @@ export interface ProfileSectionsFormState {
   current?: Record<string, unknown> | null;
 }
 
-const languagesSchema = z.array(
-  z.object({
-    language: z.string().min(1).max(80),
-    level: z.string().min(1).max(8),
-    verified: z.boolean().optional(),
-  }),
-).max(200);
+const languagesSchema = z.object({
+  language: z.string().min(1).max(80),
+  level: z.string().min(1).max(8),
+  verified: z.boolean().optional(),
+});
 
 const licenseSchema = z.object({
   name: z.string().min(1).max(200),
