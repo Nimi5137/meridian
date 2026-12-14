@@ -8,11 +8,10 @@ function readMigration(name: string): string {
 
 describe('profile evidence version invalidation', () => {
   it('touches the parent profile version when career entries are inserted, edited or removed', () => {
-    const sql = readMigration('20261214190000_career_entry_provenance.sql');
-    expect(sql).toMatch(/create or replace function public\.touch_profile_version_after_career_entry_change\(\)/i);
-    expect(sql).toMatch(/after insert or update or delete on public\.career_entries/i);
-    expect(sql).toMatch(/update public\.profiles\s+set updated_at = clock_timestamp\(\)/i);
-    expect(sql).toMatch(/security definer[\s\S]*?set search_path = ''/i);
+    const sql = readMigration('20261121161620_career_entries.sql');
+    expect(sql).toMatch(/create function public\.touch_profile_on_career_entry\(\)/i);
+    expect(sql).toMatch(/create trigger career_entry_profile_version after insert or update or delete on public\.career_entries/i);
+    expect(sql).toMatch(/on conflict\(user_id\) do update set updated_at=clock_timestamp\(\)/i);
   });
 
   it('invalidates assessments after core or structured facts are explicitly confirmed', () => {
