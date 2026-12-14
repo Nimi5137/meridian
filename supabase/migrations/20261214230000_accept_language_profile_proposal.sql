@@ -18,9 +18,13 @@ begin
       new.verification_level := 'user_confirmed';
       new.confidence := null;
       new.evidence := null;
+    elsif current_setting('meridian.allow_profile_field_confirmation', true) = 'on' then
+      -- Explicit candidate review changes acceptance, not the original source.
+      new.review_state := 'accepted';
+      new.verification_level := 'user_confirmed';
+      new.confidence := null;
+      new.evidence := null;
     else
-      -- Only the dedicated acceptance RPC can use the exception above.
-      -- Ordinary user-scoped provenance writes cannot promote AI proposals.
       new.review_state := case
         when new.source in ('manual','cv_import') then 'accepted'
         else 'pending'
