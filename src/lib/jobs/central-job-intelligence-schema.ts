@@ -16,7 +16,8 @@ export const centralJobIntelligenceSchema = z.object({
   skills: z.array(z.string().max(120)).max(50).default([]),
   requirements: z.array(z.object({
     text: z.string().min(2).max(500),
-    category: centralRequirementCategorySchema,
+    // Provider labels are normalized to the controlled taxonomy after parsing.
+    category: z.string().min(2).max(40),
     mandatory: z.boolean(),
     importance: z.number().int().min(1).max(5),
     quote: z.string().min(2).max(600),
