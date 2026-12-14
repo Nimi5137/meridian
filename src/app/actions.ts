@@ -13,7 +13,7 @@ import {appOrigin} from '@/lib/billing/config';
 import {scanCv} from '@/lib/cv/malware-scan';
 import {runAiTask,AiSpendCapError} from '@/lib/ai/task-runner';
 import {createDocumentVersion,loadProfileEvidence,parseDocumentClaims,EMPTY_CLAIMS,type DocumentClaims} from '@/lib/applications/documents';
-import {wrapAsData,sanitizeForPrompt} from '@/lib/security/prompt-injection';
+import {wrapAsData} from '@/lib/security/prompt-injection';
 const value = (f:FormData,k:string) => String(f.get(k) || '').trim();
 export async function authAction(form:FormData) {
  const mode=value(form,'mode'),email=value(form,'email');
@@ -41,7 +41,21 @@ export async function saveProfile(previous:ProfileFormState,form:FormData):Promi
  revalidatePath('/profile');return {kind:'saved',message:'Your profile has been saved.',version:data.version};
 }
 export async function saveJob(form:FormData) { const {db,user}=await requireUser(); const id=z.string().uuid().safeParse(value(form,'job_id')); if(!id.success) redirect('/jobs?error=Invalid%20job'); const {error}=await db.from('applications').insert({user_id:user.id,job_id:id.data}); if(error && error.code !== '23505') redirect('/jobs?error=Could%20not%20save%20job'); revalidatePath('/applications'); redirect('/applications'); }
-export async function updateApplication(form:FormData) { const {db,user}=await requireUser(); const id=z.string().uuid().safeParse(value(form,'id')); const status=statusSchema.safeParse(value(form,'status')); const notes=value(form,'notes'); if(!id.success || !status.success || notes.length>6000) redirect('/applications?error=Invalid%20input'); const {error}=await db.from('applications').update({status:status.data,notes,updated_at:new Date().toISOString()}).eq('id',id.data).eq('user_id',user.id); if(error) redirect('/applications?error=Could%20not%20update%20application.%20Use%20manual%20handoff%20to%20record%20a%20submission'); revalidatePath('/applications'); redirect('/applications?saved=1'); }
+export async function updateApplication(form:FormData) {
+ const {db}=await requireUser();
+ const id=z.string().uuid().safeParse(value(form,'id'));
+ const status=statusSchema.safeParse(value(form,'status'));
+ const notes=value(form,'notes');
+ if(!id.success || !status.success || notes.length>6000) redirect('/applications?error=Invalid%20input');
+ const {data,error}=await db.rpc('update_application_with_transition',{
+  p_id:id.data,p_to:status.data,p_notes:notes,
+ });
+ if(error || data==='invalid' || data==='not_found' || data==='invalid_transition') {
+  redirect('/applications?error=That%20application%20status%20change%20is%20not%20allowed.%20Review%20the%20application%20workflow');
+ }
+ revalidatePath('/applications');
+ redirect('/applications?saved=1');
+}
 export async function changePassword(form:FormData) { const {db}=await requireUser(); const password=passwordInput(form.get('password'),true); if(password===null) redirect('/settings?error=Password%20must%20be%20between%208%20and%201024%20characters'); const {error}=await db.auth.updateUser({password}); redirect(error?'/settings?error=Could%20not%20update%20password':'/settings?saved=1'); }
 export async function generateDocument(form:FormData) {
  const {db,user}=await requireUser(); const id=z.string().uuid().safeParse(value(form,'application_id')); const kind=z.enum(['cv','cover_letter']).safeParse(value(form,'kind')); if(!id.success||!kind.success) redirect('/applications?error=Invalid%20request');
@@ -64,11 +78,30 @@ export async function generateDocument(form:FormData) {
    authorizations: evidence.workAuthorizations,
    experience: (entries.data??[]).filter((e)=>e.kind==='experience').slice(0,30).map((e)=>({title:e.title,company:e.organization||undefined})),
    education: (entries.data??[]).filter((e)=>e.kind==='education').slice(0,20).map((e)=>({degree:e.title,institution:e.organization||undefined})),
+   attestation: 'profile_derived',
  });
  let result; try { result=await createDocumentVersion(db,{userId:user.id,applicationId:id.data,kind:kind.data,content:outcome.text,claims,provider:outcome.provider,model:outcome.model}); } catch { redirect(`${back}?error=Could%20not%20save%20the%20generated%20document`); }
  revalidatePath(back); redirect(`${back}?saved=1&v=${result.version}&doc=${result.documentId}`);
 }
-export async function saveDocumentVersion(form:FormData) { const {db,user}=await requireUser(); const id=z.string().uuid().safeParse(value(form,'application_id')); const kind=z.enum(['cv','cover_letter']).safeParse(value(form,'kind')); const content=value(form,'content'); if(!id.success||!kind.success||!content||content.length>30000) redirect('/applications?error=Invalid%20document'); const back=`/applications/${id.data}`; let result; try { result=await createDocumentVersion(db,{userId:user.id,applicationId:id.data,kind:kind.data,content,claims:EMPTY_CLAIMS,provider:'manual',model:'manual'}); } catch { redirect(`${back}?error=Could%20not%20save%20document`); } revalidatePath(back); redirect(`${back}?saved=1&v=${result.version}&doc=${result.documentId}`); }
+export async function saveDocumentVersion(form:FormData) {
+ const {db,user}=await requireUser();
+ const id=z.string().uuid().safeParse(value(form,'application_id'));
+ const kind=z.enum(['cv','cover_letter']).safeParse(value(form,'kind'));
+ const content=value(form,'content');
+ if(!id.success||!kind.success||!content||content.length>30000) redirect('/applications?error=Invalid%20document');
+ const back=`/applications/${id.data}`;
+ if(form.get('facts_confirmed')!=='yes') redirect(`${back}?error=Confirm%20that%20every%20factual%20statement%20in%20your%20manual%20edit%20is%20accurate`);
+ let result;
+ try {
+  result=await createDocumentVersion(db,{
+   userId:user.id,applicationId:id.data,kind:kind.data,content,
+   claims:{...EMPTY_CLAIMS,attestation:'user_confirmed'},
+   provider:'manual',model:'manual',
+  });
+ } catch { redirect(`${back}?error=Could%20not%20save%20document`); }
+ revalidatePath(back);
+ redirect(`${back}?saved=1&v=${result.version}&doc=${result.documentId}`);
+}
 export async function uploadOriginal(form:FormData) {
  const {db,user}=await requireUser(); const file=form.get('cv'); if(!(file instanceof File)||file.size===0||file.size>4*1024*1024) redirect('/profile?error=Choose%20a%20PDF%20or%20DOCX%20file%20under%204%20MiB');
  const bytes=new Uint8Array(await file.arrayBuffer()); const pdf=bytes.length>=5 && new TextDecoder().decode(bytes.slice(0,5))==='%PDF-'; const docx=bytes.length>=4 && bytes[0]===0x50 && bytes[1]===0x4b && bytes[2]===0x03 && bytes[3]===0x04; const ext=file.name.toLowerCase().split('.').pop();
