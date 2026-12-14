@@ -78,39 +78,3 @@ for each row execute function public.guard_career_entry_provenance();
 
 create index if not exists career_entries_user_review_idx
   on public.career_entries(user_id, review_state, verification_level);
-
-
--- Career entries are part of match evidence. Touch the parent profile version
--- whenever one changes so saved eligibility snapshots become stale immediately.
-create or replace function public.touch_profile_version_after_career_entry_change()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
-begin
-  if tg_op = 'DELETE' then
-    update public.profiles
-    set updated_at = clock_timestamp()
-    where user_id = old.user_id;
-    return old;
-  end if;
-
-  update public.profiles
-  set updated_at = clock_timestamp()
-  where user_id = new.user_id;
-
-  if tg_op = 'UPDATE' and old.user_id is distinct from new.user_id then
-    update public.profiles
-    set updated_at = clock_timestamp()
-    where user_id = old.user_id;
-  end if;
-
-  return new;
-end;
-$$;
-
-drop trigger if exists career_entries_touch_profile_version on public.career_entries;
-create trigger career_entries_touch_profile_version
-after insert or update or delete on public.career_entries
-for each row execute function public.touch_profile_version_after_career_entry_change();
