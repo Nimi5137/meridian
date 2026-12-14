@@ -42,6 +42,14 @@ export default async function Profile({
 
   const p = await searchParams;
   const structuredProfile = profileFromRaw((data ?? null) as Record<string, unknown> | null);
+  const languageProvenance = sources.data?.find((source) => source.field === 'languages');
+  const languageConfirmationLabel = languageProvenance?.review_state === 'accepted'
+    ? languageProvenance.verification_level === 'independently_verified'
+      ? 'Independently verified'
+      : 'Confirmed by you — not independently verified'
+    : languageProvenance?.review_state === 'pending'
+      ? 'Needs review; not used as confirmed matching evidence'
+      : 'Confirmation status unknown; not used as confirmed matching evidence';
 
   return (
     <Shell active="/profile" email={user.email || ''}>
@@ -68,6 +76,7 @@ export default async function Profile({
         <div className="overline">YOUR LANGUAGES</div>
         <h3>Languages and proficiency.</h3>
         <p>These are the language levels Meridian uses when assessing opportunities. New levels suggested by Meridian are only saved after you confirm them.</p>
+        <p className="label-hint">{languageConfirmationLabel}</p>
         {structuredProfile.languages.length ? (
           <div className="profile-language-list">
             {structuredProfile.languages.map((language) => (
