@@ -69,7 +69,7 @@ const CATEGORY_ALIASES: Record<string, z.infer<typeof centralRequirementCategory
 };
 
 function normalizeCentralCategory(value: string): z.infer<typeof centralRequirementCategorySchema> {
-  const normalized = value.toLowerCase().trim().replace(/[\\s-]+/g, '_');
+  const normalized = value.toLowerCase().trim().replace(/[\s-]+/g, '_');
   const candidate = CATEGORY_ALIASES[normalized] ?? normalized;
   const parsed = centralRequirementCategorySchema.safeParse(candidate);
   return parsed.success ? parsed.data : 'other';
