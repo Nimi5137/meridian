@@ -81,8 +81,6 @@ create table public.ai_usage_observations (
 );
 create table public.profiles (user_id uuid primary key, full_name text);
 create table public.profile_field_sources (user_id uuid, field text, source text);
-create table public.agent_conversations (id uuid primary key, user_id uuid not null, created_at timestamptz not null default now(), updated_at timestamptz not null default now());
-create table public.agent_messages (id uuid primary key, conversation_id uuid, user_id uuid, role text, text text, grounding jsonb, provider text, model text, created_at timestamptz);
 `;
 
 const MIGRATIONS = [
@@ -199,6 +197,12 @@ describe('backend-sprint migration DDL executes cleanly', () => {
       const src = readFileSync(path, 'utf8');
       const db = createDb();
       db.public.none(FIXTURE);
+      if (path.endsWith('20261214180000_meridian_integrity_hardening.sql')) {
+        db.public.none(`
+          create table public.agent_conversations (id uuid primary key, user_id uuid not null, created_at timestamptz not null default now(), updated_at timestamptz not null default now());
+          create table public.agent_messages (id uuid primary key, conversation_id uuid, user_id uuid, role text, text text, grounding jsonb, provider text, model text, created_at timestamptz);
+        `);
+      }
       const statements = ddlStatements(src);
       // Function-only migrations (e.g. redefinitions) have no DDL to apply;
       // they are still covered by the dollar-quote balance check below.
