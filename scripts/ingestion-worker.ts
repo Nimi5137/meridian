@@ -184,7 +184,6 @@ async function main() {
       limit: 15,
     });
     console.log(`Central job intelligence: ${central.ready}/${central.checked} ready, ${central.pending} pending, ${central.failed} failed, ${central.blocked} source-policy blocked`);
-    if (central.failed) process.exitCode = 1;
     return;
   }
 
