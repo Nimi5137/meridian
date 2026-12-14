@@ -75,13 +75,71 @@ export function normalizeCentralCategory(value: string): z.infer<typeof centralR
   return parsed.success ? parsed.data : 'other';
 }
 
+const ALLOWED_SENIORITY = new Set(['entry_level', 'graduate', 'experienced', 'senior', 'executive', 'unknown']);
+const ALLOWED_WORKPLACE = new Set(['remote', 'hybrid', 'on_site', 'unknown']);
+const ALLOWED_EMPLOYMENT = new Set(['full_time', 'part_time', 'contract', 'temporary', 'internship', 'apprenticeship', 'casual', 'unknown']);
+
+function normalizeToken(value: string): string {
+  return value.toLowerCase().trim().replace(/[\\s-]+/g, '_');
+}
+
 function normalizeStoredCategories(value: CentralJobIntelligence): CentralJobIntelligence {
+  const seniorityToken = normalizeToken(value.seniority || 'unknown');
+  const workplaceToken = normalizeToken(value.workplace_arrangement || 'unknown');
+  const employmentToken = normalizeToken(value.employment_type || 'unknown');
+  const seniorityAliases: Record<string, string> = {
+    junior: 'entry_level',
+    entry: 'entry_level',
+    mid_level: 'experienced',
+    mid: 'experienced',
+    lead: 'senior',
+    head: 'executive',
+    director: 'executive',
+  };
+  const workplaceAliases: Record<string, string> = {
+    onsite: 'on_site',
+    office: 'on_site',
+    office_based: 'on_site',
+    remote_first: 'remote',
+    hybrid_work: 'hybrid',
+  };
+  const employmentAliases: Record<string, string> = {
+    permanent: 'full_time',
+    permanent_full_time: 'full_time',
+    fulltime: 'full_time',
+    parttime: 'part_time',
+    fixed_term: 'temporary',
+    fixed_term_contract: 'contract',
+    freelance: 'contract',
+    freelancer: 'contract',
+    intern: 'internship',
+    apprenticeship_role: 'apprenticeship',
+  };
+  const requirements = (Array.isArray(value.requirements) ? value.requirements : [])
+    .slice(0, 8)
+    .map((requirement) => ({
+      text: String(requirement.text ?? '').trim().slice(0, 300),
+      category: normalizeCentralCategory(String(requirement.category ?? 'other')),
+      mandatory: requirement.mandatory === true,
+      importance: Math.max(1, Math.min(5, Math.round(Number(requirement.importance) || 3))),
+      quote: String(requirement.quote ?? '').trim().slice(0, 200),
+      context: String(requirement.context ?? '').trim().slice(0, 150),
+    }))
+    .filter((requirement) => requirement.text.length >= 2 && requirement.quote.length >= 2);
+
+  const confidence = Number(value.jobCoverageConfidence);
   return centralJobIntelligenceSchema.parse({
-    ...value,
-    requirements: value.requirements.map((requirement) => ({
-      ...requirement,
-      category: normalizeCentralCategory(requirement.category),
-    })),
+    summary: String(value.summary ?? '').slice(0, 400),
+    job_family: String(value.job_family ?? '').slice(0, 120),
+    industry_tags: (Array.isArray(value.industry_tags) ? value.industry_tags : [])
+      .slice(0, 6).map((tag) => String(tag).slice(0, 80)),
+    seniority: (seniorityAliases[seniorityToken] ?? seniorityToken),
+    workplace_arrangement: (workplaceAliases[workplaceToken] ?? workplaceToken),
+    employment_type: (employmentAliases[employmentToken] ?? employmentToken),
+    skills: (Array.isArray(value.skills) ? value.skills : [])
+      .slice(0, 20).map((skill) => String(skill).slice(0, 120)),
+    requirements,
+    jobCoverageConfidence: Math.max(0, Math.min(1, Number.isFinite(confidence) ? confidence : 0)),
   });
 }
 
