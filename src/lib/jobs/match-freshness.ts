@@ -22,18 +22,22 @@ export function isMatchSnapshotFresh(
   }
 
   const job = Array.isArray(match.jobs) ? match.jobs[0] : match.jobs;
-  const currentJobVerifiedAt = job?.last_verified_at;
-  if (typeof currentJobVerifiedAt === 'string' && currentJobVerifiedAt.length > 0) {
-    return match.job_verified_at === currentJobVerifiedAt;
+  const currentSnapshotHash = job?.listing_snapshot_hash;
+  if (
+    typeof currentSnapshotHash !== 'string' ||
+    currentSnapshotHash.length === 0 ||
+    match.job_snapshot_hash !== currentSnapshotHash
+  ) {
+    return false;
   }
 
-  // Some valid sources do not provide a verification timestamp. In that case,
-  // use the database-generated listing snapshot hash as the listing version. Missing hashes are
-  // still unknown and must be re-analyzed.
-  const currentSnapshotHash = job?.listing_snapshot_hash;
+  // The hash catches changed listing content even when a source reuses its
+  // verification timestamp. When a timestamp is unavailable, the hash alone
+  // is the authoritative fallback.
+  const currentJobVerifiedAt = job?.last_verified_at;
   return (
-    typeof currentSnapshotHash === 'string' &&
-    currentSnapshotHash.length > 0 &&
-    match.job_snapshot_hash === currentSnapshotHash
+    typeof currentJobVerifiedAt !== 'string' ||
+    currentJobVerifiedAt.length === 0 ||
+    match.job_verified_at === currentJobVerifiedAt
   );
 }
