@@ -54,6 +54,10 @@ function mockDb() {
         return { full_name: 'Test', headline: 'Eng', summary: 'A summary.', skills: 'Python', desired_roles: 'Eng', work_preferences: '', location: 'DE' };
       }
       if (table === 'career_entries') return [];
+      if (table === 'profile_field_sources') return [
+        { field: 'summary', review_state: 'accepted', verification_level: 'user_confirmed' },
+        { field: 'skills', review_state: 'accepted', verification_level: 'user_confirmed' },
+      ];
       if (table === 'application_documents') return [];
       return [];
     };
