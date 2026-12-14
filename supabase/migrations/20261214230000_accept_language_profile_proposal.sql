@@ -88,8 +88,10 @@ begin
   end if;
 
   current_languages := coalesce(current_row.languages, '[]'::jsonb);
-  if jsonb_typeof(current_languages) is distinct from 'array'
-    or jsonb_array_length(current_languages) > 200 then
+  if jsonb_typeof(current_languages) is distinct from 'array' then
+    return 'invalid';
+  end if;
+  if jsonb_array_length(current_languages) > 200 then
     return 'invalid';
   end if;
 
