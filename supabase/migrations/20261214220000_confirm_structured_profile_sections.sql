@@ -31,6 +31,8 @@ begin
   end if;
 
   profile_json := to_jsonb(current_row);
+  perform pg_catalog.set_config('meridian.allow_profile_field_confirmation', 'on', true);
+
   foreach field in array array[
     'languages','licenses','certifications','work_authorization',
     'employment_preferences','salary_expectations','career_goals','additional_qualifications'
@@ -65,14 +67,14 @@ begin
       insert into public.profile_field_sources(
         user_id, field, source, import_id, recorded_at
       ) values (
-        uid, field, 'manual', null, clock_timestamp()
+        uid, field, 'unknown', null, clock_timestamp()
       )
       on conflict (user_id, field) do update
-        set source = 'manual',
-            import_id = null,
-            recorded_at = excluded.recorded_at;
+        set recorded_at = excluded.recorded_at;
     end if;
   end loop;
+
+  perform pg_catalog.set_config('meridian.allow_profile_field_confirmation', 'off', true);
 
   -- A provenance-only change still changes the candidate evidence snapshot.
   update public.profiles set updated_at = clock_timestamp() where user_id = uid;
