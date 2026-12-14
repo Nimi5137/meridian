@@ -19,7 +19,7 @@ import { saveJob } from '@/app/actions';
 import { assessEligibility, ELIGIBILITY_LABELS, type Eligibility, type EligibilityResult } from '@/lib/jobs/eligibility';
 import { buildCandidateEvidence } from '@/lib/jobs/match';
 import { profileFromRaw } from '@/lib/jobs/profile-model';
-import { ensureCentralJobIntelligence, readCentralJobIntelligence, toEligibilityRequirements, type CentralJobIntelligence } from '@/lib/jobs/central-job-intelligence';
+import { readCentralJobIntelligence, toEligibilityRequirements, type CentralJobIntelligence } from '@/lib/jobs/central-job-intelligence';
 import {
   primaryCategory,
   applicationFeedRole,
@@ -444,32 +444,9 @@ export default async function Opportunities({
   const centralAdmin = adminClient();
   const centralByJob = await readCentralJobIntelligence(centralAdmin, cards.map((card) => card.job_id), descriptions);
 
-  // The ingestion worker performs this centrally for new listings. This
-  // bounded lazy catch-up covers older/imported records and never sends a
-  // candidate profile to AI. A job is evaluated once per description version.
-  const searchNeedle = q.toLowerCase();
-  const pendingCentralJobs = cards
-    .filter((card) => !centralByJob.has(card.job_id) && card.description.trim().length >= 40)
-    // When a person searches for a specific opportunity, prioritize evaluating
-    // those matching listings so their personal scores can appear immediately.
-    .filter((card) => !searchNeedle || [
-      card.title, card.company, card.location, card.description.replace(/<[^>]*>/g, ' '),
-    ].join(' ').toLowerCase().includes(searchNeedle))
-    .sort((a, b) => new Date(b.match_created_at).getTime() - new Date(a.match_created_at).getTime())
-    // A targeted search evaluates its matching listing first. The default feed
-    // evaluates only two jobs per request so provider RPM limits are respected.
-    .slice(0, searchNeedle ? 1 : 2);
-  for (const card of pendingCentralJobs) {
-    const outcome = await ensureCentralJobIntelligence(centralAdmin, {
-      id: card.job_id,
-      title: card.title,
-      company: card.company,
-      location: card.location,
-      source: card.source,
-      description: card.description,
-    });
-    if (outcome.status === 'ready') centralByJob.set(card.job_id, outcome.value);
-  }
+  // Feed rendering is read-only. Shared job intelligence is populated by the
+  // scheduled ingestion worker, never by ordinary page views. This keeps
+  // provider cost and latency out of the user's browse request.
 
   const entries = entriesResult.data ?? [];
   const profile = profileResult.data;
