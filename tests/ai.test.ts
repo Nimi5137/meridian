@@ -25,6 +25,32 @@ describe('AI gateway',()=>{
   expect(request.response_format).toEqual({type:'json_schema',json_schema:{name:'test_score',strict:true,schema:{type:'object',properties:{score:{type:'number'}},required:['score'],additionalProperties:false}}});
   expect(request.reasoning_effort).toBe('low');
  });
+ it('marks defaulted nested Zod keys required for Groq strict schemas',async()=>{
+  const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify({choices:[{finish_reason:'stop',message:{content:'{"outer":{"inner":"value"}}'}}]})));
+  const adapter=new HttpAdapter({provider:'groq',model:'openai/gpt-oss-20b',key:'secret'},fetcher);
+  await adapter.generate({
+   system:'Return structured data',
+   prompt:'source',
+   jsonSchema:{
+    type:'object',
+    properties:{
+     summary:{type:'string',default:''},
+     nested:{
+      type:'object',
+      properties:{inner:{type:'string',default:''}},
+      additionalProperties:true,
+     },
+    },
+   },
+   schemaName:'nested_defaults',
+  });
+  const request=JSON.parse(String(fetcher.mock.calls[0][1]?.body));
+  const schema=request.response_format.json_schema.schema;
+  expect(schema.required).toEqual(['summary','nested']);
+  expect(schema.additionalProperties).toBe(false);
+  expect(schema.properties.nested.required).toEqual(['inner']);
+  expect(schema.properties.nested.additionalProperties).toBe(false);
+ });
  it('uses JSON object mode for Groq models without strict schema support',async()=>{
   const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify({choices:[{finish_reason:'stop',message:{content:'{"score":7}'}}]})));
   const adapter=new HttpAdapter({provider:'groq',model:'llama-3.3-70b-versatile',key:'secret'},fetcher);
