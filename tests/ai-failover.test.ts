@@ -32,7 +32,33 @@ import { trackedAdapter } from '../src/lib/ai/usage';
 const trackedAdapterMock = trackedAdapter as unknown as ReturnType<typeof vi.fn>;
 
 function dbWith(rpc = vi.fn().mockResolvedValue({ data: true, error: null })) {
-  return { rpc } as unknown as SupabaseClient;
+  const prices = [
+    { provider: 'anthropic', model: 'claude-sonnet-4', input_usd_per_million: 3, output_usd_per_million: 15 },
+    { provider: 'openai', model: 'gpt-5', input_usd_per_million: 2, output_usd_per_million: 10 },
+    { provider: 'groq', model: 'groq-dev-fallback', input_usd_per_million: 0.5, output_usd_per_million: 3 },
+  ];
+  return {
+    rpc,
+    from: (table: string) => {
+      let provider = '';
+      let model = '';
+      const query = {
+        select: () => query,
+        eq: (field: string, value: string) => {
+          if (field === 'provider') provider = value;
+          if (field === 'model') model = value;
+          return query;
+        },
+        maybeSingle: async () => {
+          const price = table === 'active_ai_models'
+            ? prices.find((p) => p.provider === provider && p.model === model)
+            : undefined;
+          return { data: price ?? null, error: null };
+        },
+      };
+      return query;
+    },
+  } as unknown as SupabaseClient;
 }
 
 const anthropicKey = 'sk-anthropic-test';
@@ -101,8 +127,9 @@ describe('AI cost estimation', () => {
     expect(cost).toBeCloseTo(18, 2);
   });
 
-  it('returns zero cost for unknown models', () => {
-    expect(estimateCostUsd('anthropic', 'unknown-model', 1000, 1000)).toBe(0);
+  it('rejects unknown models instead of silently assigning a zero price', () => {
+    expect(() => estimateCostUsd('anthropic', 'unknown-model', 1000, 1000))
+      .toThrow('AI pricing is not configured');
   });
 
   it('clamps negative token counts', () => {
