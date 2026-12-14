@@ -7,6 +7,7 @@ import { Shell } from '@/components/Shell';
 import { saveJob } from '@/app/actions';
 import { analyzeMatch } from '../match-actions';
 import { matchResultSchema, type MatchResult } from '@/lib/jobs/match-result';
+import { isMatchSnapshotFresh } from '@/lib/jobs/match-freshness';
 
 /** Map an engine assessment status to its display label. */
 const STATUS_LABELS: Record<string, string> = {
@@ -185,12 +186,17 @@ export default async function JobDetail({ params, searchParams }: { params: Prom
     Number(centralEvaluation.requirementCount ?? 0) > 0 &&
     Number(centralEvaluation.confidence ?? 0) >= 0.85
   );
-  const fitScore = legacyScoreNeedsRefresh || (aiScored && !hasCentralRequirements)
+  const stale = !!match.data && !isMatchSnapshotFresh({
+    profile_updated_at: match.data.profile_updated_at,
+    job_verified_at: match.data.job_verified_at,
+    jobs: job.data,
+  }, typeof profile.data?.updated_at === 'string' ? profile.data.updated_at : null);
+  const fitScore = stale || legacyScoreNeedsRefresh || (aiScored && !hasCentralRequirements)
     ? null
     : typeof storedEligibility?.fitScore === 'number'
       ? storedEligibility.fitScore
       : parsed?.success ? parsed.data.score : null;
-  const confidenceScore = legacyScoreNeedsRefresh || (aiScored && !hasCentralRequirements)
+  const confidenceScore = stale || legacyScoreNeedsRefresh || (aiScored && !hasCentralRequirements)
     ? null
     : typeof storedEligibility?.confidenceScore === 'number'
       ? storedEligibility.confidenceScore
@@ -198,7 +204,6 @@ export default async function JobDetail({ params, searchParams }: { params: Prom
   const aiRequirements = Array.isArray(storedEligibility?.requirements)
     ? storedEligibility.requirements as EvidenceRequirementView[]
     : [];
-  const stale = !!match.data && (match.data.profile_updated_at !== profile.data?.updated_at || match.data.job_verified_at !== job.data.last_verified_at);
 
   return (
     <Shell active="/jobs" email={user.email || ''}>
@@ -240,32 +245,39 @@ export default async function JobDetail({ params, searchParams }: { params: Prom
 
           {parsed?.success && (
             <div className="match-analysis">
-              <div className="qualification-assessment">
-                <h3>Qualification assessment</h3>
-                {fitScore !== null && <div className="match-score">{fitScore}<span>/ 100 fit</span></div>}
-                {confidenceScore !== null && <p className="match-disclaimer">Evidence confidence: {confidenceScore}%. This reflects how much of the job requirements and candidate evidence could be verified.</p>}
-                <p className="match-disclaimer">Deterministic status — fit measures evidence-backed alignment with the role, not the probability of an interview or offer. Verify important requirements with the employer.</p>
-                {legacyScoreNeedsRefresh && (
-                  <div className="alert">
-                    This saved result uses the previous scoring model and is no longer shown as a current fit score.
-                    Re-analyze to calculate your personal fit from the shared AI job evaluation.
+              {stale ? (
+                <div className="alert">
+                  Your profile or the job listing changed after this assessment was saved. Its score and evidence are hidden until you re-analyze.
+                </div>
+              ) : (
+                <>
+                  <div className="qualification-assessment">
+                    <h3>Qualification assessment</h3>
+                    {fitScore !== null && <div className="match-score">{fitScore}<span>/ 100 fit</span></div>}
+                    {confidenceScore !== null && <p className="match-disclaimer">Evidence confidence: {confidenceScore}%. This reflects how much of the job requirements and candidate evidence could be verified.</p>}
+                    <p className="match-disclaimer">Deterministic status — fit measures evidence-backed alignment with the role, not the probability of an interview or offer. Verify important requirements with the employer.</p>
+                    {legacyScoreNeedsRefresh && (
+                      <div className="alert">
+                        This saved result uses the previous scoring model and is no longer shown as a current fit score.
+                        Re-analyze to calculate your personal fit from the shared AI job evaluation.
+                      </div>
+                    )}
+                    {!aiScored && parsed.data.deterministicSummary && (
+                      <div className="deterministic-summary">
+                        <p className="deterministic-assessment-label">Deterministic assessment (authoritative)</p>
+                        <p>{parsed.data.deterministicSummary}</p>
+                      </div>
+                    )}
+                    {aiScored
+                      ? hasCentralRequirements && aiRequirements.length > 0
+                        ? <EvidenceRequirements requirements={aiRequirements} />
+                        : <p>No assessable job requirements were found in the shared AI evaluation. This job remains in All opportunities until its central evaluation contains enough information to calculate a personal fit.</p>
+                      : <QualificationList result={parsed.data} />}
+                    {!aiScored && <CoverageAudit result={parsed.data} />}
                   </div>
-                )}
-                {stale && <div className="alert">Your profile or listing changed since this analysis. Re-analyze for a current assessment.</div>}
-                {!aiScored && parsed.data.deterministicSummary && (
-                  <div className="deterministic-summary">
-                    <p className="deterministic-assessment-label">Deterministic assessment (authoritative)</p>
-                    <p>{parsed.data.deterministicSummary}</p>
-                  </div>
-                )}
-                {aiScored
-                  ? hasCentralRequirements && aiRequirements.length > 0
-                    ? <EvidenceRequirements requirements={aiRequirements} />
-                    : <p>No assessable job requirements were found in the shared AI evaluation. This job remains in All opportunities until its central evaluation contains enough information to calculate a personal fit.</p>
-                  : <QualificationList result={parsed.data} />}
-                {!aiScored && <CoverageAudit result={parsed.data} />}
-              </div>
-              <AiCommentarySection result={parsed.data} />
+                  <AiCommentarySection result={parsed.data} />
+                </>
+              )}
               <small>Generated {new Date(match.data.created_at).toLocaleDateString()} · {match.data.provider} / {match.data.model}</small>
             </div>
           )}
