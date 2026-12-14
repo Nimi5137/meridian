@@ -92,7 +92,7 @@ export async function generateStructured<T>(adapter:Adapter,request:GenerateRequ
   ...request,
   jsonSchema,
   schemaName:request.schemaName || 'meridian_structured_response',
-  system:`${request.system}\\nReturn only a valid JSON object that exactly follows the supplied schema. Do not include markdown or extra fields.`,
+  system:`${request.system}\nReturn only a valid JSON object that exactly follows the supplied schema. Do not include markdown or extra fields.`,
  });
  let json:unknown;
  try{json=JSON.parse(usage.text);}catch{throw new Error('AI provider returned invalid JSON.');}
