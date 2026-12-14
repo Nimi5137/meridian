@@ -74,9 +74,15 @@ function feedHref(opts: {
   industry?: string;
   location?: string;
   min_fit?: string;
+  max_fit?: string;
+  requirement_category?: string;
+  requirement?: string;
+  requirement_kind?: string;
+  company?: string;
+  source?: string;
 }): string {
   const params = new URLSearchParams();
-  for (const key of ['q', 'role', 'seniority', 'workplace', 'employment', 'industry', 'skill', 'location', 'min_fit'] as const) {
+  for (const key of ['q', 'role', 'seniority', 'workplace', 'employment', 'industry', 'skill', 'location', 'min_fit', 'max_fit', 'requirement_category', 'requirement', 'requirement_kind', 'company', 'source'] as const) {
     const value = opts[key]?.trim();
     if (value) params.set(key, value);
   }
@@ -190,15 +196,37 @@ function CentralJobTags({ intelligence }: { intelligence: CentralJobIntelligence
   );
 }
 
+function FeedScoreBadge({ card }: { card: FeedCard }) {
+  if (card.eligibility && card.eligibility.centralJobEvaluation.requirementCount > 0) {
+    const provisional = card.eligibility.centralJobEvaluation.confidence < 0.85;
+    return (
+      <span className={`feed-score-chip${provisional ? ' provisional' : ''}`}
+        aria-label={`Personal fit score ${card.eligibility.fitScore} out of 100${provisional ? ', provisional central extraction' : ''}`}>
+        <strong>{card.eligibility.fitScore}</strong><span>/100 fit</span>
+        {provisional && <small>Provisional</small>}
+      </span>
+    );
+  }
+  if (!card.centralIntelligence) {
+    return <span className="feed-score-chip pending">AI evaluation pending</span>;
+  }
+  if (card.centralIntelligence.requirements.length === 0) {
+    return <span className="feed-score-chip pending">Insufficient job data</span>;
+  }
+  return <span className="feed-score-chip pending">Complete profile to score</span>;
+}
+
 function FeedCardView({ card }: { card: FeedCard }) {
   const hasPersonalScore = !!card.eligibility &&
-    card.eligibility.centralJobEvaluation.requirementCount > 0 &&
-    card.eligibility.centralJobEvaluation.confidence >= 0.85;
+    card.eligibility.centralJobEvaluation.requirementCount > 0;
   return (
     <article className="feed-card">
       <div className="feed-card-head">
         <div>
-          <h3><Link href={`/jobs/${card.job_id}`}>{card.title}</Link></h3>
+          <div className="feed-card-title-row">
+            <h3><Link href={`/jobs/${card.job_id}`}>{card.title}</Link></h3>
+            <FeedScoreBadge card={card} />
+          </div>
           <div className="feed-card-meta">
             {card.company} · {card.source}
             {card.location ? <> · <MapPin size={13} /> {card.location}</> : null}
@@ -270,6 +298,12 @@ export default async function Opportunities({
     page?: string;
     error?: string;
     role?: string;
+    max_fit?: string;
+    requirement_category?: string;
+    requirement?: string;
+    requirement_kind?: string;
+    company?: string;
+    source?: string;
     seniority?: string;
     workplace?: string;
     employment?: string;
@@ -297,7 +331,37 @@ export default async function Opportunities({
     industry: (p.industry ?? '').slice(0, 80),
     location: (p.location ?? '').slice(0, 100),
     min_fit: ['50', '60', '70', '80', '90'].includes(p.min_fit ?? '') ? p.min_fit ?? '' : '',
+    max_fit: ['50', '60', '70', '80', '90', '100'].includes(p.max_fit ?? '') ? p.max_fit ?? '' : '',
+    requirement_category: ['skill', 'experience', 'responsibility', 'education', 'license', 'language', 'location', 'work_preference', 'employment_type', 'compensation', 'industry', 'seniority', 'constraint', 'other'].includes(p.requirement_category ?? '') ? p.requirement_category ?? '' : '',
+    requirement: (p.requirement ?? '').slice(0, 100),
+    requirement_kind: ['mandatory', 'preferred'].includes(p.requirement_kind ?? '') ? p.requirement_kind ?? '' : '',
+    company: (p.company ?? '').slice(0, 100),
+    source: (p.source ?? '').slice(0, 80),
   };
+
+  // Load the complete active opportunity inventory in stable, bounded pages.
+  // Search, AI facets, category counts and fit ranking all operate on this same
+  // complete set rather than a newest-250 preview.
+  const loadAllActiveJobs = async (): Promise<unknown[]> => {
+    const all: unknown[] = [];
+    const batchSize = 500;
+    let offset = 0;
+    while (true) {
+      const { data, error } = await db.from('jobs')
+        .select('id,title,company,location,source,listing_url,published_at,last_verified_at,description,active')
+        .eq('active', true)
+        .order('published_at', { ascending: false, nullsFirst: false })
+        .order('id', { ascending: true })
+        .range(offset, offset + batchSize - 1);
+      if (error) throw new Error('Could not load the complete opportunity inventory.');
+      const batch = data ?? [];
+      all.push(...batch);
+      if (batch.length < batchSize) break;
+      offset += batchSize;
+    }
+    return all;
+  };
+  const allActiveJobsPromise = loadAllActiveJobs();
 
   const profileQuery = db.from('profiles')
     .select('headline,location,summary,skills,desired_roles,work_preferences,languages,licenses,certifications,work_authorization,employment_preferences,salary_expectations,career_goals,additional_qualifications')
@@ -315,11 +379,7 @@ export default async function Opportunities({
       .eq('user_id', user.id)
       .order('created_at', { ascending: false })
       .limit(250),
-    db.from('jobs')
-      .select('id,title,company,location,source,listing_url,published_at,last_verified_at,description,active')
-      .eq('active', true)
-      .order('published_at', { ascending: false, nullsFirst: false })
-      .limit(250),
+    allActiveJobsPromise,
     profileQuery,
     db.from('career_entries')
       .select('kind,title,organization,start_date,end_date,description')
@@ -502,15 +562,27 @@ export default async function Opportunities({
       intelligence?.job_family ?? '',
       ...(intelligence?.industry_tags ?? []),
       ...(intelligence?.skills ?? []),
-      ...(intelligence?.requirements.map((item) => item.text) ?? []),
-    ].join(' ').toLowerCase();
+      ...(intelligence?.requirements.flatMap((item) => [item.text, item.context, item.quote]) ?? []),
+    ].concat(card.description).join(' ').toLowerCase();
     if (q && !searchable.includes(q.toLowerCase())) return false;
     if (filters.location && !card.location.toLowerCase().includes(filters.location.toLowerCase())) return false;
+    if (filters.company && !card.company.toLowerCase().includes(filters.company.toLowerCase())) return false;
+    if (filters.source && !card.source.toLowerCase().includes(filters.source.toLowerCase())) return false;
     if (filters.role && intelligence?.job_family.toLowerCase() !== filters.role.toLowerCase()) return false;
     if (filters.seniority && intelligence?.seniority !== filters.seniority) return false;
     if (filters.workplace && intelligence?.workplace_arrangement !== filters.workplace) return false;
     if (filters.employment && intelligence?.employment_type !== filters.employment) return false;
     if (filters.industry && !intelligence?.industry_tags.some((item) => item.toLowerCase() === filters.industry.toLowerCase())) return false;
+    if (filters.requirement_category && !intelligence?.requirements.some((item) => item.category === filters.requirement_category)) return false;
+    if (filters.requirement) {
+      const requirementSearch = (intelligence?.requirements ?? [])
+        .map((item) => [item.text, item.context, item.quote].join(' '))
+        .join(' ')
+        .toLowerCase();
+      if (!requirementSearch.includes(filters.requirement.toLowerCase())) return false;
+    }
+    if (filters.requirement_kind && !intelligence?.requirements.some((item) =>
+      filters.requirement_kind === 'mandatory' ? item.mandatory : !item.mandatory)) return false;
     if (filters.skill) {
       const haystack = [
         ...(intelligence?.skills ?? []),
@@ -521,6 +593,10 @@ export default async function Opportunities({
     if (filters.min_fit) {
       if (!card.eligibility || card.eligibility.requirements.length === 0 ||
           card.eligibility.fitScore < Number(filters.min_fit)) return false;
+    }
+    if (filters.max_fit) {
+      if (!card.eligibility || card.eligibility.requirements.length === 0 ||
+          card.eligibility.fitScore > Number(filters.max_fit)) return false;
     }
     return true;
   };
@@ -571,11 +647,14 @@ export default async function Opportunities({
 
       <form className="feed-controls" action="/opportunities" method="get">
         <input type="hidden" name="category" value={category} />
+        <div className="feed-filter-heading">Search the complete active job inventory</div>
         <div className="feed-search">
           <Search size={16} />
           <input name="q" maxLength={100} defaultValue={q} placeholder="Search role, company, skill or industry" />
         </div>
         <input name="location" maxLength={100} defaultValue={filters.location} placeholder="Location" aria-label="Location" />
+        <input name="company" maxLength={100} defaultValue={filters.company} placeholder="Company" aria-label="Company" />
+        <input name="source" maxLength={80} defaultValue={filters.source} placeholder="Job source" aria-label="Job source" />
         <select name="role" defaultValue={filters.role} aria-label="AI job family">
           <option value="">All role families</option>
           {roleOptions.map((item) => <option value={item} key={item}>{item}</option>)}
@@ -596,7 +675,30 @@ export default async function Opportunities({
           <option value="">Any industry</option>
           {industryOptions.map((item) => <option value={item} key={item}>{item}</option>)}
         </select>
-        <input name="skill" maxLength={100} defaultValue={filters.skill} placeholder="Required skill" aria-label="Required skill" />
+        <input name="skill" maxLength={100} defaultValue={filters.skill} placeholder="Skill or technology" aria-label="Skill or technology" />
+        <select name="requirement_category" defaultValue={filters.requirement_category} aria-label="AI requirement category">
+          <option value="">Any requirement category</option>
+          <option value="skill">Skills</option>
+          <option value="experience">Experience</option>
+          <option value="responsibility">Responsibilities</option>
+          <option value="education">Education</option>
+          <option value="license">Licences and certifications</option>
+          <option value="language">Languages</option>
+          <option value="location">Location requirements</option>
+          <option value="work_preference">Work preferences</option>
+          <option value="employment_type">Employment type</option>
+          <option value="compensation">Compensation</option>
+          <option value="industry">Industry</option>
+          <option value="seniority">Seniority</option>
+          <option value="constraint">Other constraints</option>
+          <option value="other">Other</option>
+        </select>
+        <input name="requirement" maxLength={100} defaultValue={filters.requirement} placeholder="Specific AI-extracted requirement" aria-label="Specific AI-extracted requirement" />
+        <select name="requirement_kind" defaultValue={filters.requirement_kind} aria-label="Requirement importance">
+          <option value="">Mandatory and preferred</option>
+          <option value="mandatory">Mandatory requirements</option>
+          <option value="preferred">Preferred requirements</option>
+        </select>
         <select name="min_fit" defaultValue={filters.min_fit} aria-label="Minimum personal fit">
           <option value="">Any personal fit</option>
           <option value="50">50+ personal fit</option>
@@ -604,6 +706,15 @@ export default async function Opportunities({
           <option value="70">70+ personal fit</option>
           <option value="80">80+ personal fit</option>
           <option value="90">90+ personal fit</option>
+        </select>
+        <select name="max_fit" defaultValue={filters.max_fit} aria-label="Maximum personal fit">
+          <option value="">No maximum fit</option>
+          <option value="50">Up to 50</option>
+          <option value="60">Up to 60</option>
+          <option value="70">Up to 70</option>
+          <option value="80">Up to 80</option>
+          <option value="90">Up to 90</option>
+          <option value="100">Up to 100</option>
         </select>
         <select name="sort" defaultValue={sort} aria-label="Sort">
           <option value="fit">Highest personal fit</option>
@@ -633,9 +744,9 @@ export default async function Opportunities({
       <div className="results-heading">
         <div>
           <span className="overline">{FEED_CATEGORY_META[category].overline}</span>
-          <h2>{totalCount} opportunities</h2>
+          <h2>{totalCount.toLocaleString()} opportunities</h2>
         </div>
-        <span className="results-note">Ranked by personal fit when a shared AI evaluation is available</span>
+        <span className="results-note">Search and filters cover all active listings. Every result shows its personal fit score or an explicit evaluation status.</span>
       </div>
 
       {pageCards.length ? (
