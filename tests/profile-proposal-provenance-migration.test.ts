@@ -18,6 +18,7 @@ describe('Career Agent language proposal provenance migration', () => {
 
   it('requires an already-confirmed language section before merging into existing facts', () => {
     expect(migration).toMatch(/if jsonb_array_length\(current_languages\) > 0 and not languages_confirmed then\s+return 'needs_review'/i);
+    expect(migration).toMatch(/if jsonb_typeof\(current_languages\) is distinct from 'array' then\s+return 'invalid';\s+end if;\s+if jsonb_array_length\(current_languages\) > 200 then/i);
     expect(migration).toMatch(/s\.review_state = 'accepted'/i);
     expect(migration).toMatch(/s\.verification_level in \('user_confirmed','independently_verified'\)/i);
   });
