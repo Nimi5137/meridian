@@ -107,3 +107,13 @@ export function isIndependentlyVerifiedFact(
     provenance.verification === 'independently_verified'
   );
 }
+
+
+/** Filter persisted career facts to accepted candidate-confirmed assertions. */
+export function confirmedProfileFacts<
+  T extends { review_state?: unknown; verification_level?: unknown },
+>(facts: readonly T[]): T[] {
+  return facts.filter((fact) =>
+    isCandidateConfirmedStatus(fact.review_state, fact.verification_level),
+  );
+}
