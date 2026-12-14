@@ -47,6 +47,8 @@ export async function analyzeMatch(form: FormData) {
       .select('kind,title,organization,start_date,end_date,description,review_state,verification_level')
       .eq('user_id', user.id)
       .order('start_date', { ascending: false, nullsFirst: false })
+      .eq('review_state', 'accepted')
+      .neq('verification_level', 'unverified')
       .limit(51),
   ]);
 
@@ -108,7 +110,7 @@ export async function analyzeMatch(form: FormData) {
         start_date: entry.start_date,
         end_date: entry.end_date,
         description: entry.description,
-        verified: true,
+        verified: entry.review_state === 'accepted' && entry.verification_level !== 'unverified',
       })),
   });
   candidateProfile.certifications = [
@@ -118,7 +120,7 @@ export async function analyzeMatch(form: FormData) {
       .map((entry) => ({
         name: entry.title,
         expires_at: null,
-        verified: true,
+        verified: entry.review_state === 'accepted' && entry.verification_level !== 'unverified',
       })),
   ];
 
