@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   acceptProfileFact,
+  confirmedProfileFacts,
   isCandidateConfirmedFact,
   isCandidateConfirmedStatus,
   isIndependentlyVerifiedFact,
@@ -43,6 +44,16 @@ describe('profile fact provenance contract', () => {
     expect(isCandidateConfirmedStatus('pending', 'user_confirmed')).toBe(false);
     expect(isCandidateConfirmedStatus('accepted', 'unverified')).toBe(false);
     expect(isCandidateConfirmedStatus('rejected', 'independently_verified')).toBe(false);
+  });
+
+  it('filters persisted career facts to accepted candidate-confirmed records', () => {
+    const facts = [
+      { title: 'Confirmed', review_state: 'accepted', verification_level: 'user_confirmed' },
+      { title: 'Pending', review_state: 'pending', verification_level: 'unverified' },
+      { title: 'Rejected', review_state: 'rejected', verification_level: 'user_confirmed' },
+      { title: 'Unverified', review_state: 'accepted', verification_level: 'unverified' },
+    ];
+    expect(confirmedProfileFacts(facts).map((fact) => fact.title)).toEqual(['Confirmed']);
   });
 
   it('does not treat rejected facts as candidate-confirmed', () => {
