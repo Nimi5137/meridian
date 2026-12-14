@@ -6,6 +6,7 @@ import { AgentConversation } from '@/components/AgentConversation';
 import type { AgentState, AgentTurn } from './agent-actions';
 import { profileFromRaw } from '@/lib/jobs/profile-model';
 import { applyProfileFieldProvenance, confirmedProfileFacts } from '@/lib/profile/provenance';
+import { isMatchSnapshotFresh } from '@/lib/jobs/match-freshness';
 
 export const dynamic = 'force-dynamic';
 
@@ -98,13 +99,13 @@ export default async function AgentPage() {
     db
       .from('profiles')
       .select(
-        'full_name,headline,location,summary,skills,desired_roles,work_preferences,languages,licenses,certifications,work_authorization,employment_preferences,salary_expectations,career_goals,additional_qualifications',
+        'full_name,headline,location,summary,skills,desired_roles,work_preferences,languages,licenses,certifications,work_authorization,employment_preferences,salary_expectations,career_goals,additional_qualifications,updated_at',
       )
       .eq('user_id', user.id)
       .maybeSingle(),
     db
       .from('job_matches')
-      .select('job_id,eligibility,jobs(id,title,company)')
+      .select('job_id,eligibility,profile_updated_at,job_verified_at,jobs(id,title,company,last_verified_at)')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false })
       .limit(20),
@@ -126,6 +127,14 @@ export default async function AgentPage() {
       .eq('user_id', user.id),
   ]);
 
+  const currentProfileVersion = typeof profileRow.data?.updated_at === 'string'
+    ? profileRow.data.updated_at
+    : null;
+  const freshMatches = (matches.data ?? []).filter((match) =>
+    isMatchSnapshotFresh(match, currentProfileVersion),
+  );
+  const staleMatchCount = Math.max(0, (matches.data?.length ?? 0) - freshMatches.length);
+
   const confirmedProfileData = applyProfileFieldProvenance(
     (profileRow.data ?? {}) as Record<string, unknown>,
     fieldSources.data ?? [],
@@ -136,12 +145,12 @@ export default async function AgentPage() {
       entry.kind === 'experience' &&
       Boolean(entry.start_date || entry.end_date),
   ).length;
-  const assessedCount = (matches.data ?? []).filter(
+  const assessedCount = freshMatches.filter(
     (m) => typeof m.eligibility === 'object' && m.eligibility !== null,
   ).length;
 
   // Deterministic opportunity summary for the workspace header.
-  const summary = matches.data ?? [];
+  const summary = freshMatches;
   const qualified = summary.filter(
     (m) => (m.eligibility as { eligibility?: string } | null)?.eligibility === 'QUALIFIED',
   ).length;
@@ -209,6 +218,12 @@ export default async function AgentPage() {
           grounded in your real data — the agent never invents facts or promises outcomes.
         </p>
       </div>
+
+      {staleMatchCount > 0 && (
+        <div className="alert">
+          {staleMatchCount} saved opportunity assessment(s) are out of date because your profile or the job listing changed. Re-run the assessment before relying on those results. <Link href="/opportunities" className="inline-link">Review opportunities →</Link>
+        </div>
+      )}
 
       <div className="agent-stat-strip">
         <div className="agent-stat">
