@@ -85,14 +85,23 @@ describe('opportunity feed candidate evidence provenance', () => {
     expect(statements).not.toContain('global cloud platform');
   });
 
-  it('fails closed when provenance rows are unavailable', () => {
+  it('fails closed for profile fields when field provenance is unavailable, while retaining independently sourced entry provenance', () => {
     const result = buildFeedProfileEvidence(profile, [], entries);
 
     expect(result.candidateProfile.summary).toBe('');
     expect(result.candidateProfile.skills).toBe('');
     expect(result.candidateProfile.languages).toEqual([]);
-    expect(result.scoringEntries).toEqual([]);
-    expect(result.candidateEvidence.items).toEqual([]);
+    // Career entries carry a separate, row-level provenance record. These
+    // explicitly confirmed entries remain usable even when the profile-field
+    // provenance lookup is empty.
+    expect(result.scoringEntries.map((entry) => entry.organization)).toEqual([
+      'ConfirmedCo',
+      'Independent Authority',
+    ]);
+    const statements = result.candidateEvidence.items.map((item) => item.statement).join('\\n');
+    expect(statements).toContain('production Python services');
+    expect(statements).not.toContain('Confirmed profile summary');
+    expect(statements).not.toContain('Python, PostgreSQL');
   });
 
   it('does not silently trust legacy career entries with no review metadata', () => {
