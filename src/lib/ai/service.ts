@@ -19,6 +19,10 @@ export interface GenerateRequest {
  jsonSchema?: Record<string, unknown>;
  /** Stable provider-facing name for a structured response schema. */
  schemaName?: string;
+ /** Bounded retries for transient provider errors on structured tasks. */
+ maxAttempts?: number;
+ /** Exponential backoff base for structured retries, in milliseconds. */
+ retryBaseMs?: number;
 }
 export interface GenerateResult { text: string; provider: Provider; model: string; inputTokens?: number; outputTokens?: number }
 export interface Adapter { readonly capabilities: { text: boolean; structured: boolean; streaming: boolean; tools: boolean; vision: boolean; embeddings: boolean }; generate(request: GenerateRequest): Promise<GenerateResult> }
@@ -116,12 +120,32 @@ export function aiForTask(task:Task):{adapter:Adapter;provider:Provider;model:st
 export function aiForProvider(provider:Provider):{adapter:Adapter;provider:Provider;model:string} { const names=settingNames[provider]; const key=process.env[names.key]?.trim();const model=(process.env[names.model] || ((process.env.AI_DEFAULT_PROVIDER || 'groq')===provider ? process.env.AI_DEFAULT_MODEL : undefined))?.trim();if(!key||!validAiModelName(model))throw new Error(`AI provider ${provider} is not configured with a valid key and model.`);return {adapter:new HttpAdapter({provider,key,model}),provider,model}; }
 export async function generateStructured<T>(adapter:Adapter,request:GenerateRequest,schema:ZodType<T>):Promise<{value:T;usage:GenerateResult}> {
  const jsonSchema=toStructuredJsonSchema(schema);
- const usage=await adapter.generate({
-  ...request,
+ const {
+  maxAttempts: requestedAttempts,
+  retryBaseMs: requestedBackoff,
+  ...providerRequest
+ }=request;
+ const maxAttempts=Math.min(Math.max(1,requestedAttempts ?? 3),3);
+ const retryBaseMs=Math.min(Math.max(0,requestedBackoff ?? 1200),8000);
+ const structuredRequest:GenerateRequest={
+  ...providerRequest,
   jsonSchema,
-  schemaName:request.schemaName || 'meridian_structured_response',
-  system:`${request.system}\nReturn only a valid JSON object that exactly follows the supplied schema. Do not include markdown or extra fields.`,
- });
+  schemaName:providerRequest.schemaName || 'meridian_structured_response',
+  system:`${providerRequest.system}\\nReturn only a valid JSON object that exactly follows the supplied schema. Do not include markdown or extra fields.`,
+ };
+ let usage:GenerateResult | null=null;
+ for(let attempt=0;attempt<maxAttempts;attempt+=1){
+  try{
+   usage=await adapter.generate(structuredRequest);
+   break;
+  }catch(error){
+   const message=error instanceof Error?error.message:'AI provider call failed.';
+   const transient=/HTTP 429|HTTP 5\\d\\d|timed out|could not be reached|rate limit|overloaded|network|ECONN|ETIMEDOUT/i.test(message);
+   if(!transient||attempt>=maxAttempts-1)throw error;
+   await new Promise(resolve=>setTimeout(resolve,retryBaseMs*2**attempt));
+  }
+ }
+ if(!usage)throw new Error('AI provider did not return a structured response.');
  let json:unknown;
  try{json=JSON.parse(usage.text);}catch{throw new Error('AI provider returned invalid JSON.');}
  const parsed=schema.safeParse(json);
