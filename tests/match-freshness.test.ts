@@ -9,7 +9,8 @@ describe('saved match snapshot freshness', () => {
     expect(isMatchSnapshotFresh({
       profile_updated_at: PROFILE_VERSION,
       job_verified_at: JOB_VERSION,
-      jobs: { last_verified_at: JOB_VERSION },
+      job_snapshot_hash: 'snapshot:v1',
+      jobs: { last_verified_at: JOB_VERSION, listing_snapshot_hash: 'snapshot:v1' },
     }, PROFILE_VERSION)).toBe(true);
   });
 
@@ -25,7 +26,17 @@ describe('saved match snapshot freshness', () => {
     expect(isMatchSnapshotFresh({
       profile_updated_at: PROFILE_VERSION,
       job_verified_at: '2026-12-13T09:00:00.000Z',
-      jobs: { last_verified_at: JOB_VERSION },
+      job_snapshot_hash: 'snapshot:v1',
+      jobs: { last_verified_at: JOB_VERSION, listing_snapshot_hash: 'snapshot:v1' },
+    }, PROFILE_VERSION)).toBe(false);
+  });
+
+  it('rejects changed listing content even when the source timestamp is unchanged', () => {
+    expect(isMatchSnapshotFresh({
+      profile_updated_at: PROFILE_VERSION,
+      job_verified_at: JOB_VERSION,
+      job_snapshot_hash: 'snapshot:old',
+      jobs: { last_verified_at: JOB_VERSION, listing_snapshot_hash: 'snapshot:new' },
     }, PROFILE_VERSION)).toBe(false);
   });
 
@@ -38,12 +49,14 @@ describe('saved match snapshot freshness', () => {
     expect(isMatchSnapshotFresh({
       profile_updated_at: PROFILE_VERSION,
       job_verified_at: JOB_VERSION,
+      job_snapshot_hash: 'snapshot:v1',
       jobs: null,
     }, PROFILE_VERSION)).toBe(false);
     expect(isMatchSnapshotFresh({
       profile_updated_at: PROFILE_VERSION,
       job_verified_at: JOB_VERSION,
-      jobs: [{ last_verified_at: JOB_VERSION }],
+      job_snapshot_hash: 'snapshot:v1',
+      jobs: [{ last_verified_at: JOB_VERSION, listing_snapshot_hash: 'snapshot:v1' }],
     }, PROFILE_VERSION)).toBe(true);
   });
 
@@ -79,7 +92,8 @@ describe('saved match snapshot freshness', () => {
     expect(isMatchSnapshotFresh({
       profile_updated_at: PROFILE_VERSION,
       job_verified_at: JOB_VERSION,
-      jobs: { last_verified_at: JOB_VERSION },
+      job_snapshot_hash: 'snapshot:v1',
+      jobs: { last_verified_at: JOB_VERSION, listing_snapshot_hash: 'snapshot:v1' },
     }, null)).toBe(false);
   });
 });
