@@ -1,6 +1,5 @@
 'use server';
 import { revalidatePath } from 'next/cache';
-import { z } from 'zod';
 import { requireUser } from '@/lib/auth';
 import { runAiTask, AiSpendCapError } from '@/lib/ai/task-runner';
 import { profileFromRaw } from '@/lib/jobs/profile-model';
@@ -8,6 +7,7 @@ import type { EligibilityResult } from '@/lib/jobs/eligibility';
 import { wrapAsData, sanitizeForPrompt } from '@/lib/security/prompt-injection';
 import { detectLanguageProfileProposal, type LanguageProfileProposal } from '@/lib/agent/profile-proposals';
 import { AGENT_SYSTEM_PROMPT } from './agent-prompt';
+import { CAREER_AGENT_QUESTION_MAX_LENGTH } from './agent-constants';
 
 export interface AgentTurn {
   role: 'user' | 'agent';
@@ -60,9 +60,15 @@ export async function askCareerAgent(
   form: FormData,
 ): Promise<AgentState> {
   const { db, user } = await requireUser();
-  const question = z.string().min(1).max(2000).safeParse(String(form.get('question') || '').trim());
-  if (!question.success) {
+  const question = String(form.get('question') || '').trim();
+  if (!question) {
     return { ...previous, message: 'Please enter a question for the Career Agent.' };
+  }
+  if (question.length > CAREER_AGENT_QUESTION_MAX_LENGTH) {
+    return {
+      ...previous,
+      message: `Please keep your question to ${CAREER_AGENT_QUESTION_MAX_LENGTH.toLocaleString()} characters or fewer.`,
+    };
   }
 
   // Load a bounded persisted conversation window so history survives sessions.
@@ -210,7 +216,7 @@ export async function askCareerAgent(
     ? `\n\nPRIOR CONVERSATION (context only; not evidence):\n${wrapAsData('prior conversation', JSON.stringify(history))}`
     : '';
 
-  const profileProposal = detectLanguageProfileProposal(question.data, profile.languages);
+  const profileProposal = detectLanguageProfileProposal(question, profile.languages);
 
   // The failover-integrated task runner handles the billing access check,
   // the monthly spend-cap check and the ordered provider chain with bounded
@@ -220,20 +226,20 @@ export async function askCareerAgent(
   try {
     result = await runAiTask(db, user.id, 'career', {
       system: AGENT_SYSTEM_PROMPT,
-      prompt: `CANDIDATE CONTEXT (real profile and deterministic eligibility data):\n${wrapAsData('candidate context', JSON.stringify(context))}${historyBlock}\n\nCURRENT QUESTION:\n${sanitizeForPrompt(question.data)}`,
+      prompt: `CANDIDATE CONTEXT (real profile and deterministic eligibility data):\n${wrapAsData('candidate context', JSON.stringify(context))}${historyBlock}\n\nCURRENT QUESTION:\n${sanitizeForPrompt(question)}`,
       maxTokens: 1800,
     });
   } catch (error) {
     const failure = agentFailure(error);
     await persistTurns(db, [
-      { role: 'user', text: question.data },
+      { role: 'user', text: question },
       { role: 'agent', text: failure.text, grounding: failure.grounding },
     ]);
     return {
       ...previous,
       turns: [
         ...priorTurns,
-        { role: 'user', text: question.data },
+        { role: 'user', text: question },
         {
           role: 'agent',
           text: failure.text,
@@ -254,14 +260,14 @@ export async function askCareerAgent(
       ...(profileProposal ? { profileProposal } : {}),
     };
     await persistTurns(db, [
-      { role: 'user', text: question.data },
+      { role: 'user', text: question },
       fallbackTurn,
     ]);
     return {
       ...previous,
       turns: [
         ...priorTurns,
-        { role: 'user', text: question.data },
+        { role: 'user', text: question },
         fallbackTurn,
       ],
       message: '',
@@ -278,7 +284,7 @@ export async function askCareerAgent(
   };
 
   await persistTurns(db, [
-    { role: 'user', text: question.data },
+    { role: 'user', text: question },
     agentTurn,
   ]);
 
@@ -287,7 +293,7 @@ export async function askCareerAgent(
     ...previous,
     turns: [
       ...priorTurns,
-      { role: 'user', text: question.data },
+      { role: 'user', text: question },
       agentTurn,
     ],
     message: '',
