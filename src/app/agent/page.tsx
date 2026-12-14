@@ -5,6 +5,7 @@ import { Shell } from '@/components/Shell';
 import { AgentConversation } from '@/components/AgentConversation';
 import type { AgentState, AgentTurn } from './agent-actions';
 import { profileFromRaw } from '@/lib/jobs/profile-model';
+import { applyProfileFieldProvenance, confirmedProfileFacts } from '@/lib/profile/provenance';
 
 export const dynamic = 'force-dynamic';
 
@@ -93,7 +94,7 @@ function ProfileAssessment({
 
 export default async function AgentPage() {
   const { db, user } = await requireUser();
-  const [profileRow, matches, careerEntries, conversation] = await Promise.all([
+  const [profileRow, matches, careerEntries, conversation, fieldSources] = await Promise.all([
     db
       .from('profiles')
       .select(
@@ -109,7 +110,7 @@ export default async function AgentPage() {
       .limit(20),
     db
       .from('career_entries')
-      .select('kind,start_date,end_date')
+      .select('kind,start_date,end_date,review_state,verification_level')
       .eq('user_id', user.id)
       .limit(51),
     db
@@ -119,10 +120,18 @@ export default async function AgentPage() {
       .order('created_at', { ascending: false })
       .order('id', { ascending: false })
       .limit(10),
+    db
+      .from('profile_field_sources')
+      .select('field,review_state,verification_level')
+      .eq('user_id', user.id),
   ]);
 
-  const profile = profileFromRaw((profileRow.data ?? null) as Record<string, unknown> | null);
-  const datedExperienceCount = (careerEntries.data ?? []).filter(
+  const confirmedProfileData = applyProfileFieldProvenance(
+    (profileRow.data ?? {}) as Record<string, unknown>,
+    fieldSources.data ?? [],
+  );
+  const profile = profileFromRaw(confirmedProfileData);
+  const datedExperienceCount = confirmedProfileFacts(careerEntries.data ?? []).filter(
     (entry) =>
       entry.kind === 'experience' &&
       Boolean(entry.start_date || entry.end_date),
