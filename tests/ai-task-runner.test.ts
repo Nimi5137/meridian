@@ -103,6 +103,14 @@ describe('runAiTask (unstructured)', () => {
       skipSpendCapCheck: true,
     });
     expect(outcome.aiUsed).toBe(true);
+    expect(m.checkAndAlertQuota).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when the spend ledger cannot be read', async () => {
+    m.checkAndAlertQuota.mockRejectedValue(new Error('ledger unavailable'));
+    await expect(runAiTask(dbWith(), USER, 'cv', { system: 's', prompt: 'p' }))
+      .rejects.toThrow('ledger unavailable');
+    expect(m.generateWithFailover).not.toHaveBeenCalled();
   });
 
   it('throws AiAccessError when the billing access check fails', async () => {
@@ -183,6 +191,14 @@ describe('runAiStructuredTask', () => {
       SCHEMA,
       {},
     );
+  });
+
+  it('fails closed on a structured task when the spend ledger cannot be read', async () => {
+    m.checkAndAlertQuota.mockRejectedValue(new Error('ledger unavailable'));
+    await expect(
+      runAiStructuredTask(dbWith(), USER, 'matching', { system: 's', prompt: 'p' }, SCHEMA),
+    ).rejects.toThrow('ledger unavailable');
+    expect(m.generateStructuredWithFailover).not.toHaveBeenCalled();
   });
 
   it('throws AiSpendCapError before calling the provider', async () => {
