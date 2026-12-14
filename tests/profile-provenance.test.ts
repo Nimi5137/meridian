@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   acceptProfileFact,
+  applyProfileFieldProvenance,
   confirmedProfileFacts,
   isCandidateConfirmedFact,
   isCandidateConfirmedStatus,
@@ -54,6 +55,26 @@ describe('profile fact provenance contract', () => {
       { title: 'Unverified', review_state: 'accepted', verification_level: 'unverified' },
     ];
     expect(confirmedProfileFacts(facts).map((fact) => fact.title)).toEqual(['Confirmed']);
+  });
+
+  it('withholds legacy and pending profile fields until accepted', () => {
+    const profile = {
+      summary: 'Legacy summary',
+      skills: 'SQL, Python',
+      languages: [{ language: 'English', level: 'C1' }],
+      employment_preferences: { workplace_type: 'remote' },
+    };
+    const safe = applyProfileFieldProvenance(profile, [
+      { field: 'summary', review_state: 'pending', verification_level: 'unverified' },
+      { field: 'skills', review_state: 'accepted', verification_level: 'user_confirmed' },
+      { field: 'languages', review_state: 'accepted', verification_level: 'user_confirmed' },
+    ]);
+    expect(safe.summary).toBe('');
+    expect(safe.skills).toBe('SQL, Python');
+    expect(safe.languages).toEqual([{ language: 'English', level: 'C1' }]);
+    expect(safe.employment_preferences).toEqual({
+      workplace_type: '', employment_type: '', preferred_countries: [], relocation: false,
+    });
   });
 
   it('does not treat rejected facts as candidate-confirmed', () => {
