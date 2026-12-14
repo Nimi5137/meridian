@@ -39,8 +39,10 @@ begin
     has_value := false;
 
     if field in ('languages','licenses','certifications') then
-      has_value := jsonb_typeof(section_value) = 'array'
-        and jsonb_array_length(section_value) > 0;
+      has_value := case
+        when jsonb_typeof(section_value) = 'array' then jsonb_array_length(section_value) > 0
+        else false
+      end;
     elsif field = 'work_authorization' then
       has_value := jsonb_typeof(section_value) = 'object'
         and (
