@@ -19,7 +19,7 @@ import {
 } from '@/lib/jobs/central-job-intelligence';
 import { notifyUser, notificationTemplates } from '@/lib/notifications/notifier';
 import { log } from '@/lib/logging';
-import { isCandidateConfirmedStatus } from '@/lib/profile/provenance';
+import { confirmedProfileFacts, isCandidateConfirmedStatus } from '@/lib/profile/provenance';
 
 /**
  * Personal matching uses the shared, centrally evaluated job intelligence.
@@ -83,9 +83,7 @@ export async function analyzeMatch(form: FormData) {
   }
 
   const description = job.data.description.replace(/<[^>]*>/g, ' ');
-  const confirmedEntries = (entries.data ?? []).filter((entry) =>
-    isCandidateConfirmedStatus(entry.review_state, entry.verification_level),
-  );
+  const confirmedEntries = confirmedProfileFacts(entries.data ?? []);
   const candidateEvidence = buildCandidateEvidence({
     profile: { summary: profile.data.summary, skills: profile.data.skills },
     careerEntries: confirmedEntries,
