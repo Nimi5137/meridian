@@ -6,9 +6,10 @@
 export interface MatchSnapshotFreshness {
   profile_updated_at?: string | null;
   job_verified_at?: string | null;
+  job_content_hash?: string | null;
   jobs?:
-    | { last_verified_at?: string | null }
-    | Array<{ last_verified_at?: string | null }>
+    | { last_verified_at?: string | null; content_hash?: string | null }
+    | Array<{ last_verified_at?: string | null; content_hash?: string | null }>
     | null;
 }
 
@@ -22,10 +23,17 @@ export function isMatchSnapshotFresh(
 
   const job = Array.isArray(match.jobs) ? match.jobs[0] : match.jobs;
   const currentJobVerifiedAt = job?.last_verified_at;
+  if (typeof currentJobVerifiedAt === 'string' && currentJobVerifiedAt.length > 0) {
+    return match.job_verified_at === currentJobVerifiedAt;
+  }
 
+  // Some valid sources do not provide a verification timestamp. In that case,
+  // use the ingestion content hash as the listing version. Missing hashes are
+  // still unknown and must be re-analyzed.
+  const currentContentHash = job?.content_hash;
   return (
-    typeof currentJobVerifiedAt === 'string' &&
-    currentJobVerifiedAt.length > 0 &&
-    match.job_verified_at === currentJobVerifiedAt
+    typeof currentContentHash === 'string' &&
+    currentContentHash.length > 0 &&
+    match.job_content_hash === currentContentHash
   );
 }
