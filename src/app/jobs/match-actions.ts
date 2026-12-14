@@ -49,7 +49,6 @@ export async function analyzeMatch(form: FormData) {
       .eq('user_id', user.id)
       .order('start_date', { ascending: false, nullsFirst: false })
       .eq('review_state', 'accepted')
-      .neq('verification_level', 'unverified')
       .limit(51),
   ]);
 
@@ -84,14 +83,17 @@ export async function analyzeMatch(form: FormData) {
   }
 
   const description = job.data.description.replace(/<[^>]*>/g, ' ');
+  const confirmedEntries = (entries.data ?? []).filter((entry) =>
+    isCandidateConfirmedStatus(entry.review_state, entry.verification_level),
+  );
   const candidateEvidence = buildCandidateEvidence({
     profile: { summary: profile.data.summary, skills: profile.data.skills },
-    careerEntries: entries.data ?? [],
+    careerEntries: confirmedEntries,
   });
 
   const candidateProfile = profileFromRaw({
     ...(profile.data as Record<string, unknown>),
-    experience: (entries.data ?? [])
+    experience: confirmedEntries
       .filter((entry) => entry.kind === 'experience')
       .map((entry) => ({
         kind: 'experience' as const,
@@ -102,7 +104,7 @@ export async function analyzeMatch(form: FormData) {
         description: entry.description,
         verified: isCandidateConfirmedStatus(entry.review_state, entry.verification_level),
       })),
-    education: (entries.data ?? [])
+    education: confirmedEntries
       .filter((entry) => entry.kind === 'education')
       .map((entry) => ({
         kind: 'education' as const,
@@ -116,7 +118,7 @@ export async function analyzeMatch(form: FormData) {
   });
   candidateProfile.certifications = [
     ...candidateProfile.certifications,
-    ...(entries.data ?? [])
+    ...confirmedEntries
       .filter((entry) => entry.kind === 'certification')
       .map((entry) => ({
         name: entry.title,
