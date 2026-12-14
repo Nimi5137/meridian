@@ -430,3 +430,12 @@ Do not optimise only for number of jobs or generated documents. Optimise for rel
 - [x] Prevented confirmation actions from running while the corresponding form has unsaved edits.
 - [x] Invalid repeated language/license/certification data now returns an error instead of silently clearing the saved section.
 - [x] Application-document generation now receives only candidate-confirmed profile fields and career entries; the document claim-evidence loader applies the same checks.
+
+
+### Validation checkpoint — 14 December 2026
+- [x] Latest CI run 49373010590: lint passed.
+- [x] Latest CI run 49373010590: 143 test files / 2,214 tests passed.
+- [x] Latest CI run 49373010590: production build passed after correcting the generic return type in the provenance filter.
+- [x] Latest CI run 49373010590: type-check passed.
+- [x] Latest CI run 49373010590: high-severity dependency audit passed.
+- [ ] Isolated CV parser container build is still running; do not treat the latest CI as fully green until this step completes.
