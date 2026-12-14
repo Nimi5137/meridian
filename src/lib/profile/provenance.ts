@@ -157,12 +157,12 @@ export function applyProfileFieldProvenance<T extends Record<string, unknown>>(
     career_goals: '',
     additional_qualifications: '',
   };
-  const result = { ...profile };
+  const result: Record<string, unknown> = { ...profile };
   for (const [field, fallback] of Object.entries(defaults)) {
     const status = byField.get(field);
     if (!status || !isCandidateConfirmedStatus(status.review_state, status.verification_level)) {
       result[field] = fallback;
     }
   }
-  return result;
+  return result as T;
 }
