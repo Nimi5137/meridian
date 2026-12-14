@@ -81,6 +81,8 @@ create table public.ai_usage_observations (
 );
 create table public.profiles (user_id uuid primary key, full_name text);
 create table public.profile_field_sources (user_id uuid, field text, source text);
+create table public.agent_conversations (id uuid primary key, user_id uuid not null, created_at timestamptz not null default now(), updated_at timestamptz not null default now());
+create table public.agent_messages (id uuid primary key, conversation_id uuid, user_id uuid, role text, text text, grounding jsonb, provider text, model text, created_at timestamptz);
 `;
 
 const MIGRATIONS = [
@@ -102,6 +104,7 @@ const MIGRATIONS = [
   'supabase/migrations/20261210240000_enforce_cv_upload_scan_boundary.sql',
   'supabase/migrations/20261212132850_expand_job_source_identifiers.sql',
   'supabase/migrations/20261212133755_persist_job_source_metadata.sql',
+  'supabase/migrations/20261214180000_meridian_integrity_hardening.sql',
 ];
 
 /** Split a SQL script into top-level statements (respecting $$ and quotes). */
