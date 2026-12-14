@@ -47,6 +47,34 @@ describe('saved match snapshot freshness', () => {
     }, PROFILE_VERSION)).toBe(true);
   });
 
+
+  it('uses the job content hash when no verification timestamp is available', () => {
+    expect(isMatchSnapshotFresh({
+      profile_updated_at: PROFILE_VERSION,
+      job_verified_at: null,
+      job_content_hash: 'sha256:abc123',
+      jobs: { last_verified_at: null, content_hash: 'sha256:abc123' },
+    }, PROFILE_VERSION)).toBe(true);
+  });
+
+  it('rejects a content-hash snapshot when the listing content changes', () => {
+    expect(isMatchSnapshotFresh({
+      profile_updated_at: PROFILE_VERSION,
+      job_verified_at: null,
+      job_content_hash: 'sha256:old',
+      jobs: { last_verified_at: null, content_hash: 'sha256:new' },
+    }, PROFILE_VERSION)).toBe(false);
+  });
+
+  it('does not trust a missing hash when the verification timestamp is absent', () => {
+    expect(isMatchSnapshotFresh({
+      profile_updated_at: PROFILE_VERSION,
+      job_verified_at: null,
+      job_content_hash: null,
+      jobs: { last_verified_at: null, content_hash: null },
+    }, PROFILE_VERSION)).toBe(false);
+  });
+
   it('rejects snapshots when the current profile version is unavailable', () => {
     expect(isMatchSnapshotFresh({
       profile_updated_at: PROFILE_VERSION,
