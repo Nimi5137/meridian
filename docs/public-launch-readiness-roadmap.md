@@ -44,7 +44,7 @@ A user can:
 
 The audit and Phase 1 integrity work is on PR #37, branch `audit/meridian-full-audit-fixes-2026-12-14`, targeting `ui/magicpath-dashboard-integration`. Latest validation is GitHub Actions run **49388087416**: lint passed, **148 test files / 2,238 tests passed**, production build passed, TypeScript passed, high-severity dependency audit passed and the isolated CV parser container build passed.
 
-The PR remains a draft and has not been merged or deployed. The additive migrations `20261214180000_meridian_integrity_hardening.sql`, `20261214190000_career_entry_provenance.sql`, `20261214200000_profile_field_provenance.sql`, `20261214210000_confirm_core_profile_fields.sql`, `20261214220000_confirm_structured_profile_sections.sql`, `20261214230000_accept_language_profile_proposal.sql` and `20261214240000_job_match_content_freshness.sql` have **not** been applied to any database. Staging application and end-to-end verification are still release gates.
+The PR remains a draft and has not been merged or deployed. The additive migrations `20261214180000_meridian_integrity_hardening.sql`, `20261214190000_career_entry_provenance.sql`, `20261214200000_profile_field_provenance.sql`, `20261214210000_confirm_core_profile_fields.sql`, `20261214220000_confirm_structured_profile_sections.sql`, `20261214230000_accept_language_profile_proposal.sql` and `20261215000000_job_match_content_freshness.sql` have **not** been applied to any database. Staging application and end-to-end verification are still release gates.
 
 Current product gaps:
 - Career Agent profile proposals are still language-only; a general structured fact proposal/review pipeline is not built.
