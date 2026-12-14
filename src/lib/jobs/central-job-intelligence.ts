@@ -216,7 +216,7 @@ export async function ensureCentralJobIntelligence(db: SupabaseClient, job: {
       'extraction',
       {
         system: SYSTEM_PROMPT,
-        prompt: `JOB TITLE: ${job.title}\\nEMPLOYER: ${job.company}\\nLOCATION: ${job.location}\\nSOURCE DESCRIPTION:\\n${cleanDescription.slice(0, 60_000)}`,
+        prompt: `JOB TITLE: ${job.title}\nEMPLOYER: ${job.company}\nLOCATION: ${job.location}\nSOURCE DESCRIPTION:\n${cleanDescription.slice(0, 60_000)}`,
         maxTokens: 5000,
         schemaName: 'central_job_intelligence',
       },
