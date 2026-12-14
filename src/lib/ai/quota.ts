@@ -17,6 +17,14 @@ export const DEFAULT_MONTHLY_CAP_USD = 15;
 /** Default alert threshold ratio (warn at 80% of cap). */
 export const DEFAULT_WARN_RATIO = 0.8;
 
+/** Raised when the spend ledger cannot be read safely. AI generation must stop. */
+export class AiQuotaUnavailableError extends Error {
+  constructor() {
+    super('AI usage accounting is unavailable. Generation is blocked until it recovers.');
+    this.name = 'AiQuotaUnavailableError';
+  }
+}
+
 export interface QuotaStatus {
   spentUsd: number;
   capUsd: number;
@@ -44,7 +52,10 @@ export async function getQuotaStatus(
   const cap = resolveMonthlyCapUsd(env);
   const since = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString();
   const { data, error } = await db.rpc('user_ai_spend_usd', { p_user_id: userId, p_since: since });
-  const spent = error || typeof data !== 'number' ? 0 : Math.max(0, data);
+  if (error || typeof data !== 'number' || !Number.isFinite(data) || data < 0) {
+    throw new AiQuotaUnavailableError();
+  }
+  const spent = data;
   const ratio = cap > 0 ? spent / cap : 0;
   const warned = ratio >= DEFAULT_WARN_RATIO;
   return { spentUsd: spent, capUsd: cap, ratio, exceeded: ratio >= 1, warned };
@@ -55,7 +66,7 @@ let alertedKey = '';
 /**
  * Check a user's AI spend and emit an alert when they cross the warn or cap
  * threshold. Alerts are deduplicated per user+month so a burst of calls does
- * not spam notifications. Never throws.
+ * not spam notifications. A ledger failure is propagated so generation fails closed.
  */
 export async function checkAndAlertQuota(
   db: SupabaseClient,
