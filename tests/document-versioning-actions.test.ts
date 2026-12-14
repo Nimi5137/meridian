@@ -138,6 +138,7 @@ describe('saveDocumentVersion — versioned document store wiring', () => {
     f.set('application_id', APP_ID);
     f.set('kind', 'cv');
     f.set('content', 'Manually edited CV.');
+    f.set('facts_confirmed', 'yes');
 
     await expect(saveDocumentVersion(f)).rejects.toThrow(/REDIRECT.*saved=1.*v=3.*doc=doc-1/);
 
@@ -148,7 +149,7 @@ describe('saveDocumentVersion — versioned document store wiring', () => {
     expect(call.content).toBe('Manually edited CV.');
     expect(call.provider).toBe('manual');
     expect(call.model).toBe('manual');
-    // Manual versions carry empty claims (nothing asserted, nothing to mismatch).
-    expect(call.claims).toEqual({ skills: [], experience: [], education: [], languages: [], licenses: [], authorizations: [] });
+    // Manual edits are saved with an explicit factual-accuracy attestation.
+    expect(call.claims).toEqual({ skills: [], experience: [], education: [], languages: [], licenses: [], authorizations: [], attestation: 'user_confirmed' });
   });
 });
