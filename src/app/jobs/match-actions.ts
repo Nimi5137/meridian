@@ -113,7 +113,7 @@ export async function analyzeMatch(form: FormData) {
         start_date: entry.start_date,
         end_date: entry.end_date,
         description: entry.description,
-        verified: entry.review_state === 'accepted' && entry.verification_level !== 'unverified',
+        verified: isCandidateConfirmedStatus(entry.review_state, entry.verification_level),
       })),
   });
   candidateProfile.certifications = [
@@ -123,7 +123,7 @@ export async function analyzeMatch(form: FormData) {
       .map((entry) => ({
         name: entry.title,
         expires_at: null,
-        verified: entry.review_state === 'accepted' && entry.verification_level !== 'unverified',
+        verified: isCandidateConfirmedStatus(entry.review_state, entry.verification_level),
       })),
   ];
 
