@@ -52,8 +52,8 @@ describe('saved match snapshot freshness', () => {
     expect(isMatchSnapshotFresh({
       profile_updated_at: PROFILE_VERSION,
       job_verified_at: null,
-      job_content_hash: 'sha256:abc123',
-      jobs: { last_verified_at: null, content_hash: 'sha256:abc123' },
+      job_snapshot_hash: 'snapshot:abc123',
+      jobs: { last_verified_at: null, listing_snapshot_hash: 'snapshot:abc123' },
     }, PROFILE_VERSION)).toBe(true);
   });
 
@@ -61,8 +61,8 @@ describe('saved match snapshot freshness', () => {
     expect(isMatchSnapshotFresh({
       profile_updated_at: PROFILE_VERSION,
       job_verified_at: null,
-      job_content_hash: 'sha256:old',
-      jobs: { last_verified_at: null, content_hash: 'sha256:new' },
+      job_snapshot_hash: 'snapshot:old',
+      jobs: { last_verified_at: null, listing_snapshot_hash: 'snapshot:new' },
     }, PROFILE_VERSION)).toBe(false);
   });
 
@@ -70,8 +70,8 @@ describe('saved match snapshot freshness', () => {
     expect(isMatchSnapshotFresh({
       profile_updated_at: PROFILE_VERSION,
       job_verified_at: null,
-      job_content_hash: null,
-      jobs: { last_verified_at: null, content_hash: null },
+      job_snapshot_hash: null,
+      jobs: { last_verified_at: null, listing_snapshot_hash: null },
     }, PROFILE_VERSION)).toBe(false);
   });
 
