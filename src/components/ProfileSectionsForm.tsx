@@ -307,8 +307,7 @@ export function ProfileSectionsForm({ initial, version, disabled }: Props) {
         <div className="tip-icon">✳</div>
         <h3>Provenance, always visible.</h3>
         <p>
-          Sections you save here are recorded as manually verified. The eligibility engine treats them as
-          facts you confirmed — never as guesses.
+          Sections you save here are recorded as confirmed by you. The eligibility engine can use them as your assertions, but Meridian does not describe them as independently verified.
         </p>
         <p>
           Never record something you are unsure about: unknown facts stay unknown, and the engine will
