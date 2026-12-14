@@ -254,7 +254,13 @@ export async function ensureCentralJobIntelligence(db: SupabaseClient, job: {
       model: config.model,
       contentHash: hash,
     };
-  } catch {
+  } catch (error) {
+    // Provider adapters deliberately return sanitized error messages; record
+    // only those safe diagnostics so operators can distinguish configuration,
+    // provider HTTP, truncation and structured-output failures without logging
+    // prompts, candidate data or credentials.
+    const reason = error instanceof Error ? error.message.slice(0, 240) : 'Unknown central AI evaluation failure.';
+    console.error('Central job evaluation failed', { jobId: job.id, reason });
     await db
       .from('job_enrichments')
       .update({
@@ -262,7 +268,7 @@ export async function ensureCentralJobIntelligence(db: SupabaseClient, job: {
         model: 'central-job-intelligence-failed',
         degraded: true,
         quality_ok: false,
-        payload: { state: 'failed' },
+        payload: { state: 'failed', reason },
         enriched_at: new Date().toISOString(),
       })
       .eq('id', claimId);
