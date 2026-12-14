@@ -161,7 +161,7 @@ export async function askCareerAgent(
       .eq('user_id', user.id),
   ]);
 
-  if (profileRow.error || fieldSources.error) {
+  if (profileRow.error || entries.error || matches.error || fieldSources.error) {
     return { ...previous, message: 'Your profile could not be loaded. Please try again.' };
   }
 
