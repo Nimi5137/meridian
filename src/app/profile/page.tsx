@@ -43,14 +43,7 @@ export default async function Profile({
 
   const p = await searchParams;
   const structuredProfile = profileFromRaw((data ?? null) as Record<string, unknown> | null);
-  const languageProvenance = sources.data?.find((source) => source.field === 'languages');
-  const languageConfirmationLabel = languageProvenance?.review_state === 'accepted'
-    ? languageProvenance.verification_level === 'independently_verified'
-      ? 'Independently verified'
-      : 'Confirmed by you — not independently verified'
-    : languageProvenance?.review_state === 'pending'
-      ? 'Needs review; not used as confirmed matching evidence'
-      : 'Confirmation status unknown; not used as confirmed matching evidence';
+
 
   return (
     <Shell active="/profile" email={user.email || ''}>
