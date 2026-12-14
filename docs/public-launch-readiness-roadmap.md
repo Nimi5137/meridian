@@ -42,19 +42,19 @@ A user can:
 
 ## 2. Current baseline
 
-The audit patch on branch `audit/meridian-full-audit-fixes-2026-12-14` is PR #37 targeting `ui/magicpath-dashboard-integration`. Its GitHub Actions run 49347355653 passed: lint, test suite, production build, type-check, high-severity dependency audit and isolated CV parser container build.
+The audit and Phase 1 integrity work is on PR #37, branch `audit/meridian-full-audit-fixes-2026-12-14`, targeting `ui/magicpath-dashboard-integration`. Latest validation is GitHub Actions run **49388087416**: lint passed, **148 test files / 2,238 tests passed**, production build passed, TypeScript passed, high-severity dependency audit passed and the isolated CV parser container build passed.
 
-The PR is still a draft and has not been merged or deployed. Its additive migration `20261214180000_meridian_integrity_hardening.sql` has not been applied to any database. This programme assumes those changes are reviewed and staged first.
+The PR remains a draft and has not been merged or deployed. The additive migrations `20261214180000_meridian_integrity_hardening.sql`, `20261214190000_career_entry_provenance.sql`, `20261214200000_profile_field_provenance.sql`, `20261214210000_confirm_core_profile_fields.sql`, `20261214220000_confirm_structured_profile_sections.sql`, `20261214230000_accept_language_profile_proposal.sql` and `20261214240000_job_match_content_freshness.sql` have **not** been applied to any database. Staging application and end-to-end verification are still release gates.
 
-Known product gaps:
-- Career Agent profile proposals are language-only.
-- CV extraction currently proposes five scalar fields.
-- Profile data is represented across scalar columns, JSON sections, normalized tables and career entries; provenance is incomplete.
-- Matching and much of feed ranking are request-time work; all active jobs are loaded into process memory.
-- Shared job intelligence and per-user matching are not yet a persistent, proactive loop.
+Current product gaps:
+- Career Agent profile proposals are still language-only; a general structured fact proposal/review pipeline is not built.
+- CV extraction and review still cover only five scalar fields, not structured experience, education, qualifications and language facts.
+- Profile provenance foundations are implemented in code and migrations but are not yet deployed or verified against staging.
+- The opportunity feed still loads the full active inventory into application memory; database pagination and scalable ranking remain unfinished.
+- Per-user matching is still mostly request-time work; there is no complete persistent proactive matching/notification loop.
 - Actual source coverage depends on enabled adapters, board configuration, credentials and data-use approvals.
-- Billing does not yet express complete plan-level entitlements or atomic spend reservations.
-- No verified end-to-end public-user journey has been demonstrated on staging after the hardening migration.
+- Billing still needs complete plan-level entitlements and atomic spend reservations.
+- No verified end-to-end public-user journey has been demonstrated on staging after these migrations.
 
 ---
 
@@ -368,15 +368,14 @@ Do not optimise only for number of jobs or generated documents. Optimise for rel
 
 ## 8. Immediate execution queue
 
-1. Finish review/merge decision for PR #37 and apply its migration to staging only.
-2. Create the canonical profile/provenance contract and migration plan.
-3. Implement a shared profile fact service and tests; remove false `verified: true` assumptions from matching.
-4. Upgrade CV extraction and review to structured career entries, then reuse the same proposal pipeline in Career Agent.
-5. Build persistent matching and database pagination.
-6. Add proactive discovery and notifications.
-7. Finish claim-level document validation and grounded application Q&A.
-8. Complete atomic billing, security/privacy and operational readiness.
-9. Run a private beta and public go/no-go.
+1. Review PR #37 and its full migration chain; then apply the migrations to **staging only** through the approved workflow and run the profile → matching → Career Agent → document-preparation smoke test.
+2. Upgrade CV extraction/review from five scalar fields to structured career entries, education, languages, licences and certifications, with evidence snippets and per-item accept/reject/edit controls.
+3. Extend the same proposal/review pipeline to Career Agent conversations so it can build a profile progressively, not only propose language levels.
+4. Replace full-inventory in-memory feed loading with database pagination and scalable match ranking.
+5. Build persistent, proactive per-user matching and notification preferences/delivery.
+6. Finish claim-level document validation and grounded application Q&A.
+7. Complete plan-level billing entitlements, atomic spend reservations, privacy/security and operational readiness.
+8. Run an invited beta and public go/no-go only after staging evidence and release gates are green.
 
 ### Working agreement for future implementation
 
@@ -407,8 +406,12 @@ Do not optimise only for number of jobs or generated documents. Optimise for rel
 - [x] Added a database guard so authenticated users cannot self-assign an external source or independent verification; user edits remain user-confirmed assertions.
 - [x] Updated matching to exclude pending/rejected/unverified career entries and removed unconditional verified flags for experience, education and certification entries.
 - [x] Added visible confirmation status to career entries in the profile UI.
-- [ ] Validate the new migration and changes through CI, then apply to staging only and test authenticated writes, provenance tampering, profile rendering and matching.
-- [ ] Extend the same per-fact provenance model to JSONB structured profile sections and CV import review; then connect Career Agent proposals to the same review pipeline.
+- [x] Validate the latest provenance and match-freshness code through CI (see the latest validation checkpoint below).
+- [x] Extend field-level provenance to all structured JSONB profile sections; expand the database field whitelist so languages, licences, certifications, work authorisation, preferences, salary expectations and career goals can be recorded.
+- [x] Add version-guarded explicit confirmation for core and structured profile fields; preserve the original source while recording user acceptance.
+- [x] Connect the current Career Agent language proposal to a dedicated `conversation_proposal` acceptance RPC; existing non-empty unreviewed language sections cannot be silently promoted.
+- [ ] Apply the migration chain to staging only and test authenticated writes, provenance tampering, profile rendering and matching end-to-end.
+- [ ] Expand CV import from five scalar fields to structured career facts and per-item review.
 
 
 ### Additional Phase 1 work — 14 December 2026
@@ -418,9 +421,11 @@ Do not optimise only for number of jobs or generated documents. Optimise for rel
 - [x] Generated application documents receive only candidate-confirmed profile facts and career entries; document-approval evidence loading applies the same provenance checks.
 - [x] Clarified eligibility wording so candidate-confirmed work history is not described as independently verified.
 - [x] Added an explicit, version-guarded confirmation action for legacy core profile fields after the candidate reviews the displayed values.
-- [ ] Route confirmed Career Agent language proposals through an explicit `conversation_proposal` provenance record rather than recording them as generic manual edits.
-- [ ] Add end-to-end tests for profile confirmation, source-trigger behavior, application-document evidence and staging migration application.
-- [ ] Verify CI for the latest head, then apply the migrations to staging only and test the complete profile → matching → Career Agent → document-preparation path.
+- [x] Route Career Agent language proposals through a dedicated `conversation_proposal` provenance record; acceptance is user-confirmed but not independently verified.
+- [x] Add regression coverage for profile confirmation, source-trigger behaviour, candidate-confirmed application-document evidence, and provenance-aware opportunity-feed scoring.
+- [x] Make saved match snapshots freshness-aware against both profile version and current job listing version; stale scores/evidence are withheld in Career Agent and job detail views.
+- [x] Add a generated listing snapshot hash fallback for sources without `last_verified_at`; even when timestamps exist, listing content hash equality is required.
+- [ ] Apply the migrations to staging only and verify the complete profile → matching → Career Agent → document-preparation path.
 
 
 ### Structured profile completion — 14 December 2026
@@ -433,9 +438,14 @@ Do not optimise only for number of jobs or generated documents. Optimise for rel
 
 
 ### Validation checkpoint — 14 December 2026
-- [x] Latest CI run 49373010590: lint passed.
-- [x] Latest CI run 49373010590: 143 test files / 2,214 tests passed.
-- [x] Latest CI run 49373010590: production build passed after correcting the generic return type in the provenance filter.
-- [x] Latest CI run 49373010590: type-check passed.
-- [x] Latest CI run 49373010590: high-severity dependency audit passed.
-- [ ] Isolated CV parser container build is still running; do not treat the latest CI as fully green until this step completes.
+- [x] Latest CI run **49388087416**: lint passed.
+- [x] Latest CI run **49388087416**: **148 test files / 2,238 tests passed**.
+- [x] Latest CI run **49388087416**: production build passed.
+- [x] Latest CI run **49388087416**: TypeScript check passed.
+- [x] Latest CI run **49388087416**: high-severity dependency audit passed.
+- [x] Latest CI run **49388087416**: isolated CV parser container build passed.
+- [x] Static review caught and corrected a scalar-only `profile_field_sources.field` constraint that would have rejected structured-section provenance writes.
+- [x] Explicit confirmation RPCs now preserve original `unknown`, `cv_import` or `conversation_proposal` source metadata while recording candidate acceptance; they no longer rewrite source to `manual`.
+- [x] Saved match snapshots require profile version and generated listing snapshot equality; timestamp equality is additionally required when the source provides `last_verified_at`.
+- [ ] PR #37 review/merge decision remains open; PR remains draft.
+- [ ] Apply all additive migrations to staging only and run the RLS/RPC/profile/matching/application smoke suite. No database has been changed by this work.
