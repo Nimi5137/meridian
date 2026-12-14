@@ -23,7 +23,7 @@ export default async function Profile({
     tailoredCvs,
   ] = await Promise.all([
     db.from('profiles').select('*').eq('user_id', user.id).maybeSingle(),
-    db.from('profile_field_sources').select('field,source,import_id,recorded_at').eq('user_id', user.id),
+    db.from('profile_field_sources').select('field,source,import_id,recorded_at,review_state,verification_level').eq('user_id', user.id),
     db.from('original_cvs').select('id,filename,created_at').order('created_at', { ascending: false }),
     db.from('career_entries').select('id,kind,title,organization,start_date,end_date,provenance_source,review_state,verification_level').order('start_date', { ascending: false, nullsFirst: false }),
     db.from('profile_imports').select('id,status,created_at').order('created_at', { ascending: false }).limit(10),
