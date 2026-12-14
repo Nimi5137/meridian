@@ -2,9 +2,9 @@
 -- Existing career_entries are user-entered through the authenticated profile UI;
 -- backfill them as user-confirmed, never independently verified.
 alter table public.career_entries
-  add column if not exists provenance_source text not null default 'manual',
-  add column if not exists review_state text not null default 'accepted',
-  add column if not exists verification_level text not null default 'user_confirmed',
+  add column if not exists provenance_source text not null default 'unknown',
+  add column if not exists review_state text not null default 'pending',
+  add column if not exists verification_level text not null default 'unverified',
   add column if not exists provenance_confidence numeric,
   add column if not exists provenance_evidence jsonb;
 
@@ -26,10 +26,7 @@ alter table public.career_entries
 update public.career_entries
 set provenance_source = 'manual',
     review_state = 'accepted',
-    verification_level = 'user_confirmed'
-where provenance_source = 'manual'
-  and review_state = 'accepted'
-  and verification_level = 'user_confirmed';
+    verification_level = 'user_confirmed';
 
 create or replace function public.guard_career_entry_provenance()
 returns trigger
