@@ -307,7 +307,7 @@ export function ProfileForm({
             className="button button-outline"
             type="submit"
             formAction={confirmAction}
-            disabled={disabled || pending || confirming || !state.version}
+            disabled={disabled || pending || confirming || dirty || !state.version}
           >
             {confirming ? 'Confirming…' : 'I reviewed these details — confirm for matching'}
           </button>
