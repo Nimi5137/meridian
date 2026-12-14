@@ -26,7 +26,7 @@ import { SupabaseRecordStore, type SupabaseLike } from '../src/lib/jobs/store-su
 import { buildRegistry, globalProviderRegistrations, type SourceRegistration } from '../src/lib/jobs/source-registry';
 import { getAdapter, resolveAdapterFetch } from '../src/lib/jobs/sources';
 import { aiForTask, type Adapter, type Task } from '../src/lib/ai/service';
-import { ensureCentralJobIntelligence } from '../src/lib/jobs/central-job-intelligence';
+import { ensureCentralJobIntelligence, readCentralJobIntelligence } from '../src/lib/jobs/central-job-intelligence';
 
 /**
  * CORRECTION ROUND 4 — production enrichment wiring.
@@ -75,52 +75,95 @@ export async function evaluateRecentlyDiscoveredJobs(
   const cutoff = options.since ?? (options.includeAll ? null : new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString());
   let jobsQuery = db
     .from('jobs')
-    .select('id,title,company,location,source,description')
+    .select('id,title,company,location,source,description,discovered_at')
     .eq('active', true);
   if (cutoff) jobsQuery = jobsQuery.gte('discovered_at', cutoff);
   const { data, error } = await jobsQuery
     .order('discovered_at', { ascending: false, nullsFirst: false })
-    .limit(Math.max(1, Math.min(options.limit ?? 150, 500)));
+    .limit(500);
 
   if (error || !Array.isArray(data)) {
-    console.warn('Central job evaluation could not load recently discovered jobs');
+    console.warn('Central job evaluation could not load active jobs');
     return { checked: 0, ready: 0, pending: 0, failed: 1, blocked: 0 };
   }
 
-  // Central extraction is rate-limited per provider; default to one request at
-  // a time. Operators may raise this deliberately when provider limits allow.
-  const batchSize = Math.max(1, Math.min(options.concurrency ?? 1, 8));
+  const jobs = data as Array<Record<string, unknown>>;
+  const descriptions = new Map(jobs.map((job) => [
+    String(job.id),
+    String(job.description ?? ''),
+  ]));
+  const completed = await readCentralJobIntelligence(
+    db,
+    jobs.map((job) => String(job.id)),
+    descriptions,
+  );
+
+  // Prefer jobs never attempted for the current inventory, then retry older
+  // failures. Small passes therefore advance through the catalogue.
+  const { data: attemptRows } = await db
+    .from('job_enrichments')
+    .select('job_id,enriched_at')
+    .in('job_id', jobs.map((job) => String(job.id)))
+    .order('enriched_at', { ascending: false });
+  const latestAttempt = new Map<string, number>();
+  for (const row of (attemptRows ?? []) as Array<Record<string, unknown>>) {
+    const id = String(row.job_id);
+    if (!latestAttempt.has(id)) latestAttempt.set(id, new Date(String(row.enriched_at)).getTime());
+  }
+
+  const batchLimit = Math.max(1, Math.min(options.limit ?? 15, 50));
+  const pendingJobs = jobs
+    .filter((job) => {
+      const id = String(job.id);
+      return !completed.has(id) && String(job.description ?? '').trim().length >= 40;
+    })
+    .sort((a, b) => {
+      const aAttempt = latestAttempt.get(String(a.id));
+      const bAttempt = latestAttempt.get(String(b.id));
+      if (aAttempt === undefined && bAttempt !== undefined) return -1;
+      if (aAttempt !== undefined && bAttempt === undefined) return 1;
+      if (aAttempt !== undefined && bAttempt !== undefined && aAttempt !== bAttempt) return aAttempt - bAttempt;
+      return new Date(String(b.discovered_at ?? 0)).getTime() - new Date(String(a.discovered_at ?? 0)).getTime();
+    })
+    .slice(0, batchLimit);
+
   let ready = 0;
   let pending = 0;
   let failed = 0;
   let blocked = 0;
+  let providerCalls = 0;
+  const delayBetweenCallsMs = 40_000;
 
-  for (let offset = 0; offset < data.length; offset += batchSize) {
-    const batch = data.slice(offset, offset + batchSize) as Array<Record<string, unknown>>;
-    const outcomes = await Promise.all(batch.map((job) => {
-      const description = String(job.description ?? '');
-      if (description.trim().length < 40) {
-        return Promise.resolve({ status: 'failed' as const, message: 'Description too short to evaluate.' });
-      }
-      return ensureCentralJobIntelligence(db, {
-        id: String(job.id),
-        title: String(job.title ?? ''),
-        company: String(job.company ?? ''),
-        location: String(job.location ?? ''),
-        source: String(job.source ?? ''),
-        description,
-      });
-    }));
+  for (let index = 0; index < pendingJobs.length; index += 1) {
+    const job = pendingJobs[index];
+    const outcome = await ensureCentralJobIntelligence(db, {
+      id: String(job.id),
+      title: String(job.title ?? ''),
+      company: String(job.company ?? ''),
+      location: String(job.location ?? ''),
+      source: String(job.source ?? ''),
+      description: String(job.description ?? ''),
+    });
 
-    for (const outcome of outcomes) {
-      if (outcome.status === 'ready') ready += 1;
-      else if (outcome.status === 'pending') pending += 1;
-      else if (outcome.status === 'unavailable' && /not permitted/i.test(outcome.message)) blocked += 1;
-      else failed += 1;
+    if (outcome.status === 'ready') ready += 1;
+    else if (outcome.status === 'pending') pending += 1;
+    else if (outcome.status === 'unavailable' && /not permitted/i.test(outcome.message)) blocked += 1;
+    else failed += 1;
+
+    const actuallyCalledProvider = outcome.status === 'ready'
+      ? !outcome.cached
+      : outcome.status === 'pending'
+        ? false
+        : !(outcome.status === 'unavailable' && /not permitted/i.test(outcome.message));
+    if (actuallyCalledProvider) providerCalls += 1;
+
+    if (actuallyCalledProvider && index < pendingJobs.length - 1) {
+      await new Promise((resolve) => setTimeout(resolve, delayBetweenCallsMs));
     }
   }
 
-  return { checked: data.length, ready, pending, failed, blocked };
+  console.log(`Central job intelligence pass: ${ready}/${pendingJobs.length} ready, ${pending} pending, ${failed} failed, ${blocked} blocked; ${providerCalls} provider calls.`);
+  return { checked: pendingJobs.length, ready, pending, failed, blocked };
 }
 
 async function main() {
@@ -138,7 +181,7 @@ async function main() {
     const central = await evaluateRecentlyDiscoveredJobs(db, {
       includeAll: process.env.CENTRAL_AI_EVALUATE_ALL === '1',
       concurrency: 1,
-      limit: 500,
+      limit: 15,
     });
     console.log(`Central job intelligence: ${central.ready}/${central.checked} ready, ${central.pending} pending, ${central.failed} failed, ${central.blocked} source-policy blocked`);
     if (central.failed) process.exitCode = 1;

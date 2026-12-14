@@ -125,10 +125,19 @@ export class HttpAdapter implements Adapter {
       : payload;
     const message=typeof error.message==='string'?error.message:'';
     const code=typeof error.code==='string'?error.code:'';
-    detail=[code,message].filter(Boolean).join(': ')
+    const retryHeader=response.headers.get('retry-after');
+    let retryAfterMs=0;
+    if(retryHeader){
+      const seconds=Number(retryHeader);
+      retryAfterMs=Number.isFinite(seconds)
+        ? Math.max(0,seconds*1000)
+        : Math.max(0,Date.parse(retryHeader)-Date.now());
+    }
+    const retryDiagnostic=retryAfterMs>0?('retry-after-ms='+Math.round(retryAfterMs)):'';
+    detail=[code,retryDiagnostic,message].filter(Boolean).join(': ')
       .replace(/gsk_[A-Za-z0-9_-]+/g,'[redacted]')
       .replace(/\\s+/g,' ')
-      .slice(0,220);
+      .slice(0,500);
    } catch {
     // Preserve the status code when the provider error body isn't valid JSON.
    }
@@ -173,9 +182,15 @@ export async function generateStructured<T>(adapter:Adapter,request:GenerateRequ
    break;
   }catch(error){
    const message=error instanceof Error?error.message:'AI provider call failed.';
-   const transient=/HTTP 429|HTTP 5\\d\\d|timed out|could not be reached|rate limit|overloaded|network|ECONN|ETIMEDOUT/i.test(message);
+   const transient=/HTTP 429|HTTP 5\d\d|timed out|could not be reached|rate limit|overloaded|network|ECONN|ETIMEDOUT/i.test(message);
    if(!transient||attempt>=maxAttempts-1)throw error;
-   await new Promise(resolve=>setTimeout(resolve,retryBaseMs*2**attempt));
+   const retryHeader=message.match(/retry-after-ms=(\d+)/i);
+   const providerDelay=retryHeader?Number(retryHeader[1]):0;
+   // Groq's token-per-minute limit can return 429 even below its request-per-
+   // minute limit. Respect Retry-After; without it, back off for 15s minimum.
+   const rateLimitDelay=/HTTP 429/i.test(message)?Math.max(providerDelay,15_000):providerDelay;
+   const delay=Math.min(120_000,Math.max(retryBaseMs*2**attempt,rateLimitDelay));
+   await new Promise(resolve=>setTimeout(resolve,delay));
   }
  }
  if(!usage)throw new Error('AI provider did not return a structured response.');
