@@ -438,7 +438,11 @@ export default async function Opportunities({
   }));
 
   const descriptions = new Map(cards.map((card) => [card.job_id, card.description]));
-  const centralByJob = await readCentralJobIntelligence(db, cards.map((card) => card.job_id), descriptions);
+  // Central job intelligence is platform-level data shared by every user.
+  // Read it through the server-only admin client so a session/RLS mismatch
+  // cannot silently turn all evaluated jobs into "pending" cards.
+  const centralAdmin = adminClient();
+  const centralByJob = await readCentralJobIntelligence(centralAdmin, cards.map((card) => card.job_id), descriptions);
 
   // The ingestion worker performs this centrally for new listings. This
   // bounded lazy catch-up covers older/imported records and never sends a
@@ -455,9 +459,8 @@ export default async function Opportunities({
     // A targeted search evaluates its matching listing first. The default feed
     // evaluates only two jobs per request so provider RPM limits are respected.
     .slice(0, searchNeedle ? 1 : 2);
-  const centralAdmin = pendingCentralJobs.length ? adminClient() : null;
   for (const card of pendingCentralJobs) {
-    const outcome = await ensureCentralJobIntelligence(centralAdmin!, {
+    const outcome = await ensureCentralJobIntelligence(centralAdmin, {
       id: card.job_id,
       title: card.title,
       company: card.company,
@@ -470,51 +473,50 @@ export default async function Opportunities({
 
   const entries = entriesResult.data ?? [];
   const profile = profileResult.data;
-  const canScore = !!profile && entries.length <= 50;
-  const candidateEvidence = canScore
-    ? buildCandidateEvidence({
-        profile: { summary: profile.summary, skills: profile.skills },
-        careerEntries: entries,
-      })
-    : null;
-  const candidateProfile = canScore
-    ? profileFromRaw({
-        ...(profile as Record<string, unknown>),
-        experience: entries.filter((entry) => entry.kind === 'experience').map((entry) => ({
-          kind: 'experience' as const,
-          title: entry.title,
-          organization: entry.organization,
-          start_date: entry.start_date,
-          end_date: entry.end_date,
-          description: entry.description,
-          verified: true,
-        })),
-        education: entries.filter((entry) => entry.kind === 'education').map((entry) => ({
-          kind: 'education' as const,
-          title: entry.title,
-          organization: entry.organization,
-          start_date: entry.start_date,
-          end_date: entry.end_date,
-          description: entry.description,
-          verified: true,
-        })),
-      })
-    : null;
+  // A sparse or temporarily unavailable profile must not suppress the score
+  // for every job. Missing facts remain UNKNOWN inside assessEligibility,
+  // reduce evidence confidence, and never count as satisfied requirements.
+  // Cap the evidence input at 50 entries (the same bound as the profile UI),
+  // rather than making an entire feed unscorable.
+  const scoringEntries = entries.slice(0, 50);
+  const candidateEvidence = buildCandidateEvidence({
+    profile: { summary: profile?.summary ?? '', skills: profile?.skills ?? '' },
+    careerEntries: scoringEntries,
+  });
+  const candidateProfile = profileFromRaw({
+    ...(profile ?? {}),
+    experience: scoringEntries.filter((entry) => entry.kind === 'experience').map((entry) => ({
+      kind: 'experience' as const,
+      title: entry.title,
+      organization: entry.organization,
+      start_date: entry.start_date,
+      end_date: entry.end_date,
+      description: entry.description,
+      verified: true,
+    })),
+    education: scoringEntries.filter((entry) => entry.kind === 'education').map((entry) => ({
+      kind: 'education' as const,
+      title: entry.title,
+      organization: entry.organization,
+      start_date: entry.start_date,
+      end_date: entry.end_date,
+      description: entry.description,
+      verified: true,
+    })),
+  });
 
-  if (candidateProfile) {
-    candidateProfile.certifications = [
-      ...candidateProfile.certifications,
-      ...entries.filter((entry) => entry.kind === 'certification').map((entry) => ({
-        name: entry.title,
-        expires_at: null,
-        verified: true,
-      })),
-    ];
-  }
+  candidateProfile.certifications = [
+    ...candidateProfile.certifications,
+    ...scoringEntries.filter((entry) => entry.kind === 'certification').map((entry) => ({
+      name: entry.title,
+      expires_at: null,
+      verified: true,
+    })),
+  ];
 
   const personalizedCards = cards.map((card): FeedCard => {
     const centralIntelligence = centralByJob.get(card.job_id) ?? null;
-    if (!centralIntelligence || !candidateEvidence || !candidateProfile) {
+    if (!centralIntelligence) {
       return { ...card, centralIntelligence, eligibility: null };
     }
     const requirements = toEligibilityRequirements(centralIntelligence);
