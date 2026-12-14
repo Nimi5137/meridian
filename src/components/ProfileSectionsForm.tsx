@@ -1,5 +1,5 @@
 'use client';
-import { useActionState, useState } from 'react';
+import { useActionState, useEffect, useState } from 'react';
 import { ArrowRight, Plus, Trash2 } from 'lucide-react';
 import { saveProfileSections, type ProfileSectionsFormState } from '@/app/profile/profile-section-actions';
 import { confirmStructuredProfileSections, type ConfirmProfileFieldsState } from '@/app/profile/provenance-actions';
@@ -29,6 +29,7 @@ interface Props {
 const CEFR_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 
 export function ProfileSectionsForm({ initial, version, disabled, sources }: Props) {
+  const [dirty, setDirty] = useState(false);
   const [values, setValues] = useState({
     languages: initial.languages,
     licenses: initial.licenses,
@@ -48,6 +49,10 @@ export function ProfileSectionsForm({ initial, version, disabled, sources }: Pro
     { status: 'idle', message: '' },
   );
 
+  useEffect(() => {
+    if (state.kind === 'saved') setDirty(false);
+  }, [state.kind, state.version]);
+
   const sourceStatus = (field: string) => {
     const item = sources.find((source) => source.field === field);
     if (item?.review_state === 'accepted' && item.verification_level === 'independently_verified') return 'Independently verified';
@@ -63,7 +68,7 @@ export function ProfileSectionsForm({ initial, version, disabled, sources }: Pro
     setValues((v) => ({ ...v, certifications: next }));
 
   return (
-    <form action={form} className="profile-layout sections-layout">
+    <form action={form} className="profile-layout sections-layout" onChangeCapture={() => setDirty(true)}>
       <input type="hidden" name="version" value={state.version || ''} />
       {/* Structured sections are serialized to JSON for the server action.
           Empty rows are dropped client-side so they never fail validation. */}
@@ -326,7 +331,7 @@ export function ProfileSectionsForm({ initial, version, disabled, sources }: Pro
               {confirmationState.message}
             </div>
           )}
-          <button className="button button-outline" type="submit" formAction={confirmAction} disabled={pending || disabled || confirming || !state.version}>
+          <button className="button button-outline" type="submit" formAction={confirmAction} disabled={pending || disabled || confirming || dirty || !state.version}>
             {confirming ? 'Confirming…' : 'I reviewed these sections — confirm for matching'}
           </button>
         </section>
