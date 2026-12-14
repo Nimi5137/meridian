@@ -41,6 +41,14 @@ describe('AI gateway',()=>{
    jsonSchema:expect.objectContaining({type:'object',properties:{score:{type:'number'}},required:['score'],additionalProperties:false}),
   }));
  });
+ it('retries transient Groq rate limits for shared structured evaluation',async()=>{
+  const adapter={capabilities:{text:true,structured:true,streaming:false,tools:false,vision:false,embeddings:false},generate:vi.fn()
+   .mockRejectedValueOnce(new Error('AI provider groq returned HTTP 429.'))
+   .mockResolvedValueOnce({text:'{"score":7}',provider:'groq',model:'openai/gpt-oss-20b'})};
+  const result=await generateStructured(adapter,{system:'',prompt:'',retryBaseMs:0},z.object({score:z.number()}));
+  expect(result.value).toEqual({score:7});
+  expect(adapter.generate).toHaveBeenCalledTimes(2);
+ });
  it('validates structured output',async()=>{const adapter={capabilities:{text:true,structured:true,streaming:false,tools:false,vision:false,embeddings:false},generate:vi.fn().mockResolvedValue({text:'{"score":"bad"}',provider:'groq',model:'x'})};await expect(generateStructured(adapter,{system:'',prompt:''},z.object({score:z.number()}))).rejects.toThrow('invalid structured response');});
 });
 
