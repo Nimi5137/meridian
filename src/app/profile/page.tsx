@@ -3,6 +3,7 @@ import { requireUser } from '@/lib/auth';
 import { Shell } from '@/components/Shell';
 import { uploadOriginal } from '@/app/actions';
 import { ProfileForm } from './ProfileForm';
+import { ProfileSectionsForm } from '@/components/ProfileSectionsForm';
 import { profileFields } from '@/lib/cv/profile-form';
 import type { ProfileValues } from '@/lib/cv/profile-form';
 import { extractProfile } from './import-actions';
