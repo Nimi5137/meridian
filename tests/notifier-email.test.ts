@@ -41,6 +41,7 @@ function dbWith(opts: {
     const builder = {
       select: vi.fn().mockReturnThis(),
       eq: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: opts.prefs ?? null, error: null }),
       single: vi.fn().mockResolvedValue({
         data: opts.prefs ?? null,
         error: opts.prefs ? null : { code: 'PGRST116' },
