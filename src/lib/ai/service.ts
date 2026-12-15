@@ -67,6 +67,12 @@ export function toStructuredJsonSchema<T>(schema: ZodType<T>): Record<string, un
  return sanitize(raw) as Record<string, unknown>;
 }
 const providerSchema=z.enum(['groq','openai','anthropic','google']);
+export function isQwenModel(model:string):boolean { return /^Qwen\//i.test(model.trim()); }
+function assertQwenEnabled(model:string,env:Record<string,string|undefined>):void {
+ if(isQwenModel(model)&&env.AI_QWEN_ENABLED?.trim().toLowerCase()!=='true') {
+  throw new Error('Qwen inference is disabled. Set AI_QWEN_ENABLED=true after DeepInfra billing is available.');
+ }
+}
 const settingNames: Record<Provider,{key:string;model:string}> = {groq:{key:'GROQ_API_KEY',model:'GROQ_MODEL'},openai:{key:'OPENAI_API_KEY',model:'OPENAI_MODEL'},anthropic:{key:'ANTHROPIC_API_KEY',model:'ANTHROPIC_MODEL'},google:{key:'GOOGLE_API_KEY',model:'GOOGLE_MODEL'}};
 
 export function resolveProviderApiKey(
@@ -112,6 +118,7 @@ export function resolveConfig(task:Task, env:Record<string,string|undefined>=pro
  // A default model belongs to the default provider; never silently send it to
  // a different provider selected by a task override.
  const model=(env[`${prefix}_MODEL`] || env[settingNames[provider].model] || (provider===defaultProvider?env.AI_DEFAULT_MODEL:undefined))?.trim();
+ if(model) assertQwenEnabled(model,env);
  const baseUrl=provider==='openai' ? resolveOpenAiCompatibleBaseUrl(env[`${prefix}_BASE_URL`] || env.OPENAI_BASE_URL,{allowDefault:true}) : undefined;
  const key=resolveProviderApiKey(provider,baseUrl,env,[`${prefix}_API_KEY`]);
  if(!validAiModelName(model) || !key) throw new Error(`AI provider ${provider} is not configured with a valid key and model.`);
