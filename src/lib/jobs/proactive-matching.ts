@@ -174,6 +174,7 @@ export async function runProactiveMatching(
 
       const profileChanged = !cursor.last_profile_updated_at
         || cursor.last_profile_updated_at !== profileUpdatedAt;
+      const scanStartedAt = new Date().toISOString();
       const since = profileChanged
         ? new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()
         : String(cursor.last_job_discovered_at ?? new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString());
@@ -189,7 +190,7 @@ export async function runProactiveMatching(
 
       if (jobs.length === 0) {
         await finishCursor(db, cursor, {
-          lastJobAt: new Date().toISOString(),
+          lastJobAt: scanStartedAt,
           lastJobId: null,
           profileUpdatedAt,
           success: true,
@@ -324,11 +325,10 @@ export async function runProactiveMatching(
         lastJobIdProcessed = job.id;
       }
 
-      const hasMore = jobs.length >= limitJobsPerUser;
       const advance = !dryRun && !centralPending;
       await finishCursor(db, cursor, {
-        lastJobAt: advance ? (hasMore ? lastJobAt : new Date().toISOString()) : null,
-        lastJobId: advance && hasMore ? lastJobIdProcessed : null,
+        lastJobAt: advance ? lastJobAt : null,
+        lastJobId: advance ? lastJobIdProcessed : null,
         profileUpdatedAt: advance ? profileUpdatedAt : null,
         success: !centralPending,
         advance,
