@@ -116,7 +116,7 @@ describe('AI provider chain resolution', () => {
   });
 
   it('throws via generateWithFailover when no provider is configured', async () => {
-    await expect(generateWithFailover(dbWith(), 'matching', { system: 's', prompt: 'p' })).rejects.toThrow('No AI provider is configured');
+    await expect(generateWithFailover(dbWith(), 'user-1', 'matching', { system: 's', prompt: 'p' })).rejects.toThrow('No AI provider is configured');
   });
 });
 
@@ -154,14 +154,14 @@ describe('AI failover generation', () => {
     process.env.ANTHROPIC_API_KEY = anthropicKey;
     process.env.ANTHROPIC_MODEL = 'claude-sonnet-4';
 
-    trackedAdapterMock.mockImplementation(async (_db: unknown, _task: unknown, config: unknown) => {
+    trackedAdapterMock.mockImplementation(async (_userId: unknown, _task: unknown, config: unknown) => {
       return {
         capabilities: { text: true, structured: true, streaming: false, tools: false, vision: false, embeddings: false },
         generate: async () => generateMock({ ...(config as { provider: string }) }),
       };
     });
 
-    const result = await generateWithFailover(db, 'matching', { system: 's', prompt: 'p' });
+    const result = await generateWithFailover(db, 'user-1', 'matching', { system: 's', prompt: 'p' });
     expect(result.text).toBe('hello');
     expect(result.provider).toBe('anthropic');
     expect(result.attempts).toBe(1);
@@ -182,12 +182,12 @@ describe('AI failover generation', () => {
       .mockRejectedValueOnce(new Error('HTTP 503'))
       .mockResolvedValueOnce({ text: 'ok', provider: 'openai', model: 'gpt-5', inputTokens: 1, outputTokens: 1 });
 
-    trackedAdapterMock.mockImplementation(async (_db: unknown, _task: unknown, config: unknown) => ({
+    trackedAdapterMock.mockImplementation(async (_userId: unknown, _task: unknown, config: unknown) => ({
       capabilities: { text: true, structured: true, streaming: false, tools: false, vision: false, embeddings: false },
       generate: async () => generateMock({ ...(config as { provider: string }) }),
     }));
 
-    const result = await generateWithFailover(dbWith(), 'matching', { system: 's', prompt: 'p' }, { backoffBaseMs: 0, attemptsPerProvider: 1 });
+    const result = await generateWithFailover(dbWith(), 'user-1', 'matching', { system: 's', prompt: 'p' }, { backoffBaseMs: 0, attemptsPerProvider: 1 });
     expect(result.provider).toBe('openai');
     expect(result.attempts).toBe(2);
     expect(result.providerChain[0].attempted).toBe(true);
