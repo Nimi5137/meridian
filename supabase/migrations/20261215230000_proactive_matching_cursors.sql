@@ -57,7 +57,7 @@ begin
         where ce.user_id=p.user_id and ce.review_state='accepted'
       )
     )
-  on conflict (user_id) do nothing;
+  on conflict on constraint proactive_match_cursors_pkey do nothing;
 
   return query
   with due as (
