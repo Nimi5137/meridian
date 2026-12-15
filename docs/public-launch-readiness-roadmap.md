@@ -449,3 +449,9 @@ Do not optimise only for number of jobs or generated documents. Optimise for rel
 - [x] Saved match snapshots require profile version and generated listing snapshot equality; timestamp equality is additionally required when the source provides `last_verified_at`.
 - [ ] PR #37 review/merge decision remains open; PR remains draft.
 - [ ] Apply all additive migrations to staging only and run the RLS/RPC/profile/matching/application smoke suite. No database has been changed by this work.
+
+## Proactive matching and launch gates (15 Dec 2026)
+
+A focused follow-up branch, `feature/proactive-matching-2026-12-15`, adds a durable per-user matching cursor with lease-token fencing, bounded keyset pagination over active verified jobs, and a scheduled worker path. It reuses shared job-level intelligence and the deterministic eligibility engine against candidate-confirmed profile evidence; candidate profile data is not sent to an AI provider. Only complete, high-confidence qualified matches above the configured fit threshold produce an idempotent in-app match alert, and alerts respect the user's `match_alerts` preference. Partial preference updates now preserve the other saved choices.
+
+The worker is disabled by default. Enabling requires `PROACTIVE_MATCHING_ENABLED=1`; live writes and notifications additionally require `PROACTIVE_MATCHING_DRY_RUN=0`. The default dry-run computes and reports potential matches without writing matches, notifying users or advancing cursors. Each scheduled pass is capped at 10 users and 100 jobs per user. The new migration passed a rollback-only staging SQL test for cursor claiming, keyset retrieval, lease fencing, opt-out enforcement and authenticated privilege denial. No migration or worker change has been deployed.
