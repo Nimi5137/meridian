@@ -42,6 +42,7 @@ export interface ProviderConfig {
   provider: Provider;
   model: string;
   key: string;
+  baseUrl?: string;
   tier: 'high' | 'mid' | 'budget';
 }
 
@@ -81,10 +82,18 @@ function envProvider(raw: string | undefined, fallback: Provider): Provider {
 export function providerChain(task: UsageTask, env: Record<string, string | undefined> = process.env): ProviderConfig[] {
   const defaultProvider = envProvider(env.AI_DEFAULT_PROVIDER, 'groq');
   const defaultModel = env.AI_DEFAULT_MODEL?.trim();
+  const prefix = `AI_${task.toUpperCase()}`;
+  const taskProviderRaw = env[`${prefix}_PROVIDER`];
+  const taskProvider = taskProviderRaw ? envProvider(taskProviderRaw, defaultProvider) : defaultProvider;
+  const taskBaseUrl = env[`${prefix}_BASE_URL`];
+  const baseUrlFor = (provider: Provider): string | undefined => {
+    if (provider !== 'openai') return undefined;
+    if (provider === taskProvider && taskBaseUrl) return taskBaseUrl;
+    return env.OPENAI_BASE_URL;
+  };
   const modelFor = (provider: Provider): string | undefined => {
-    const prefix = `AI_${task.toUpperCase()}`;
     const override = env[`${prefix}_MODEL`];
-    if (override) return override;
+    if (override && provider === taskProvider) return override;
     const named = env[provider.toUpperCase() + '_MODEL'];
     if (named) return named;
     if (provider === defaultProvider && defaultModel) return defaultModel;
@@ -102,7 +111,7 @@ export function providerChain(task: UsageTask, env: Record<string, string | unde
     if (!key) continue;
     const sig = `${provider}/${model}`;
     if (chain.some((c) => `${c.provider}/${c.model}` === sig)) continue;
-    chain.push({ provider, model, key, tier });
+    chain.push({ provider, model, key, tier, ...(baseUrlFor(provider) ? { baseUrl: baseUrlFor(provider) } : {}) });
     if (chain.length >= 3) break;
   }
   // Guarantee the default provider is present if configured, at the front if
@@ -110,7 +119,7 @@ export function providerChain(task: UsageTask, env: Record<string, string | unde
   if (chain.length === 0) {
     const model = modelFor(defaultProvider);
     const key = env[defaultProvider.toUpperCase() + '_API_KEY']?.trim();
-    if (model && key) chain.push({ provider: defaultProvider, model, key, tier: 'mid' });
+    if (model && key) chain.push({ provider: defaultProvider, model, key, tier: 'mid', ...(baseUrlFor(defaultProvider) ? { baseUrl: baseUrlFor(defaultProvider) } : {}) });
   }
   return chain;
 }
@@ -236,7 +245,7 @@ export async function generateWithFailover(
       let adapter: Adapter | undefined;
       try {
         adapter = await trackedAdapter(db, task, {
-          adapter: new HttpAdapter({ provider: config.provider, model: config.model, key: config.key }),
+          adapter: new HttpAdapter({ provider: config.provider, model: config.model, key: config.key, baseUrl: config.baseUrl }),
           provider: config.provider,
           model: config.model,
         });
@@ -315,7 +324,7 @@ export async function generateStructuredWithFailover<T>(
       let adapter: Adapter | undefined;
       try {
         adapter = await trackedAdapter(db, task, {
-          adapter: new HttpAdapter({ provider: config.provider, model: config.model, key: config.key }),
+          adapter: new HttpAdapter({ provider: config.provider, model: config.model, key: config.key, baseUrl: config.baseUrl }),
           provider: config.provider,
           model: config.model,
         });
