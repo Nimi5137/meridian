@@ -1,5 +1,21 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { postJsonWithRetry, resolveEvalConfig } from '../scripts/ai-eval/provider.mjs';
+import { cvExtractionSchema, centralJobIntelligenceSchema } from '../scripts/ai-eval/schemas.mjs';
+
+describe('AI evaluation schema contracts', () => {
+  it('uses the exact scalar-string shape required by Meridian CV profile import', () => {
+    expect(cvExtractionSchema.properties.skills.type).toBe('string');
+    expect(cvExtractionSchema.required).toEqual(['full_name', 'headline', 'location', 'summary', 'skills']);
+    expect(cvExtractionSchema.additionalProperties).toBe(false);
+  });
+
+  it('keeps job evaluation aligned with the central job-intelligence shape', () => {
+    expect(centralJobIntelligenceSchema.properties.seniority.enum).toContain('unknown');
+    expect(centralJobIntelligenceSchema.properties.requirements.items.properties.quote.maxLength).toBe(200);
+    expect(centralJobIntelligenceSchema.required).toContain('jobCoverageConfidence');
+    expect(centralJobIntelligenceSchema.additionalProperties).toBe(false);
+  });
+});
 
 describe('AI evaluation provider selection', () => {
   it('defaults to Groq when both providers are configured', () => {
