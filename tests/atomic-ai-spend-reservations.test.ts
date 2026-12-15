@@ -20,6 +20,8 @@ describe('atomic AI spend reservation migration', () => {
 
   it('serializes each user reservation and counts in-flight cost against the monthly cap', () => {
     expect(sql).toMatch(/pg_advisory_xact_lock[\s\S]*?p_user_id::text/i);
+    expect(sql).toMatch(/from public\\.active_ai_models[\\s\\S]*?where provider=p_provider and model=p_model/i);
+    expect(sql).toMatch(/select count\\(\\*\\) into requests_last_hour[\\s\\S]*?created_at >= clock_timestamp\\(\\) - interval '1 hour'/i);
     expect(sql).toMatch(/outcome in \('pending','provider_failed'\)[\s\S]*?reservation_expires_at > clock_timestamp\(\)[\s\S]*?reserved_cost_usd/i);
     expect(sql).toMatch(/if used \+ reservation > policy_row\.monthly_cap_usd then[\s\S]*?return null/i);
     expect(sql).toMatch(/reservation_expires_at = null/i);
