@@ -26,6 +26,8 @@ export async function trackedAdapter(
   return {
     capabilities: configured.adapter.capabilities,
     async generate(request) {
+      if (used) throw new Error('AI usage reservation already used');
+      used = true;
       const inputCharacters = request.system.length + request.prompt.length;
       if (inputCharacters < 1 || inputCharacters > MAX_INPUT_CHARACTERS) {
         throw new Error('AI request exceeds the configured input reservation limit.');
@@ -69,8 +71,6 @@ export async function trackedAdapter(
         }
       };
 
-      if (used) throw new Error('AI usage reservation already used');
-      used = true;
       let result;
       try {
         result = await configured.adapter.generate({ ...request, maxTokens: outputTokensMax });
