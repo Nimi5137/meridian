@@ -132,9 +132,8 @@ export async function setNotificationPreferences(
 }
 
 /**
- * Deliver a notification: writes an in-app row unless the caller requests strict preference enforcement, and can also
- * send email when a provider is configured and the user has enabled the
- * matching preference. Never throws.
+ * Deliver a notification. In-app delivery can respect the matching preference;
+ * email is sent only when configured and explicitly enabled by the user. Never throws.
  */
 export async function notifyUser(
   db: SupabaseClient,
@@ -177,14 +176,14 @@ export async function notifyUser(
   // alerts suppresses both in-app and email delivery.
   if (!input.respectPreferenceForInApp || optedIn) {
     try {
-      const { error } = await db.rpc('notify_user', {
+      const { data, error } = await db.rpc('notify_user', {
         p_user_id: input.userId,
         p_type: input.type,
         p_title: title,
         p_message: message,
         p_dedup_key: input.dedupKey ?? null,
       });
-      result.inApp = !error;
+      result.inApp = !error && data !== null;
     } catch {
       result.inApp = false;
     }
