@@ -21,6 +21,10 @@ export interface NotificationInput {
   type: NotificationType;
   title: string;
   message: string;
+  /** Idempotency key for duplicate event delivery. */
+  dedupKey?: string;
+  /** When true, the in-app notification also respects the matching preference. */
+  respectPreferenceForInApp?: boolean;
 }
 
 const VALID_TYPES: ReadonlySet<string> = new Set(['match_alert', 'subscription', 'security', 'system', 'application']);
@@ -101,23 +105,35 @@ export async function setNotificationPreferences(
   userId: string,
   prefs: Partial<NotificationPreferences>,
 ): Promise<boolean> {
+  const { data: current, error: readError } = await db
+    .from('notification_preferences')
+    .select('match_alerts,subscription_reminders,security_alerts,application_updates')
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (readError) return false;
+
+  const merged: NotificationPreferences = {
+    ...(current ? {
+      match_alerts: Boolean(current.match_alerts),
+      subscription_reminders: Boolean(current.subscription_reminders),
+      security_alerts: Boolean(current.security_alerts),
+      application_updates: Boolean(current.application_updates),
+    } : DEFAULT_PREFERENCES),
+    ...prefs,
+  };
   const { error } = await db
     .from('notification_preferences')
     .upsert({
       user_id: userId,
-      match_alerts: prefs.match_alerts ?? true,
-      subscription_reminders: prefs.subscription_reminders ?? true,
-      security_alerts: prefs.security_alerts ?? true,
-      application_updates: prefs.application_updates ?? true,
+      ...merged,
       updated_at: new Date().toISOString(),
     }, { onConflict: 'user_id' });
   return !error;
 }
 
 /**
- * Deliver a notification: always writes the in-app row, and additionally
- * sends email when a provider is configured and the user has enabled the
- * matching preference. Never throws.
+ * Deliver a notification. In-app delivery can respect the matching preference;
+ * email is sent only when configured and explicitly enabled by the user. Never throws.
  */
 export async function notifyUser(
   db: SupabaseClient,
@@ -127,31 +143,54 @@ export async function notifyUser(
   if (!VALID_TYPES.has(input.type)) return result;
   const title = input.title.slice(0, 200);
   const message = input.message.slice(0, 2000);
+  if (input.dedupKey && input.dedupKey.length > 200) return result;
 
-  // In-app notification (SECURITY DEFINER RPC).
-  try {
-    const { error } = await db.rpc('notify_user', {
-      p_user_id: input.userId,
-      p_type: input.type,
-      p_title: title,
-      p_message: message,
-    });
-    result.inApp = !error;
-  } catch {
-    result.inApp = false;
-  }
-
-  // Email (opt-in, best-effort).
   const prefKey = EMAIL_PREFERENCE_BY_TYPE[input.type];
+  let preferences: NotificationPreferences = { ...DEFAULT_PREFERENCES };
+  let preferenceReadSucceeded = true;
   if (prefKey) {
     try {
-      const prefs = await getNotificationPreferences(db, input.userId);
-      if (prefs[prefKey] && input.email) {
-        result.email = await sendEmail(input.email, title, message);
+      const { data, error } = await db
+        .from('notification_preferences')
+        .select('match_alerts,subscription_reminders,security_alerts,application_updates')
+        .eq('user_id', input.userId)
+        .maybeSingle();
+      if (error) {
+        preferenceReadSucceeded = false;
+      } else if (data) {
+        preferences = {
+          match_alerts: Boolean(data.match_alerts),
+          subscription_reminders: Boolean(data.subscription_reminders),
+          security_alerts: Boolean(data.security_alerts),
+          application_updates: Boolean(data.application_updates),
+        };
       }
     } catch {
-      result.email = false;
+      preferenceReadSucceeded = false;
     }
+  }
+
+  const optedIn = preferenceReadSucceeded && (!prefKey || preferences[prefKey]);
+  // Existing interactive notifications keep their in-app behavior. Proactive
+  // events can opt into strict preference enforcement so disabling match
+  // alerts suppresses both in-app and email delivery.
+  if (!input.respectPreferenceForInApp || optedIn) {
+    try {
+      const { data, error } = await db.rpc('notify_user', {
+        p_user_id: input.userId,
+        p_type: input.type,
+        p_title: title,
+        p_message: message,
+        p_dedup_key: input.dedupKey ?? null,
+      });
+      result.inApp = !error && data !== null;
+    } catch {
+      result.inApp = false;
+    }
+  }
+
+  if (prefKey && optedIn && input.email) {
+    result.email = await sendEmail(input.email, title, message);
   }
   return result;
 }
