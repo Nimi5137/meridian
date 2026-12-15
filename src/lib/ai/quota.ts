@@ -47,18 +47,23 @@ export function resolveMonthlyCapUsd(env: Record<string, string | undefined> = p
 export async function getQuotaStatus(
   db: SupabaseClient,
   userId: string,
-  env: Record<string, string | undefined> = process.env,
 ): Promise<QuotaStatus> {
-  const cap = resolveMonthlyCapUsd(env);
-  const since = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString();
-  const { data, error } = await db.rpc('user_ai_spend_usd', { p_user_id: userId, p_since: since });
-  if (error || typeof data !== 'number' || !Number.isFinite(data) || data < 0) {
+  const now = new Date();
+  const since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
+  const { data, error } = await db.rpc('user_ai_quota_status', {
+    p_user_id: userId,
+    p_since: since,
+  });
+  if (error || !data || typeof data !== 'object') throw new AiQuotaUnavailableError();
+
+  const row = data as Record<string, unknown>;
+  const spent = Number(row.spent_usd);
+  const cap = Number(row.cap_usd);
+  if (!Number.isFinite(spent) || spent < 0 || !Number.isFinite(cap) || cap <= 0) {
     throw new AiQuotaUnavailableError();
   }
-  const spent = data;
-  const ratio = cap > 0 ? spent / cap : 0;
-  const warned = ratio >= DEFAULT_WARN_RATIO;
-  return { spentUsd: spent, capUsd: cap, ratio, exceeded: ratio >= 1, warned };
+  const ratio = spent / cap;
+  return { spentUsd: spent, capUsd: cap, ratio, exceeded: ratio >= 1, warned: ratio >= DEFAULT_WARN_RATIO };
 }
 
 let alertedKey = '';
@@ -71,9 +76,8 @@ let alertedKey = '';
 export async function checkAndAlertQuota(
   db: SupabaseClient,
   userId: string,
-  env: Record<string, string | undefined> = process.env,
 ): Promise<QuotaStatus> {
-  const status = await getQuotaStatus(db, userId, env);
+  const status = await getQuotaStatus(db, userId);
   const month = `${new Date().getFullYear()}-${new Date().getMonth()}`;
   const key = `${userId}:${month}`;
   if (key === alertedKey) return status;
