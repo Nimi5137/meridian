@@ -172,9 +172,9 @@ export interface RankedDocument<T extends RerankDocument> {
 }
 
 /**
- * Rerank a bounded shortlist. Uses the common vLLM/SGLang-compatible /rerank
- * route; it does not replace deterministic eligibility or profile-evidence
- * checks. Documents returned are original inputs, not provider echoes.
+ * Rerank a bounded shortlist. Supports DeepInfra's Qwen3 scores-vector API
+ * and maps scores back to original input documents. It does not replace
+ * deterministic eligibility or profile-evidence checks.
  */
 export async function rerankDocuments<T extends RerankDocument>(
  db:SupabaseClient,

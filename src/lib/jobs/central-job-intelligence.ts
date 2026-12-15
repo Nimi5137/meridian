@@ -278,8 +278,8 @@ export async function ensureCentralJobIntelligence(db: SupabaseClient, job: {
     let output: Awaited<ReturnType<typeof generateStructured<CentralJobIntelligence>>>;
     try {
       output = await generateStructured(config.adapter, request, centralJobIntelligenceSchema);
-    } catch (primaryError) {
-      if (config.provider === 'groq') throw primaryError;
+    } catch {
+      if (config.provider === 'groq') throw new Error('Primary Groq job extraction failed.');
       const fallback = aiForProvider('groq');
       output = await generateStructured(fallback.adapter, request, centralJobIntelligenceSchema);
       config = fallback;
