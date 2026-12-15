@@ -23,23 +23,12 @@ create index if not exists profile_import_items_user_state_idx
 
 alter table public.profile_import_items enable row level security;
 revoke all on public.profile_import_items from anon, authenticated;
-grant select, insert on public.profile_import_items to authenticated;
+grant select on public.profile_import_items to authenticated;
+grant all on public.profile_import_items to service_role;
 
 create policy profile_import_items_read_own
   on public.profile_import_items for select to authenticated
   using (user_id = (select auth.uid()));
-
-create policy profile_import_items_insert_own
-  on public.profile_import_items for insert to authenticated
-  with check (
-    user_id = (select auth.uid())
-    and exists (
-      select 1 from public.profile_imports i
-      where i.id = profile_import_items.import_id
-        and i.user_id = (select auth.uid())
-        and i.status = 'pending'
-    )
-  );
 
 -- Structured CV import is the only trusted path that may preserve cv_import
 -- provenance on career_entries. Ordinary authenticated writes remain manual.
@@ -206,6 +195,7 @@ declare
   source_evidence jsonb;
   new_entry uuid;
   is_confirmed boolean := false;
+  fact_edited boolean := false;
 begin
   if uid is null or p_item_id is null or p_action is null or p_action not in ('accept','reject') then
     return 'invalid';
@@ -287,6 +277,14 @@ begin
       return 'duplicate';
     end if;
 
+    fact_edited :=
+      next_value->>'kind' is distinct from item.payload->>'kind'
+      or btrim(next_value->>'title') is distinct from btrim(item.payload->>'title')
+      or btrim(coalesce(next_value->>'organization','')) is distinct from btrim(coalesce(item.payload->>'organization',''))
+      or nullif(next_value->>'start_date','') is distinct from nullif(item.payload->>'start_date','')
+      or nullif(next_value->>'end_date','') is distinct from nullif(item.payload->>'end_date','')
+      or btrim(coalesce(next_value->>'description','')) is distinct from btrim(coalesce(item.payload->>'description',''));
+
     perform pg_catalog.set_config('meridian.allow_cv_import_fact','on',true);
     insert into public.career_entries (
       user_id,kind,title,organization,start_date,end_date,description,
@@ -294,7 +292,10 @@ begin
     ) values (
       uid,next_value->>'kind',btrim(next_value->>'title'),btrim(coalesce(next_value->>'organization','')),
       fact_start,fact_end,btrim(coalesce(next_value->>'description','')),
-      'cv_import','accepted','user_confirmed',item.confidence,source_evidence
+      case when fact_edited then 'manual' else 'cv_import' end,
+      'accepted','user_confirmed',
+      case when fact_edited then null else item.confidence end,
+      case when fact_edited then null else source_evidence end
     ) returning id into new_entry;
     perform pg_catalog.set_config('meridian.allow_cv_import_fact','off',true);
 
@@ -324,6 +325,7 @@ begin
   if item.section = 'skill' then
     fact_name := btrim(coalesce(next_value->>'skill',''));
     if length(fact_name) not between 1 and 120 then return 'invalid'; end if;
+    fact_edited := fact_name is distinct from btrim(coalesce(item.payload->>'skill',''));
     if nullif(btrim(profile_row.skills),'') is not null and not is_confirmed then
       return 'needs_section_review';
     end if;
@@ -341,6 +343,8 @@ begin
     if item.section = 'language' then
       fact_name := btrim(coalesce(next_value->>'language',''));
       fact_level := upper(btrim(coalesce(next_value->>'level','')));
+      fact_edited := fact_name is distinct from btrim(coalesce(item.payload->>'language',''))
+        or fact_level is distinct from upper(btrim(coalesce(item.payload->>'level','')));
       if length(fact_name) not between 1 and 80 or fact_level not in ('A1','A2','B1','B2','C1','C2') then return 'invalid'; end if;
       if jsonb_typeof(coalesce(profile_row.languages,'[]'::jsonb)) is distinct from 'array' then return 'invalid'; end if;
       if jsonb_array_length(coalesce(profile_row.languages,'[]'::jsonb)) > 200 then return 'invalid'; end if;
@@ -355,6 +359,8 @@ begin
     else
       fact_name := btrim(coalesce(next_value->>'name',''));
       if length(fact_name) not between 1 and 200 then return 'invalid'; end if;
+      fact_edited := fact_name is distinct from btrim(coalesce(item.payload->>'name',''))
+        or nullif(next_value->>'expires_at','') is distinct from nullif(item.payload->>'expires_at','');
       begin fact_date := nullif(next_value->>'expires_at','')::date;
       exception when invalid_datetime_format or datetime_field_overflow then return 'invalid'; end;
       if item.section='license' then
@@ -383,9 +389,15 @@ begin
 
   perform pg_catalog.set_config('meridian.allow_cv_import_fact','on',true);
   insert into public.profile_field_sources(user_id,field,source,import_id,recorded_at,confidence,evidence)
-  values (uid,section_field,'cv_import',item.import_id,clock_timestamp(),item.confidence,source_evidence)
+  values (
+    uid,section_field,case when fact_edited then 'manual' else 'cv_import' end,
+    case when fact_edited then null else item.import_id end,
+    clock_timestamp(),
+    case when fact_edited then null else item.confidence end,
+    case when fact_edited then null else source_evidence end
+  )
   on conflict (user_id,field) do update
-    set source='cv_import',import_id=excluded.import_id,recorded_at=excluded.recorded_at,
+    set source=excluded.source,import_id=excluded.import_id,recorded_at=excluded.recorded_at,
         confidence=excluded.confidence,evidence=excluded.evidence;
   perform pg_catalog.set_config('meridian.allow_cv_import_fact','off',true);
 
