@@ -196,6 +196,7 @@ export interface FailoverResult extends GenerateResult {
  */
 export async function generateWithFailover(
   db: SupabaseClient,
+  userId: string,
   task: UsageTask,
   request: GenerateRequest,
   options: FailoverOptions = {},
@@ -235,7 +236,7 @@ export async function generateWithFailover(
       attemptCount += 1;
       let adapter: Adapter | undefined;
       try {
-        adapter = await trackedAdapter(db, task, {
+        adapter = await trackedAdapter(userId, task, {
           adapter: new HttpAdapter({ provider: config.provider, model: config.model, key: config.key }),
           provider: config.provider,
           model: config.model,
@@ -272,6 +273,7 @@ export async function generateWithFailover(
  */
 export async function generateStructuredWithFailover<T>(
   db: SupabaseClient,
+  userId: string,
   task: UsageTask,
   request: GenerateRequest,
   schema: ZodType<T>,
@@ -314,7 +316,7 @@ export async function generateStructuredWithFailover<T>(
       attemptCount += 1;
       let adapter: Adapter | undefined;
       try {
-        adapter = await trackedAdapter(db, task, {
+        adapter = await trackedAdapter(userId, task, {
           adapter: new HttpAdapter({ provider: config.provider, model: config.model, key: config.key }),
           provider: config.provider,
           model: config.model,
