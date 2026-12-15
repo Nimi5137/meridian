@@ -69,6 +69,21 @@ export function toStructuredJsonSchema<T>(schema: ZodType<T>): Record<string, un
 const providerSchema=z.enum(['groq','openai','anthropic','google']);
 const settingNames: Record<Provider,{key:string;model:string}> = {groq:{key:'GROQ_API_KEY',model:'GROQ_MODEL'},openai:{key:'OPENAI_API_KEY',model:'OPENAI_MODEL'},anthropic:{key:'ANTHROPIC_API_KEY',model:'ANTHROPIC_MODEL'},google:{key:'GOOGLE_API_KEY',model:'GOOGLE_MODEL'}};
 
+export function resolveProviderApiKey(
+ provider:Provider,
+ baseUrl:string|undefined,
+ env:Record<string,string|undefined>=process.env,
+ taskKeyNames:string[]=[],
+):string|undefined {
+ for(const name of taskKeyNames){
+  const taskKey=env[name]?.trim();
+  if(taskKey)return taskKey;
+ }
+ const isDeepInfra=provider==='openai'&&!!baseUrl&&new URL(baseUrl).hostname.toLowerCase()==='api.deepinfra.com';
+ if(isDeepInfra)return env.DEEPINFRA_API_KEY?.trim()||env.OPENAI_API_KEY?.trim();
+ return env[settingNames[provider].key]?.trim();
+}
+
 export interface OpenAiCompatibleRequestOptions { extraBody?: Record<string, unknown>; timeoutMs: number; }
 export function resolveOpenAiCompatibleRequestOptions(task: string, model: string, env: Record<string,string|undefined> = process.env): OpenAiCompatibleRequestOptions {
  const prefix = `AI_${task.toUpperCase()}`;
@@ -97,9 +112,9 @@ export function resolveConfig(task:Task, env:Record<string,string|undefined>=pro
  // A default model belongs to the default provider; never silently send it to
  // a different provider selected by a task override.
  const model=(env[`${prefix}_MODEL`] || env[settingNames[provider].model] || (provider===defaultProvider?env.AI_DEFAULT_MODEL:undefined))?.trim();
- const key=env[settingNames[provider].key]?.trim();
- if(!validAiModelName(model) || !key) throw new Error(`AI provider ${provider} is not configured with a valid key and model.`);
  const baseUrl=provider==='openai' ? resolveOpenAiCompatibleBaseUrl(env[`${prefix}_BASE_URL`] || env.OPENAI_BASE_URL,{allowDefault:true}) : undefined;
+ const key=resolveProviderApiKey(provider,baseUrl,env,[`${prefix}_API_KEY`]);
+ if(!validAiModelName(model) || !key) throw new Error(`AI provider ${provider} is not configured with a valid key and model.`);
  const requestOptions=provider==='openai' ? resolveOpenAiCompatibleRequestOptions(task,model,env) : {};
  return {provider,model,key,...(baseUrl?{baseUrl}:{}),...requestOptions};
 }
@@ -193,7 +208,7 @@ export class HttpAdapter implements Adapter {
  }
 }
 export function aiForTask(task:Task):{adapter:Adapter;provider:Provider;model:string} { const config=resolveConfig(task);return {adapter:new HttpAdapter(config),provider:config.provider,model:config.model}; }
-export function aiForProvider(provider:Provider):{adapter:Adapter;provider:Provider;model:string} { const names=settingNames[provider]; const key=process.env[names.key]?.trim();const model=(process.env[names.model] || ((process.env.AI_DEFAULT_PROVIDER || 'groq')===provider ? process.env.AI_DEFAULT_MODEL : undefined))?.trim();if(!key||!validAiModelName(model))throw new Error(`AI provider ${provider} is not configured with a valid key and model.`);return {adapter:new HttpAdapter({provider,key,model,...(provider==='openai'?{baseUrl:resolveOpenAiCompatibleBaseUrl(process.env.OPENAI_BASE_URL,{allowDefault:true})}:{})}),provider,model}; }
+export function aiForProvider(provider:Provider):{adapter:Adapter;provider:Provider;model:string} { const names=settingNames[provider]; const model=(process.env[names.model] || ((process.env.AI_DEFAULT_PROVIDER || 'groq')===provider ? process.env.AI_DEFAULT_MODEL : undefined))?.trim(); const baseUrl=provider==='openai'?resolveOpenAiCompatibleBaseUrl(process.env.OPENAI_BASE_URL,{allowDefault:true}):undefined; const key=resolveProviderApiKey(provider,baseUrl); if(!key||!validAiModelName(model))throw new Error(`AI provider ${provider} is not configured with a valid key and model.`); return {adapter:new HttpAdapter({provider,key,model,...(baseUrl?{baseUrl}:{})}),provider,model}; }
 export async function generateStructured<T>(adapter:Adapter,request:GenerateRequest,schema:ZodType<T>):Promise<{value:T;usage:GenerateResult}> {
  const jsonSchema=toStructuredJsonSchema(schema);
  const {

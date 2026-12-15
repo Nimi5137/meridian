@@ -24,6 +24,7 @@ import {
   type Provider,
   toStructuredJsonSchema,
   resolveOpenAiCompatibleRequestOptions,
+  resolveProviderApiKey,
 } from './service';
 import { trackedAdapter } from './usage';
 
@@ -106,8 +107,10 @@ export function providerChain(task: UsageTask, env: Record<string,string|undefin
  for(const tier of tiers){
   const provider=providerFor(tier), model=modelFor(provider,tier)?.trim();
   if(!model||!/^[A-Za-z0-9._:/-]{1,160}$/.test(model))continue;
-  const key=env[provider.toUpperCase()+'_API_KEY']?.trim(); if(!key)continue;
   const baseUrl=baseUrlFor(provider,tier);
+  const key=resolveProviderApiKey(provider,baseUrl,env,[
+   `${prefix}_${tier.toUpperCase()}_API_KEY`,`${prefix}_API_KEY`,
+  ]); if(!key)continue;
   const options=provider==='openai'?resolveOpenAiCompatibleRequestOptions(task,model,env):{};
   const sig=`${provider}/${model}/${baseUrl??''}/${JSON.stringify(options.extraBody??{})}`;
   if(chain.some(x=>`${x.provider}/${x.model}/${x.baseUrl??''}/${JSON.stringify(x.extraBody??{})}`===sig))continue;
@@ -115,7 +118,8 @@ export function providerChain(task: UsageTask, env: Record<string,string|undefin
   if(chain.length>=3)break;
  }
  if(chain.length===0){
-  const model=modelFor(defaultProvider,'mid')?.trim(),key=env[defaultProvider.toUpperCase()+'_API_KEY']?.trim(),baseUrl=baseUrlFor(defaultProvider,'mid');
+  const model=modelFor(defaultProvider,'mid')?.trim(),baseUrl=baseUrlFor(defaultProvider,'mid');
+  const key=resolveProviderApiKey(defaultProvider,baseUrl,env,[`${prefix}_MID_API_KEY`,`${prefix}_API_KEY`]);
   if(model&&key){const options=defaultProvider==='openai'?resolveOpenAiCompatibleRequestOptions(task,model,env):{};chain.push({provider:defaultProvider,model,key,tier:'mid',...(baseUrl?{baseUrl}:{}),...options});}
  }
  return chain;

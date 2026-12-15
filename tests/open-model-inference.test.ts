@@ -1,7 +1,7 @@
 import {describe,it,expect,vi} from 'vitest';
 vi.mock('server-only',()=>({}));
 import {resolveOpenAiCompatibleBaseUrl} from '../src/lib/ai/openai-compatible';
-import {resolveOpenAiCompatibleRequestOptions} from '../src/lib/ai/service';
+import {resolveOpenAiCompatibleRequestOptions,resolveConfig} from '../src/lib/ai/service';
 import {providerChain} from '../src/lib/ai/failover';
 import {resolveRetrievalModelConfig} from '../src/lib/ai/retrieval';
 
@@ -20,9 +20,16 @@ describe('Qwen4 request controls',()=>{
   expect(()=>resolveOpenAiCompatibleRequestOptions('career','Qwen/Qwen4-35B-A3B',{AI_CAREER_TIMEOUT_MS:'999999'})).toThrow(/between 10000 and 180000/);
  });
 });
+describe('Dedicated DeepInfra credentials',()=>{
+ it('uses DEEPINFRA_API_KEY for DeepInfra text routes, never requiring OPENAI_API_KEY',()=>{
+  const config=resolveConfig('career',{AI_DEFAULT_PROVIDER:'groq',AI_CAREER_PROVIDER:'openai',AI_CAREER_MODEL:'Qwen/Qwen4-35B-A3B',AI_CAREER_BASE_URL:'https://api.deepinfra.com/v1/openai',DEEPINFRA_API_KEY:'dedicated-secret'});
+  expect(config.key).toBe('dedicated-secret');
+  expect(()=>resolveConfig('career',{AI_DEFAULT_PROVIDER:'groq',AI_CAREER_PROVIDER:'openai',AI_CAREER_MODEL:'Qwen/Qwen4-35B-A3B',AI_CAREER_BASE_URL:'https://api.deepinfra.com/v1/openai'})).toThrow(/not configured with a valid key/);
+ });
+});
 describe('Task-scoped provider failover',()=>{
  it('routes Career Agent to Qwen then Groq without changing other tasks',()=>{
-  const env={AI_DEFAULT_PROVIDER:'groq',AI_DEFAULT_MODEL:'openai/gpt-oss-20b',GROQ_API_KEY:'test-groq',GROQ_MODEL:'openai/gpt-oss-20b',OPENAI_API_KEY:'test-deepinfra',AI_CAREER_HIGH_PROVIDER:'openai',AI_CAREER_HIGH_MODEL:'Qwen/Qwen4-35B-A3B',AI_CAREER_HIGH_BASE_URL:'https://api.deepinfra.com/v1/openai',AI_CAREER_MID_PROVIDER:'groq'};
+  const env={AI_DEFAULT_PROVIDER:'groq',AI_DEFAULT_MODEL:'openai/gpt-oss-20b',GROQ_API_KEY:'test-groq',GROQ_MODEL:'openai/gpt-oss-20b',DEEPINFRA_API_KEY:'test-deepinfra',AI_CAREER_HIGH_PROVIDER:'openai',AI_CAREER_HIGH_MODEL:'Qwen/Qwen4-35B-A3B',AI_CAREER_HIGH_BASE_URL:'https://api.deepinfra.com/v1/openai',AI_CAREER_MID_PROVIDER:'groq'};
   expect(providerChain('career',env).map(x=>[x.provider,x.model])).toEqual([['openai','Qwen/Qwen4-35B-A3B'],['groq','openai/gpt-oss-20b']]);
   expect(providerChain('extraction',env).map(x=>x.provider)).toEqual(['groq']);
  });

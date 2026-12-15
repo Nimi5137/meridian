@@ -27,13 +27,16 @@ function validateInferenceEndpoint(raw:string):string {
 }
 export function resolveRetrievalModelConfig(kind:RetrievalKind,env:Record<string,string|undefined>=process.env):RetrievalModelConfig {
  const prefix=kind==='embedding'?'AI_EMBEDDING':'AI_RERANKER';
- const model=env[`${prefix}_MODEL`]?.trim(),key=(env[`${prefix}_API_KEY`]||env.OPENAI_API_KEY)?.trim();
+ const model=env[`${prefix}_MODEL`]?.trim();
  if(!model||!/^[A-Za-z0-9._:/-]{1,160}$/.test(model))throw new Error(`${kind} model is not configured with a valid model ID.`);
- if(!key)throw new Error(`${kind} inference API key is not configured.`);
- if(kind==='reranker'&&env.AI_RERANKER_ENDPOINT_URL)return {provider:'openai',model,key,baseUrl:resolveOpenAiCompatibleBaseUrl(env.AI_RERANKER_BASE_URL||env.OPENAI_BASE_URL||'https://api.deepinfra.com/v1/openai'),endpointUrl:validateInferenceEndpoint(env.AI_RERANKER_ENDPOINT_URL)};
- const base=env[`${prefix}_BASE_URL`]||env.OPENAI_BASE_URL;
+ const endpointUrl=kind==='reranker'&&env.AI_RERANKER_ENDPOINT_URL?validateInferenceEndpoint(env.AI_RERANKER_ENDPOINT_URL):undefined;
+ const base=env[`${prefix}_BASE_URL`]||env.OPENAI_BASE_URL||(kind==='reranker'&&endpointUrl?'https://api.deepinfra.com/v1/openai':undefined);
  if(!base)throw new Error(`${kind} requires an explicit OpenAI-compatible base URL; refusing to send candidate data to an implicit provider endpoint.`);
- return {provider:'openai',model,key,baseUrl:resolveOpenAiCompatibleBaseUrl(base)};
+ const baseUrl=resolveOpenAiCompatibleBaseUrl(base);
+ const deepInfraHost=new URL(endpointUrl??baseUrl).hostname.toLowerCase()==='api.deepinfra.com';
+ const key=(env[`${prefix}_API_KEY`]||(deepInfraHost?env.DEEPINFRA_API_KEY:undefined)||env.OPENAI_API_KEY)?.trim();
+ if(!key)throw new Error(`${kind} inference API key is not configured.`);
+ return {provider:'openai',model,key,baseUrl,...(endpointUrl?{endpointUrl}:{})};
 }
 
 async function readJson(response:Response):Promise<unknown> {

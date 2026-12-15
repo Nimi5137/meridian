@@ -82,7 +82,7 @@ AI_DEFAULT_MODEL=<your-existing-groq-model>
 GROQ_API_KEY=<your-existing-groq-secret>
 GROQ_MODEL=<your-existing-groq-model>
 
-OPENAI_API_KEY=<deepinfra-api-key>
+DEEPINFRA_API_KEY=<deepinfra-api-key>
 AI_CAREER_HIGH_PROVIDER=openai
 AI_CAREER_HIGH_MODEL=Qwen/Qwen4-35B-A3B
 AI_CAREER_HIGH_BASE_URL=https://api.deepinfra.com/v1/openai
@@ -106,15 +106,15 @@ Embeddings and reranking are configured independently:
 ```dotenv
 AI_EMBEDDING_MODEL=Qwen/Qwen3-Embedding-4B
 AI_EMBEDDING_BASE_URL=https://api.deepinfra.com/v1/openai
-AI_EMBEDDING_API_KEY=your-inference-secret
+AI_EMBEDDING_API_KEY=<optional-dedicated-key; otherwise DEEPINFRA_API_KEY>
 
 AI_RERANKER_MODEL=Qwen/Qwen3-Reranker-4B
 AI_RERANKER_BASE_URL=https://api.deepinfra.com/v1/openai
 AI_RERANKER_ENDPOINT_URL=https://api.deepinfra.com/v1/inference/Qwen/Qwen3-Reranker-4B
-AI_RERANKER_API_KEY=<deepinfra-api-key>
+AI_RERANKER_API_KEY=<optional-dedicated-key; otherwise DEEPINFRA_API_KEY>
 ```
 
-The retrieval endpoints intentionally require an explicit base URL. This avoids accidentally sending candidate CV/profile data to an implicit third-party endpoint when the model ID is changed to an open-weight checkpoint.
+The retrieval endpoints intentionally require an explicit base URL. This avoids accidentally sending candidate CV/profile data to an implicit third-party endpoint when the model ID is changed to an open-weight checkpoint. For DeepInfra, configure the separate server-side `DEEPINFRA_API_KEY` variable; optional `AI_EMBEDDING_API_KEY` and `AI_RERANKER_API_KEY` overrides allow separate scoped keys. Do not copy the DeepInfra key into `OPENAI_API_KEY`.
 
 All configured models must have an active exact provider/model row in `active_ai_models` with explicit input/output pricing. The gateway fails closed when pricing is absent. For self-hosted inference, set an internal cost allocation based on GPU capacity/utilisation; do not use zero pricing simply because the model weights have no per-token royalty. These are configuration changes for an administrator; this change does not add or apply database migrations or write production secrets.
 
