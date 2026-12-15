@@ -36,6 +36,21 @@ export async function trackedAiOperation<T>(
  configured:{provider:Provider;model:string},
  operation:()=>Promise<{value:T;inputTokens:number;outputTokens:number}>,
 ):Promise<T> {
+ const pricing=await db.from('active_ai_models')
+  .select('input_usd_per_million,output_usd_per_million')
+  .eq('provider',configured.provider)
+  .eq('model',configured.model)
+  .maybeSingle();
+ if(pricing.error||!pricing.data) {
+  throw new Error(`AI pricing is not configured for ${configured.provider}/${configured.model}.`);
+ }
+ const inputPrice=Number(pricing.data.input_usd_per_million);
+ const outputPrice=Number(pricing.data.output_usd_per_million);
+ if(!Number.isFinite(inputPrice)||inputPrice<0||
+    !Number.isFinite(outputPrice)||outputPrice<0||
+    inputPrice+outputPrice<=0) {
+  throw new Error(`AI pricing is invalid or zero for ${configured.provider}/${configured.model}.`);
+ }
  const started=await db.rpc('begin_ai_usage',{
   p_task:task,p_provider:configured.provider,p_model:configured.model,
  });
