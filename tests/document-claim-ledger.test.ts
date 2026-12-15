@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SupabaseClient } from '@supabase/supabase-js';
 
 vi.mock('server-only', () => ({}));
 
@@ -56,7 +57,7 @@ describe('document claim ledger parsing', () => {
 });
 
 describe('manual document approval', () => {
-  let db: { from: ReturnType<typeof vi.fn>; rpc: ReturnType<typeof vi.fn> };
+  let db: SupabaseClient;
   let rpc: ReturnType<typeof vi.fn>;
   let response: { data: Record<string, unknown> | null; error: null };
 
@@ -84,7 +85,7 @@ describe('manual document approval', () => {
     db = {
       from: vi.fn(() => builder),
       rpc,
-    };
+    } as unknown as SupabaseClient;
   });
 
   it('rejects a manual document with an empty attestation ledger', async () => {
