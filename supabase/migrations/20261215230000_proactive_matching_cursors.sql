@@ -3,6 +3,7 @@ begin;
 create table if not exists public.proactive_match_cursors (
   user_id uuid primary key references auth.users(id) on delete cascade,
   last_job_discovered_at timestamptz not null default (clock_timestamp() - interval '7 days'),
+  last_job_id uuid,
   last_profile_updated_at timestamptz,
   next_run_at timestamptz not null default clock_timestamp(),
   lease_token uuid,
@@ -25,6 +26,7 @@ create or replace function public.claim_proactive_match_users(
 returns table (
   user_id uuid,
   last_job_discovered_at timestamptz,
+  last_job_id uuid,
   last_profile_updated_at timestamptz,
   lease_token uuid
 )
@@ -85,9 +87,9 @@ begin
         updated_at=clock_timestamp()
     from due
     where c.user_id=due.user_id
-    returning c.user_id,c.last_job_discovered_at,c.last_profile_updated_at,c.lease_token
+    returning c.user_id,c.last_job_discovered_at,c.last_job_id,c.last_profile_updated_at,c.lease_token
   )
-  select claimed.user_id,claimed.last_job_discovered_at,claimed.last_profile_updated_at,claimed.lease_token
+  select claimed.user_id,claimed.last_job_discovered_at,claimed.last_job_id,claimed.last_profile_updated_at,claimed.lease_token
   from claimed;
 end;
 $$;
@@ -99,6 +101,7 @@ create or replace function public.finish_proactive_match_user(
   p_user_id uuid,
   p_lease_token uuid,
   p_last_job_discovered_at timestamptz,
+  p_last_job_id uuid,
   p_profile_updated_at timestamptz,
   p_success boolean,
   p_advance_cursor boolean default true
@@ -124,6 +127,10 @@ begin
         )
         else last_job_discovered_at
       end,
+      last_job_id = case
+        when p_advance_cursor then p_last_job_id
+        else last_job_id
+      end,
       last_profile_updated_at = case
         when p_advance_cursor then coalesce(p_profile_updated_at,last_profile_updated_at)
         else last_profile_updated_at
@@ -147,7 +154,7 @@ begin
 end;
 $$;
 
-revoke all on function public.finish_proactive_match_user(uuid,uuid,timestamptz,timestamptz,boolean,boolean) from public, anon, authenticated;
+revoke all on function public.finish_proactive_match_user(uuid,uuid,timestamptz,uuid,timestamptz,boolean,boolean) from public, anon, authenticated;
 grant execute on function public.finish_proactive_match_user(uuid,uuid,timestamptz,timestamptz,boolean,boolean) to service_role;
 
 commit;
