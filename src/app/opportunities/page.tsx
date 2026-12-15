@@ -17,7 +17,7 @@ import { adminClient } from '@/lib/supabase/admin';
 import { Shell } from '@/components/Shell';
 import { saveJob } from '@/app/actions';
 import { ELIGIBILITY_LABELS, type Eligibility, type EligibilityResult } from '@/lib/jobs/eligibility';
-import { readCentralJobIntelligence, toEligibilityRequirements, type CentralJobIntelligence } from '@/lib/jobs/central-job-intelligence';
+import { readCentralJobIntelligence, type CentralJobIntelligence } from '@/lib/jobs/central-job-intelligence';
 import {
   FEED_CATEGORY_META,
   type FeedCategory,
