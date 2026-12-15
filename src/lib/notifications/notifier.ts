@@ -105,14 +105,27 @@ export async function setNotificationPreferences(
   userId: string,
   prefs: Partial<NotificationPreferences>,
 ): Promise<boolean> {
+  const { data: current, error: readError } = await db
+    .from('notification_preferences')
+    .select('match_alerts,subscription_reminders,security_alerts,application_updates')
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (readError) return false;
+
+  const merged: NotificationPreferences = {
+    ...(current ? {
+      match_alerts: Boolean(current.match_alerts),
+      subscription_reminders: Boolean(current.subscription_reminders),
+      security_alerts: Boolean(current.security_alerts),
+      application_updates: Boolean(current.application_updates),
+    } : DEFAULT_PREFERENCES),
+    ...prefs,
+  };
   const { error } = await db
     .from('notification_preferences')
     .upsert({
       user_id: userId,
-      match_alerts: prefs.match_alerts ?? true,
-      subscription_reminders: prefs.subscription_reminders ?? true,
-      security_alerts: prefs.security_alerts ?? true,
-      application_updates: prefs.application_updates ?? true,
+      ...merged,
       updated_at: new Date().toISOString(),
     }, { onConflict: 'user_id' });
   return !error;
