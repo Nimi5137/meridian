@@ -20,6 +20,7 @@ import { embedTexts, rerankDocuments } from '../src/lib/ai/retrieval';
 const db = {} as SupabaseClient;
 
 beforeEach(() => {
+  process.env.AI_QWEN_ENABLED = 'true';
   process.env.AI_EMBEDDING_MODEL = 'Qwen/Qwen3-Embedding-4B';
   process.env.AI_EMBEDDING_BASE_URL = 'https://vectors.example/v1';
   process.env.AI_EMBEDDING_API_KEY = 'test-secret';
@@ -31,6 +32,7 @@ beforeEach(() => {
   mocks.trackOperation.mockClear();
 });
 afterEach(() => {
+  delete process.env.AI_QWEN_ENABLED;
   delete process.env.AI_EMBEDDING_MODEL;
   delete process.env.AI_EMBEDDING_BASE_URL;
   delete process.env.AI_EMBEDDING_API_KEY;
@@ -104,6 +106,13 @@ describe('open-model retrieval adapters', () => {
     })));
     await expect(embedTexts(db, 'user-1', ['profile'], { inputType: 'document' }))
       .rejects.toThrow('not metered');
+  });
+
+  it('blocks Qwen retrieval when the explicit enable switch is off', async () => {
+    process.env.AI_QWEN_ENABLED = 'false';
+    await expect(embedTexts(db, 'user-1', ['profile'], { inputType: 'document' }))
+      .rejects.toThrow('Qwen inference is disabled');
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it('requires an explicit dedicated base URL for retrieval models', async () => {
