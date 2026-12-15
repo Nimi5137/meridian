@@ -102,7 +102,7 @@ function measuredInputTokens(raw:unknown):number {
   prompt_tokens:TOKEN_LIMIT.optional(),
   input_tokens:TOKEN_LIMIT.optional(),
  }).safeParse(raw);
- if(!usage.success) throw new Error('Inference response is missing valid token usage; output has been withheld.');
+ if(!usage.success || raw==null) throw new Error('Inference response is not metered or has invalid token usage; output has been withheld.');
  const tokens=usage.data.total_tokens ?? usage.data.prompt_tokens ?? usage.data.input_tokens;
  if(tokens===undefined) throw new Error('Inference response is not metered; output has been withheld.');
  return tokens;
@@ -138,7 +138,7 @@ Query: ${text}`)
    const raw=await postJson(config,'embeddings',{model:config.model,input,encoding_format:'float'});
    const parsed=z.object({
     data:z.array(z.object({index:z.number().int().nonnegative(),embedding:z.array(z.number().finite()).min(1)})).min(1),
-    usage:z.unknown(),
+    usage:z.unknown().optional(),
    }).safeParse(raw);
    if(!parsed.success || parsed.data.data.length!==texts.length) {
     throw new Error('Embedding provider returned an incomplete or invalid vector batch.');
@@ -197,7 +197,7 @@ export async function rerankDocuments<T extends RerankDocument>(
    });
    const parsed=z.object({
     results:z.array(z.object({index:z.number().int().nonnegative(),relevance_score:z.number().finite()})).min(1),
-    usage:z.unknown(),
+    usage:z.unknown().optional(),
    }).safeParse(raw);
    if(!parsed.success) throw new Error('Reranker returned an invalid or unmetered result.');
    const seen=new Set<number>();
