@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { requireUser } from '@/lib/auth';
+import { adminClient } from '@/lib/supabase/admin';
 import {
   extractionFields,
   extractionInstruction,
@@ -10,6 +11,7 @@ import {
   extractedCareerEntrySchema,
   extractedLanguageSchema,
   extractedLicenseSchema,
+  extractedSkillSchema,
 } from '@/lib/cv/schemas';
 import { runAiStructuredTask, AiSpendCapError } from '@/lib/ai/task-runner';
 import { wrapAsData } from '@/lib/security/prompt-injection';
@@ -104,6 +106,7 @@ export async function extractProfile(form: FormData) {
   addItems('language', extracted.languages);
   addItems('license', extracted.licenses);
   addItems('certification', extracted.certifications);
+  addItems('skill', extracted.skill_facts);
 
   const { data: record, error: saveError } = await db.from('profile_imports').insert({
     user_id: user.id,
@@ -115,8 +118,8 @@ export async function extractProfile(form: FormData) {
   if (saveError || !record) redirect('/profile?error=Could%20not%20save%20the%20extraction%20for%20review');
 
   if (structuredItems.length > 0) {
-    const rows = structuredItems.slice(0, 100).map((item) => ({ ...item, import_id: record.id }));
-    const { error: itemsError } = await db.from('profile_import_items').insert(rows);
+    const rows = structuredItems.slice(0, 160).map((item) => ({ ...item, import_id: record.id }));
+    const { error: itemsError } = await adminClient().from('profile_import_items').insert(rows);
     if (itemsError) {
       // Keep the five scalar suggestions available, but never pretend structured
       // items were saved if the review queue insert failed.
