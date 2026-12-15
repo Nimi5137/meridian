@@ -259,7 +259,6 @@ export async function ensureCentralJobIntelligence(db: SupabaseClient, job: {
   }
 
   try {
-    const config = aiForTask('extraction');
     // Keep requests within the GPT-OSS free-tier token budget. Retain both the
     // opening context and closing qualifications section for long listings.
     const maxDescriptionChars = 8_000;
@@ -276,7 +275,7 @@ export async function ensureCentralJobIntelligence(db: SupabaseClient, job: {
       schemaName: 'central_job_intelligence',
     };
     let config = aiForTask('extraction');
-    let output;
+    let output: Awaited<ReturnType<typeof generateStructured<CentralJobIntelligence>>>;
     try {
       output = await generateStructured(config.adapter, request, centralJobIntelligenceSchema);
     } catch (primaryError) {

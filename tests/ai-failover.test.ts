@@ -18,6 +18,10 @@ vi.mock('../src/lib/ai/usage', () => ({
 const generateMock = vi.fn();
 vi.mock('../src/lib/ai/service', () => {
   return {
+    resolveOpenAiCompatibleRequestOptions: vi.fn((task: string, model: string) => ({
+      timeoutMs: 90_000,
+      ...(model === 'Qwen/Qwen4-35B-A3B' ? { extraBody: { reasoning_effort: task === 'career' ? 'high' : 'low' } } : {}),
+    })),
     HttpAdapter: class {
       capabilities = { text: true, structured: true, streaming: false, tools: false, vision: false, embeddings: false };
       constructor(public config: { provider: string; model: string; key: string }) {}
