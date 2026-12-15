@@ -2,6 +2,7 @@ import 'server-only';
 import { z } from 'zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { resolveOpenAiCompatibleBaseUrl } from './openai-compatible';
+import { isQwenModel } from './service';
 import { runAiOperation } from './task-runner';
 import { trackedAiOperation } from './usage';
 
@@ -29,6 +30,7 @@ export function resolveRetrievalModelConfig(kind:RetrievalKind,env:Record<string
  const prefix=kind==='embedding'?'AI_EMBEDDING':'AI_RERANKER';
  const model=env[`${prefix}_MODEL`]?.trim();
  if(!model||!/^[A-Za-z0-9._:/-]{1,160}$/.test(model))throw new Error(`${kind} model is not configured with a valid model ID.`);
+ if(isQwenModel(model)&&env.AI_QWEN_ENABLED?.trim().toLowerCase()!=='true')throw new Error('Qwen inference is disabled. Set AI_QWEN_ENABLED=true after DeepInfra billing is available.');
  const endpointUrl=kind==='reranker'&&env.AI_RERANKER_ENDPOINT_URL?validateInferenceEndpoint(env.AI_RERANKER_ENDPOINT_URL):undefined;
  const base=env[`${prefix}_BASE_URL`]||env.OPENAI_BASE_URL||(kind==='reranker'&&endpointUrl?'https://api.deepinfra.com/v1/openai':undefined);
  if(!base)throw new Error(`${kind} requires an explicit OpenAI-compatible base URL; refusing to send candidate data to an implicit provider endpoint.`);
