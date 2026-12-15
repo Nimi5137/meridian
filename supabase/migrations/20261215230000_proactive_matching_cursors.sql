@@ -207,6 +207,6 @@ end;
 $$;
 
 revoke all on function public.finish_proactive_match_user(uuid,uuid,timestamptz,uuid,timestamptz,boolean,boolean) from public, anon, authenticated;
-grant execute on function public.finish_proactive_match_user(uuid,uuid,timestamptz,timestamptz,boolean,boolean) to service_role;
+grant execute on function public.finish_proactive_match_user(uuid,uuid,timestamptz,uuid,timestamptz,boolean,boolean) to service_role;
 
 commit;
