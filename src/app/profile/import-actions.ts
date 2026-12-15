@@ -12,21 +12,13 @@ import {
   extractedLanguageSchema,
   extractedLicenseSchema,
   extractedSkillSchema,
+  isEvidenceExcerptGrounded,
 } from '@/lib/cv/schemas';
 import { runAiStructuredTask, AiSpendCapError } from '@/lib/ai/task-runner';
 import { wrapAsData } from '@/lib/security/prompt-injection';
 import { extractIsolated } from '@/lib/cv/isolated-parser';
 import { scanCv } from '@/lib/cv/malware-scan';
 import { careerEntrySchema } from '@/lib/cv/career-entry';
-
-function normalizedEvidence(value: string): string {
-  return value.replace(/<[^>]*>/g, ' ').normalize('NFKC').replace(/\\s+/g, ' ').trim().toLocaleLowerCase();
-}
-
-function hasSourceEvidence(sourceText: string, excerpt: string): boolean {
-  const quote = normalizedEvidence(excerpt);
-  return quote.length >= 8 && normalizedEvidence(sourceText).includes(quote);
-}
 
 export async function extractProfile(form: FormData) {
   const { db, user } = await requireUser();
@@ -89,7 +81,7 @@ export async function extractProfile(form: FormData) {
   ) => {
     values.forEach((value, index) => {
       const excerpt = String(value.evidence_excerpt ?? '');
-      if (!hasSourceEvidence(text, excerpt)) return;
+      if (!isEvidenceExcerptGrounded(text, excerpt)) return;
       structuredItems.push({
         user_id: user.id,
         import_id: '', // filled once the import record has been created
