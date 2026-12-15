@@ -207,7 +207,7 @@ declare
   new_entry uuid;
   is_confirmed boolean := false;
 begin
-  if uid is null or p_item_id is null or p_action not in ('accept','reject') then
+  if uid is null or p_item_id is null or p_action is null or p_action not in ('accept','reject') then
     return 'invalid';
   end if;
 
