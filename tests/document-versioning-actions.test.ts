@@ -156,7 +156,7 @@ describe('saveDocumentVersion — versioned document store wiring', () => {
     const call = m.createDocumentVersion.mock.calls[0][1];
     expect(call.applicationId).toBe(APP_ID);
     expect(call.kind).toBe('cv');
-    expect(call.content).toBe('Manually edited CV.');
+    expect(call.content).toBe('Manually edited CV. Managed a team of four engineers.');
     expect(call.provider).toBe('manual');
     expect(call.model).toBe('manual');
     // Manual edits are saved with an explicit factual-accuracy attestation.
@@ -169,7 +169,7 @@ describe('saveDocumentVersion — versioned document store wiring', () => {
     f.set('content', 'Manually edited CV. Managed a team of four engineers.');
     f.set('facts_confirmed', 'yes');
 
-    await expect(saveDocumentVersion(f)).rejects.toThrow(/REDIRECT.*List each factual claim/);
+    await expect(saveDocumentVersion(f)).rejects.toThrow(/REDIRECT.*List%20each%20factual%20claim/);
     expect(m.createDocumentVersion).not.toHaveBeenCalled();
   });
 
