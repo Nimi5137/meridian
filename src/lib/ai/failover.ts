@@ -111,7 +111,7 @@ export function providerChain(task: UsageTask, env: Record<string,string|undefin
   const key=resolveProviderApiKey(provider,baseUrl,env,[
    `${prefix}_${tier.toUpperCase()}_API_KEY`,`${prefix}_API_KEY`,
   ]); if(!key)continue;
-  const options=provider==='openai'?resolveOpenAiCompatibleRequestOptions(task,model,env):{};
+  const options:ReturnType<typeof resolveOpenAiCompatibleRequestOptions>=provider==='openai'?resolveOpenAiCompatibleRequestOptions(task,model,env):{timeoutMs:30_000};
   const sig=`${provider}/${model}/${baseUrl??''}/${JSON.stringify(options.extraBody??{})}`;
   if(chain.some(x=>`${x.provider}/${x.model}/${x.baseUrl??''}/${JSON.stringify(x.extraBody??{})}`===sig))continue;
   chain.push({provider,model,key,tier,...(baseUrl?{baseUrl}:{}),...options});
@@ -120,7 +120,7 @@ export function providerChain(task: UsageTask, env: Record<string,string|undefin
  if(chain.length===0){
   const model=modelFor(defaultProvider,'mid')?.trim(),baseUrl=baseUrlFor(defaultProvider,'mid');
   const key=resolveProviderApiKey(defaultProvider,baseUrl,env,[`${prefix}_MID_API_KEY`,`${prefix}_API_KEY`]);
-  if(model&&key){const options=defaultProvider==='openai'?resolveOpenAiCompatibleRequestOptions(task,model,env):{};chain.push({provider:defaultProvider,model,key,tier:'mid',...(baseUrl?{baseUrl}:{}),...options});}
+  if(model&&key){const options:ReturnType<typeof resolveOpenAiCompatibleRequestOptions>=defaultProvider==='openai'?resolveOpenAiCompatibleRequestOptions(task,model,env):{timeoutMs:30_000};chain.push({provider:defaultProvider,model,key,tier:'mid',...(baseUrl?{baseUrl}:{}),...options});}
  }
  return chain;
 }
