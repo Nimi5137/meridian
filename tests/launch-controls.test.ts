@@ -45,4 +45,9 @@ describe('public launch controls', () => {
     const source = readFileSync('src/app/actions.ts', 'utf8');
     expect(source).toMatch(/mode==='signup'&&!resolveLaunchControls\(process\.env\)\.publicSignupsEnabled/);
   });
+  it('blocks live proactive matching until plan-level entitlements exist', () => {
+    const controls = resolveLaunchControls({ PUBLIC_LAUNCH_ENABLED: '1', PUBLIC_SIGNUPS_ENABLED: '1', BILLING_ENFORCE_AI: 'true', PROACTIVE_MATCHING_ENABLED: '1', PROACTIVE_MATCHING_DRY_RUN: '0' });
+    expect(getLaunchBlockers(controls, true)).toContain('Live proactive matching is blocked until plan-level feature entitlements are enforced.');
+  });
+
 });
