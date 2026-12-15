@@ -71,3 +71,16 @@ directly supports the proposed item (max 800 characters), and confidence from 0 
 extraction confidence, not truth or verification. The server will discard items whose excerpts are
 not found in the source document. Keep excerpts specific to the fact and do not paraphrase them.
 Skills remain one comma-separated string to match the current profile field.`;
+
+
+/** Exact, normalized evidence check. An excerpt is never accepted from a paraphrase. */
+export function isEvidenceExcerptGrounded(sourceText: string, excerpt: string): boolean {
+  const normalize = (value: string) => value
+    .replace(/<[^>]*>/g, ' ')
+    .normalize('NFKC')
+    .replace(/\\s+/g, ' ')
+    .trim()
+    .toLocaleLowerCase();
+  const normalizedExcerpt = normalize(excerpt);
+  return normalizedExcerpt.length >= 8 && normalize(sourceText).includes(normalizedExcerpt);
+}
