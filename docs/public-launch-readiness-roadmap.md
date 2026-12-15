@@ -449,3 +449,9 @@ Do not optimise only for number of jobs or generated documents. Optimise for rel
 - [x] Saved match snapshots require profile version and generated listing snapshot equality; timestamp equality is additionally required when the source provides `last_verified_at`.
 - [ ] PR #37 review/merge decision remains open; PR remains draft.
 - [ ] Apply all additive migrations to staging only and run the RLS/RPC/profile/matching/application smoke suite. No database has been changed by this work.
+
+## Atomic AI spend reservation work (15 Dec 2026)
+
+A focused follow-up branch, `feature/atomic-ai-spend-reservations-2026-12-15`, adds a database-enforced spend reservation before each provider attempt. It uses the same `active_ai_models` pricing registry as the failover gateway, serializes per-user cap checks with an advisory transaction lock, counts active reservations in the monthly cap, bounds input/output token estimates, and retains failed-provider reservations for a short expiry window. The new server-only RPCs require the service role; the legacy authenticated completion path charges the full maximum reservation so caller-supplied zero-token values cannot release budget for free. Quota status reads the database-managed policy rather than an environment-only cap.
+
+The migration passed a rollback-only staging SQL transaction covering reservation, successful settlement, failed-attempt retention, legacy zero-token forgery, and over-cap rejection. No migration or test data from that transaction was retained. CI and review are still required; this branch is not deployed.
