@@ -26,7 +26,6 @@ type ImportItem = {
 
 function ImportItemReview({ item, version }: { item: ImportItem; version: string }) {
   const payload = item.payload ?? {};
-  const accepted = item.review_state === 'accepted';
   const stateLabel = item.review_state === 'duplicate'
     ? 'Already in your profile'
     : item.review_state === 'accepted'
@@ -44,7 +43,7 @@ function ImportItemReview({ item, version }: { item: ImportItem; version: string
             ? 'Language'
             : item.section === 'license'
               ? 'Licence'
-              : item.section === 'certification'
+               : item.section === 'certification'
                 ? 'Certification'
                 : 'Skill'}</strong>
         <span className={item.review_state === 'pending' ? 'eligibility-badge needs-review' : 'eligibility-badge'}>
@@ -70,6 +69,11 @@ function ImportItemReview({ item, version }: { item: ImportItem; version: string
       ) : item.section === 'language' ? (
         <div className="review-comparison">
           <div><span className="overline">PROPOSED LANGUAGE</span><p>{String(payload.language ?? '')} · {String(payload.level ?? '')}</p></div>
+          <div><span className="overline">SOURCE EVIDENCE</span><blockquote>{item.evidence_excerpt}</blockquote><small>Extraction confidence: {Math.round(item.confidence * 100)}% · Not independently verified</small></div>
+        </div>
+      ) : item.section === 'skill' ? (
+        <div className="review-comparison">
+          <div><span className="overline">PROPOSED SKILL</span><p><strong>{String(payload.skill ?? '')}</strong></p></div>
           <div><span className="overline">SOURCE EVIDENCE</span><blockquote>{item.evidence_excerpt}</blockquote><small>Extraction confidence: {Math.round(item.confidence * 100)}% · Not independently verified</small></div>
         </div>
       ) : (
@@ -118,6 +122,12 @@ function ImportItemReview({ item, version }: { item: ImportItem; version: string
                 <select name="level" defaultValue={String(payload.level ?? 'B1')}>
                   {['A1','A2','B1','B2','C1','C2'].map((level) => <option key={level} value={level}>{level}</option>)}
                 </select>
+              </label>
+            </div>
+          ) : item.section === 'skill' ? (
+            <div className="review-form-grid">
+              <label>Skill
+                <input name="skill" maxLength={120} required defaultValue={String(payload.skill ?? '')} />
               </label>
             </div>
           ) : (
