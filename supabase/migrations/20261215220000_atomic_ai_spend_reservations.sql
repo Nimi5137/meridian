@@ -356,61 +356,24 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
-declare uid uuid := auth.uid();
+declare
+  uid uuid := auth.uid();
+  policy_row public.ai_spend_policy%rowtype;
 begin
   if uid is null then return false; end if;
   if p_success then
     -- This compatibility signature is callable with a user JWT. Never trust
     -- token counts supplied by that caller: charge the full maximum reserved
     -- amount instead of allowing a forged zero-token completion.
-    declare policy_row public.ai_spend_policy%rowtype;
-    begin
-      select * into policy_row from public.ai_spend_policy where id=1 and active=true;
-      if not found then raise exception 'AI spend policy is unavailable'; end if;
-      return public._finish_ai_usage_for_user(
-        uid,p_id,true,
-        policy_row.max_input_tokens_per_request,
-        policy_row.max_output_tokens_per_request
-      );
-    end;
+    select * into policy_row from public.ai_spend_policy where id=1 and active=true;
+    if not found then raise exception 'AI spend policy is unavailable'; end if;
+    return public._finish_ai_usage_for_user(
+      uid,p_id,true,
+      policy_row.max_input_tokens_per_request,
+      policy_row.max_output_tokens_per_request
+    );
   end if;
   return public._finish_ai_usage_for_user(uid,p_id,false,null,null);
-end;
-$;
-
-revoke all on function public.begin_ai_usage(text,text,text) from public, anon;
-grant execute on function public.begin_ai_usage(text,text,text) to authenticated, service_role;
-revoke all on function public.finish_ai_usage(uuid,boolean,integer,integer) from public, anon;
-grant execute on function public.finish_ai_usage(uuid,boolean,integer,integer) to authenticated, service_role;
-revoke all on function public.user_ai_spend_usd(uuid,timestamptz) from public, anon;
-grant execute on function public.user_ai_spend_usd(uuid,timestamptz) to authenticated, service_role;
-
--- The spend read includes active reservations so the preflight warning and
--- the atomic reservation use the same accounting model.
-create or replace function public.user_ai_spend_usd(p_user_id uuid,p_since timestamptz)
-returns numeric
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare total numeric(12,6);
-begin
-  if p_user_id is null then raise exception 'User id is required'; end if;
-  if auth.role() is distinct from 'service_role' and auth.uid() is distinct from p_user_id then
-    raise exception 'Not authorized to read another user spend ledger';
-  end if;
-  select coalesce(sum(
-    case
-      when outcome='provider_completed' then coalesce(estimated_cost_usd,0)
-      when outcome in ('pending','provider_failed')
-        and reservation_expires_at > clock_timestamp() then reserved_cost_usd
-      else 0
-    end
-  ),0)
-  into total
-  from public.ai_usage_observations
-  where user_id=p_user_id and (p_since is null or created_at >= p_since);
-  return round(total,6);
 end;
 $$;
 
