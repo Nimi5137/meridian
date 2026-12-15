@@ -330,8 +330,8 @@ begin
       return 'needs_section_review';
     end if;
     if exists (
-      select 1 from unnest(regexp_split_to_array(coalesce(profile_row.skills,''), '\\s*,\\s*')) s
-      where lower(btrim(s)) = lower(fact_name)
+      select 1 from unnest(string_to_array(coalesce(profile_row.skills,''), ',')) as split_skill(s)
+      where lower(btrim(split_skill.s)) = lower(fact_name)
     ) then
       update public.profile_import_items set review_state='duplicate',reviewed_at=clock_timestamp()
       where id=item.id and user_id=uid;
@@ -353,7 +353,7 @@ begin
         update public.profile_import_items set review_state='duplicate',reviewed_at=clock_timestamp() where id=item.id and user_id=uid;
         return 'duplicate';
       end if;
-      next_value := jsonb_build_object('language',fact_name,'level',fact_level,'verified',true);
+      next_value := jsonb_build_object('language',fact_name,'level',fact_level,'verified',false);
       update public.profiles set languages = coalesce(languages,'[]'::jsonb) || jsonb_build_array(next_value),
         updated_at=clock_timestamp() where user_id=uid;
     else
@@ -370,7 +370,7 @@ begin
           update public.profile_import_items set review_state='duplicate',reviewed_at=clock_timestamp() where id=item.id and user_id=uid;
           return 'duplicate';
         end if;
-        next_value := jsonb_build_object('name',fact_name,'expires_at',fact_date);
+        next_value := jsonb_build_object('name',fact_name,'expires_at',fact_date,'verified',false);
         update public.profiles set licenses=coalesce(licenses,'[]'::jsonb)||jsonb_build_array(next_value),
           updated_at=clock_timestamp() where user_id=uid;
       else
@@ -385,6 +385,37 @@ begin
           updated_at=clock_timestamp() where user_id=uid;
       end if;
     end if;
+  end if;
+
+  -- Keep normalized evidence tables in sync with canonical profile JSON.
+  -- These legacy booleans remain false: candidate acceptance is not independent verification.
+  if item.section = 'skill' then
+    insert into public.profile_skills(user_id,skill,proficiency,verified,source,updated_at)
+    values (uid,fact_name,'',false,case when fact_edited then 'user' else 'cv_import' end,clock_timestamp())
+    on conflict (user_id,skill) do update
+      set source = excluded.source, verified = false, updated_at = excluded.updated_at
+      where public.profile_skills.source <> 'user' or excluded.source = 'user';
+  elsif item.section = 'language' then
+    insert into public.profile_languages(user_id,language,cefr_level,verified,source,updated_at)
+    values (uid,fact_name,fact_level,false,case when fact_edited then 'user' else 'cv_import' end,clock_timestamp())
+    on conflict (user_id,language) do update
+      set cefr_level = excluded.cefr_level, source = excluded.source,
+          verified = false, updated_at = excluded.updated_at
+      where public.profile_languages.source <> 'user' or excluded.source = 'user';
+  elsif item.section = 'license' then
+    insert into public.profile_licenses(user_id,name,authority,issue_date,expiry_date,verified,source,updated_at)
+    values (uid,fact_name,'',null,fact_date,false,case when fact_edited then 'user' else 'cv_import' end,clock_timestamp())
+    on conflict (user_id,name) do update
+      set expiry_date = excluded.expiry_date, source = excluded.source,
+          verified = false, updated_at = excluded.updated_at
+      where public.profile_licenses.source <> 'user' or excluded.source = 'user';
+  elsif item.section = 'certification' then
+    insert into public.profile_certifications(user_id,name,authority,issue_date,expiry_date,verified,source,updated_at)
+    values (uid,fact_name,'',null,fact_date,false,case when fact_edited then 'user' else 'cv_import' end,clock_timestamp())
+    on conflict (user_id,name) do update
+      set expiry_date = excluded.expiry_date, source = excluded.source,
+          verified = false, updated_at = excluded.updated_at
+      where public.profile_certifications.source <> 'user' or excluded.source = 'user';
   end if;
 
   perform pg_catalog.set_config('meridian.allow_cv_import_fact','on',true);
