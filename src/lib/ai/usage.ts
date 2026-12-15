@@ -22,6 +22,7 @@ export async function trackedAdapter(
 ): Promise<Adapter> {
   if (!userId) throw new Error('Authenticated user is required for AI usage accounting.');
   const admin = adminClient();
+  let used = false;
 
   return {
     capabilities: configured.adapter.capabilities,
@@ -53,7 +54,6 @@ export async function trackedAdapter(
       }
 
       const reservationId = started.data;
-      let used = false;
       const finish = async (success: boolean, input: unknown, output: unknown) => {
         const inputTokens = success ? validTokens(input) ?? inputTokensEstimate : null;
         const outputTokens = success ? validTokens(output) ?? outputTokensMax : null;
