@@ -26,7 +26,14 @@ Official references:
 
 ## Important evaluation caveat
 
-No Meridian-specific model benchmark was executed as part of this infrastructure change. The models above are recommended starting points, not winners certified by private production data. Before switching real candidate data to them, assemble a labelled test set and compare checkpoints using the same prompts, schemas and examples.
+A first live synthetic smoke test was run on Meridian Staging on 15 December 2026 using the temporary evaluation service. It was diagnostic, not a comparative model benchmark:
+
+- Qwen4 text inference (five CVs, five job descriptions and one Career Agent prompt) and Qwen3 retrieval (three embedding/reranker cases) all returned HTTP 402 because the DeepInfra account had no positive inference balance. Qwen quality and latency therefore remain unmeasured.
+- Groq `openai/gpt-oss-20b` completed all five CV cases and four of five job cases. The four successful job cases grounded all 10 emitted quotes and found all 11 expected phrases.
+- All five Groq CV outputs parsed as JSON and extracted all 15 expected skills, but only one of five passed Meridian's strict scalar-string schema. The other four returned `skills` as arrays where the real profile-import schema requires a comma-separated string. This is a genuine schema failure, not a scoring false positive.
+- One Groq job case and the Career Agent case hit HTTP 429 on the available token-per-minute quota. The initial evaluation harness did not retry these calls and incorrectly exited successfully despite provider errors; the harness has since been corrected to support Groq-only runs, bounded rate-limit-aware retries, and a failing exit code for incomplete runs.
+
+Until DeepInfra balance is available, use Groq for routine staging tests. Qwen remains configured as an optional second-tier provider and can be promoted without code changes. These synthetic results are not sufficient to certify either model for production data. Before switching real candidate data to Qwen, rerun the comparison on labelled, consented/approved data and manually review Career Agent outputs.
 
 Minimum evaluation set:
 - CV extraction: varied PDF/DOCX layouts, non-English CVs, date ambiguities, overlapping roles, noisy text, empty fields and deliberately absent information.
@@ -83,23 +90,46 @@ GROQ_API_KEY=<your-existing-groq-secret>
 GROQ_MODEL=<your-existing-groq-model>
 
 DEEPINFRA_API_KEY=<deepinfra-api-key>
-AI_CAREER_HIGH_PROVIDER=openai
-AI_CAREER_HIGH_MODEL=Qwen/Qwen4-35B-A3B
-AI_CAREER_HIGH_BASE_URL=https://api.deepinfra.com/v1/openai
-AI_CAREER_MID_PROVIDER=groq
-AI_EXTRACTION_PROVIDER=openai
-AI_EXTRACTION_MODEL=Qwen/Qwen4-35B-A3B
-AI_EXTRACTION_BASE_URL=https://api.deepinfra.com/v1/openai
-AI_EXTRACTION_HIGH_PROVIDER=openai
-AI_EXTRACTION_HIGH_MODEL=Qwen/Qwen4-35B-A3B
-AI_EXTRACTION_HIGH_BASE_URL=https://api.deepinfra.com/v1/openai
-AI_EXTRACTION_MID_PROVIDER=groq
+
+# Groq is the first tier for routine staging and development tests.
+AI_CAREER_HIGH_PROVIDER=groq
+AI_CAREER_HIGH_MODEL=<your-existing-groq-model>
+AI_CAREER_MID_PROVIDER=openai
+AI_CAREER_MID_MODEL=Qwen/Qwen4-35B-A3B
+AI_CAREER_MID_BASE_URL=https://api.deepinfra.com/v1/openai
+
+AI_EXTRACTION_PROVIDER=groq
+AI_EXTRACTION_MODEL=<your-existing-groq-model>
+AI_EXTRACTION_HIGH_PROVIDER=groq
+AI_EXTRACTION_HIGH_MODEL=<your-existing-groq-model>
+AI_EXTRACTION_MID_PROVIDER=openai
+AI_EXTRACTION_MID_MODEL=Qwen/Qwen4-35B-A3B
+AI_EXTRACTION_MID_BASE_URL=https://api.deepinfra.com/v1/openai
+
 AI_CAREER_TIMEOUT_MS=90000
 AI_EXTRACTION_TIMEOUT_MS=90000
 OPENAI_STRUCTURED_OUTPUT_MODE=json_schema
 ```
 
 Per-task overrides use `AI_<TASK>_PROVIDER` and `AI_<TASK>_MODEL`. A task can have an independent failover chain using `AI_<TASK>_HIGH_PROVIDER/MODEL/BASE_URL`, `AI_<TASK>_MID_...` and `AI_<TASK>_BUDGET_...`. This is the preferred configuration for task-specific model stacks: Qwen can be primary for Career Agent and extraction while Groq remains their fallback, without silently making Qwen the default for unrelated tasks. Legacy global `AI_HIGH/MID/BUDGET_*` values remain supported. Task request bodies and timeouts are independently configurable with `AI_<TASK>_EXTRA_BODY_JSON` and `AI_<TASK>_TIMEOUT_MS`.
+
+## Evaluation commands
+
+The evaluation runner defaults to Groq when `GROQ_API_KEY` is present, so a test run does not require DeepInfra billing:
+
+```bash
+npm run eval:ai
+```
+
+Select a provider explicitly or compare both:
+
+```bash
+AI_EVAL_MODELS=groq npm run eval:ai
+AI_EVAL_MODELS=qwen,groq npm run eval:ai
+AI_EVAL_MODELS=qwen AI_EVAL_RETRIEVAL=true npm run eval:ai
+```
+
+Qwen requires a positive DeepInfra inference balance. Retrieval evaluation is opt-in because it also incurs provider calls. The runner retries transient failures and rate limits within the configured budget (`AI_EVAL_RETRIES`, `AI_EVAL_RETRY_BASE_MS`); a run with provider errors exits non-zero and retains its JSON report for diagnosis.
 
 Embeddings and reranking are configured independently:
 
