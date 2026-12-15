@@ -24,8 +24,8 @@ describe('structured profile import review migration', () => {
     expect(sql).toMatch(/profile_row\.updated_at is distinct from p_expected/i);
     expect(sql).toMatch(/case when fact_edited then 'manual' else 'cv_import' end/i);
     expect(sql).toMatch(/case when fact_edited then null else source_evidence end/i);
-    expect(sql).toMatch(/review_state\\s*=\\s*'rejected'/i);
-    expect(sql).toMatch(/review_state='duplicate'/i);
+    expect(sql).toContain("set review_state = 'rejected'");
+    expect(sql).toContain("set review_state = 'duplicate'");
   });
 
   it('keeps normalized profile evidence synchronized without claiming independent verification', () => {
