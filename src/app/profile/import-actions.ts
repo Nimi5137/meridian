@@ -11,7 +11,6 @@ import {
   extractedCareerEntrySchema,
   extractedLanguageSchema,
   extractedLicenseSchema,
-  extractedSkillSchema,
   isEvidenceExcerptGrounded,
 } from '@/lib/cv/schemas';
 import { runAiStructuredTask, AiSpendCapError } from '@/lib/ai/task-runner';
