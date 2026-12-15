@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { buildFeedProfileEvidence } from './feed-profile';
-import { assessEligibility, type EligibilityResult } from './eligibility';
+import { assessEligibility } from './eligibility';
 import { readCentralJobIntelligence, toEligibilityRequirements } from './central-job-intelligence';
 import { buildMatchResult, DETERMINISTIC_ONLY_ANALYSIS, matchResultSchema } from './match-result';
 import { notifyUser, notificationTemplates } from '../notifications/notifier';
@@ -45,31 +45,8 @@ export interface ProactiveMatchingSummary {
   dryRun: boolean;
 }
 
-/**
- * Proactive matching is off by default and cannot send alerts in dry-run mode.
- * @param {Record<string, string | undefined>} [env]
- */
-export function resolveProactiveMatchingFlags(
-  env = process.env,
-): { enabled: boolean; dryRun: boolean } {
-  return {
-    enabled: env.PROACTIVE_MATCHING_ENABLED === '1',
-    dryRun: env.PROACTIVE_MATCHING_DRY_RUN !== '0',
-  };
-}
-
-/** Only high-confidence, fully assessed qualified opportunities trigger alerts. */
-export function shouldNotifyForProactiveMatch(
-  result: Pick<EligibilityResult, 'eligibility' | 'fitScore' | 'confidenceScore' | 'extractionComplete'>,
-  minimumFitScore = 70,
-  minimumConfidence = 0.6,
-): boolean {
-  return result.eligibility === 'QUALIFIED'
-    && result.extractionComplete
-    && result.fitScore >= minimumFitScore
-    && result.confidenceScore >= minimumConfidence;
-}
-
+import { resolveProactiveMatchingFlags, shouldNotifyForProactiveMatch } from './proactive-matching-policy';
+export { resolveProactiveMatchingFlags, shouldNotifyForProactiveMatch } from './proactive-matching-policy';
 async function finishCursor(
   db: SupabaseClient,
   cursor: ClaimedCursor,
