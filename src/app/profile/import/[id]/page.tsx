@@ -43,7 +43,7 @@ function ImportItemReview({ item, version }: { item: ImportItem; version: string
             ? 'Language'
             : item.section === 'license'
               ? 'Licence'
-               : item.section === 'certification'
+              : item.section === 'certification'
                 ? 'Certification'
                 : 'Skill'}</strong>
         <span className={item.review_state === 'pending' ? 'eligibility-badge needs-review' : 'eligibility-badge'}>
