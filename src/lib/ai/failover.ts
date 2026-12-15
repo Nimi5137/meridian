@@ -23,6 +23,7 @@ import {
   type GenerateResult,
   type Provider,
   toStructuredJsonSchema,
+  resolveOpenAiCompatibleRequestOptions,
 } from './service';
 import { trackedAdapter } from './usage';
 
@@ -43,6 +44,8 @@ export interface ProviderConfig {
   model: string;
   key: string;
   baseUrl?: string;
+  extraBody?: Record<string, unknown>;
+  timeoutMs?: number;
   tier: 'high' | 'mid' | 'budget';
 }
 
@@ -79,55 +82,43 @@ function envProvider(raw: string | undefined, fallback: Provider): Provider {
  * Providers that are not configured (no key/model) are skipped. If no chain
  * can be built the gateway throws rather than silently degrading.
  */
-export function providerChain(task: UsageTask, env: Record<string, string | undefined> = process.env): ProviderConfig[] {
-  const defaultProvider = envProvider(env.AI_DEFAULT_PROVIDER, 'groq');
-  const defaultModel = env.AI_DEFAULT_MODEL?.trim();
-  const prefix = `AI_${task.toUpperCase()}`;
-  const taskProviderRaw = env[`${prefix}_PROVIDER`];
-  const taskProvider = taskProviderRaw ? envProvider(taskProviderRaw, defaultProvider) : defaultProvider;
-  const taskBaseUrl = env[`${prefix}_BASE_URL`];
-  const baseUrlFor = (provider: Provider, tier: 'high' | 'mid' | 'budget'): string | undefined => {
-    if (provider !== 'openai') return undefined;
-    const tierBaseUrl = env[`AI_${tier.toUpperCase()}_BASE_URL`];
-    if (tierBaseUrl) return tierBaseUrl;
-    if (provider === taskProvider && taskBaseUrl) return taskBaseUrl;
-    return env.OPENAI_BASE_URL;
-  };
-  const modelFor = (provider: Provider, tier: 'high' | 'mid' | 'budget'): string | undefined => {
-    const tierModel = env[`AI_${tier.toUpperCase()}_MODEL`];
-    if (tierModel) return tierModel;
-    const override = env[`${prefix}_MODEL`];
-    if (override && provider === taskProvider) return override;
-    const named = env[provider.toUpperCase() + '_MODEL'];
-    if (named) return named;
-    if (provider === defaultProvider && defaultModel) return defaultModel;
-    return undefined;
-  };
-
-  const tierOrder: Array<'high' | 'mid' | 'budget'> = ['high', 'mid', 'budget'];
-  const chain: ProviderConfig[] = [];
-  for (const tier of tierOrder) {
-    const provider = envProvider(env[tierEnvKeys[tier]], defaultProvider);
-    // Never repeat the same provider+model in the chain.
-    const model = modelFor(provider, tier);
-    if (!model || !/^[A-Za-z0-9._:/-]{1,160}$/.test(model)) continue;
-    const key = env[provider.toUpperCase() + '_API_KEY']?.trim();
-    if (!key) continue;
-    const baseUrl = baseUrlFor(provider, tier);
-    const sig = `${provider}/${model}/${baseUrl ?? ''}`;
-    if (chain.some((c) => `${c.provider}/${c.model}/${c.baseUrl ?? ''}` === sig)) continue;
-    chain.push({ provider, model, key, tier, ...(baseUrl ? { baseUrl } : {}) });
-    if (chain.length >= 3) break;
-  }
-  // Guarantee the default provider is present if configured, at the front if
-  // not already included, so a single configured provider still works.
-  if (chain.length === 0) {
-    const model = modelFor(defaultProvider, 'mid');
-    const key = env[defaultProvider.toUpperCase() + '_API_KEY']?.trim();
-    const baseUrl = baseUrlFor(defaultProvider, 'mid');
-    if (model && key) chain.push({ provider: defaultProvider, model, key, tier: 'mid', ...(baseUrl ? { baseUrl } : {}) });
-  }
-  return chain;
+export function providerChain(task: UsageTask, env: Record<string,string|undefined> = process.env): ProviderConfig[] {
+ const defaultProvider=envProvider(env.AI_DEFAULT_PROVIDER,'groq');
+ const defaultModel=env.AI_DEFAULT_MODEL?.trim();
+ const prefix=`AI_${task.toUpperCase()}`;
+ const taskProviderRaw=env[`${prefix}_PROVIDER`];
+ const taskProvider=taskProviderRaw?envProvider(taskProviderRaw,defaultProvider):defaultProvider;
+ const tiers:Array<'high'|'mid'|'budget'>=['high','mid','budget'];
+ const providerFor=(tier:'high'|'mid'|'budget')=>envProvider(env[`${prefix}_${tier.toUpperCase()}_PROVIDER`]??env[tierEnvKeys[tier]],defaultProvider);
+ const modelFor=(provider:Provider,tier:'high'|'mid'|'budget')=>{
+  const taskTier=env[`${prefix}_${tier.toUpperCase()}_MODEL`]; if(taskTier)return taskTier;
+  const globalTier=env[`AI_${tier.toUpperCase()}_MODEL`]; if(globalTier)return globalTier;
+  const override=env[`${prefix}_MODEL`]; if(override&&provider===taskProvider)return override;
+  const named=env[provider.toUpperCase()+'_MODEL']; if(named)return named;
+  if(provider===defaultProvider&&defaultModel)return defaultModel;
+  return undefined;
+ };
+ const baseUrlFor=(provider:Provider,tier:'high'|'mid'|'budget')=>{
+  if(provider!=='openai')return undefined;
+  return env[`${prefix}_${tier.toUpperCase()}_BASE_URL`]??env[`AI_${tier.toUpperCase()}_BASE_URL`]??(provider===taskProvider?env[`${prefix}_BASE_URL`]:undefined)??env.OPENAI_BASE_URL;
+ };
+ const chain:ProviderConfig[]=[];
+ for(const tier of tiers){
+  const provider=providerFor(tier), model=modelFor(provider,tier)?.trim();
+  if(!model||!/^[A-Za-z0-9._:/-]{1,160}$/.test(model))continue;
+  const key=env[provider.toUpperCase()+'_API_KEY']?.trim(); if(!key)continue;
+  const baseUrl=baseUrlFor(provider,tier);
+  const options=provider==='openai'?resolveOpenAiCompatibleRequestOptions(task,model,env):{};
+  const sig=`${provider}/${model}/${baseUrl??''}/${JSON.stringify(options.extraBody??{})}`;
+  if(chain.some(x=>`${x.provider}/${x.model}/${x.baseUrl??''}/${JSON.stringify(x.extraBody??{})}`===sig))continue;
+  chain.push({provider,model,key,tier,...(baseUrl?{baseUrl}:{}),...options});
+  if(chain.length>=3)break;
+ }
+ if(chain.length===0){
+  const model=modelFor(defaultProvider,'mid')?.trim(),key=env[defaultProvider.toUpperCase()+'_API_KEY']?.trim(),baseUrl=baseUrlFor(defaultProvider,'mid');
+  if(model&&key){const options=defaultProvider==='openai'?resolveOpenAiCompatibleRequestOptions(task,model,env):{};chain.push({provider:defaultProvider,model,key,tier:'mid',...(baseUrl?{baseUrl}:{}),...options});}
+ }
+ return chain;
 }
 
 /** Load the active price that the database will use for cost accounting. */
@@ -251,7 +242,7 @@ export async function generateWithFailover(
       let adapter: Adapter | undefined;
       try {
         adapter = await trackedAdapter(db, task, {
-          adapter: new HttpAdapter({ provider: config.provider, model: config.model, key: config.key, baseUrl: config.baseUrl }),
+          adapter: new HttpAdapter({ provider: config.provider, model: config.model, key: config.key, baseUrl: config.baseUrl, extraBody: config.extraBody, timeoutMs: config.timeoutMs }),
           provider: config.provider,
           model: config.model,
         });
@@ -330,7 +321,7 @@ export async function generateStructuredWithFailover<T>(
       let adapter: Adapter | undefined;
       try {
         adapter = await trackedAdapter(db, task, {
-          adapter: new HttpAdapter({ provider: config.provider, model: config.model, key: config.key, baseUrl: config.baseUrl }),
+          adapter: new HttpAdapter({ provider: config.provider, model: config.model, key: config.key, baseUrl: config.baseUrl, extraBody: config.extraBody, timeoutMs: config.timeoutMs }),
           provider: config.provider,
           model: config.model,
         });

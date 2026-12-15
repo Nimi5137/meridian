@@ -68,6 +68,28 @@ export function toStructuredJsonSchema<T>(schema: ZodType<T>): Record<string, un
 }
 const providerSchema=z.enum(['groq','openai','anthropic','google']);
 const settingNames: Record<Provider,{key:string;model:string}> = {groq:{key:'GROQ_API_KEY',model:'GROQ_MODEL'},openai:{key:'OPENAI_API_KEY',model:'OPENAI_MODEL'},anthropic:{key:'ANTHROPIC_API_KEY',model:'ANTHROPIC_MODEL'},google:{key:'GOOGLE_API_KEY',model:'GOOGLE_MODEL'}};
+
+export interface OpenAiCompatibleRequestOptions { extraBody?: Record<string, unknown>; timeoutMs: number; }
+export function resolveOpenAiCompatibleRequestOptions(task: string, model: string, env: Record<string,string|undefined> = process.env): OpenAiCompatibleRequestOptions {
+ const prefix = `AI_${task.toUpperCase()}`;
+ const extraBody: Record<string,unknown> = {};
+ if (/^Qwen\/Qwen4-35B-A3B$/i.test(model)) extraBody.reasoning_effort = task === 'career' ? 'high' : 'low';
+ const raw = env[`${prefix}_EXTRA_BODY_JSON`]?.trim();
+ if (raw) {
+  if (raw.length > 2048) throw new Error(`${prefix}_EXTRA_BODY_JSON exceeds 2048 characters.`);
+  let parsed:unknown; try { parsed=JSON.parse(raw); } catch { throw new Error(`${prefix}_EXTRA_BODY_JSON must be valid JSON.`); }
+  if (!parsed || typeof parsed!=='object' || Array.isArray(parsed)) throw new Error(`${prefix}_EXTRA_BODY_JSON must be a JSON object.`);
+  const reserved=new Set(['model','messages','max_tokens','max_completion_tokens','response_format','stream','tools']);
+  for (const [key,value] of Object.entries(parsed as Record<string,unknown>)) {
+   if (reserved.has(key)) throw new Error(`${prefix}_EXTRA_BODY_JSON cannot override protocol field ${key}.`);
+   extraBody[key]=value;
+  }
+ }
+ const rawTimeout=env[`${prefix}_TIMEOUT_MS`] ?? env.AI_REQUEST_TIMEOUT_MS;
+ const timeoutMs=rawTimeout==null || rawTimeout.trim()==='' ? 90_000 : Number(rawTimeout);
+ if (!Number.isInteger(timeoutMs) || timeoutMs<10_000 || timeoutMs>180_000) throw new Error('AI request timeout must be an integer between 10000 and 180000 milliseconds.');
+ return {...(Object.keys(extraBody).length?{extraBody}:{}),timeoutMs};
+}
 export function resolveConfig(task:Task, env:Record<string,string|undefined>=process.env) {
  const prefix=`AI_${task.toUpperCase()}`;
  const defaultProvider=providerSchema.parse(env.AI_DEFAULT_PROVIDER || 'groq');
@@ -78,7 +100,8 @@ export function resolveConfig(task:Task, env:Record<string,string|undefined>=pro
  const key=env[settingNames[provider].key]?.trim();
  if(!validAiModelName(model) || !key) throw new Error(`AI provider ${provider} is not configured with a valid key and model.`);
  const baseUrl=provider==='openai' ? resolveOpenAiCompatibleBaseUrl(env[`${prefix}_BASE_URL`] || env.OPENAI_BASE_URL,{allowDefault:true}) : undefined;
- return {provider,model,key,...(baseUrl?{baseUrl}:{})};
+ const requestOptions=provider==='openai' ? resolveOpenAiCompatibleRequestOptions(task,model,env) : {};
+ return {provider,model,key,...(baseUrl?{baseUrl}:{}),...requestOptions};
 }
 const caps={text:true,structured:true,streaming:false,tools:false,vision:false,embeddings:false} as const;
 const MAX_PROVIDER_RESPONSE=2*1024*1024;
@@ -90,7 +113,7 @@ async function readProviderJson(response:Response):Promise<unknown> {
 }
 export class HttpAdapter implements Adapter {
  readonly capabilities=caps;
- constructor(private config:{provider:Provider;model:string;key:string;baseUrl?:string}, private transport:typeof fetch=fetch) {}
+ constructor(private config:{provider:Provider;model:string;key:string;baseUrl?:string;extraBody?:Record<string,unknown>;timeoutMs?:number}, private transport:typeof fetch=fetch) {}
  async generate(request:GenerateRequest):Promise<GenerateResult> {
   const {provider,model,key}=this.config; let url:string; let headers:Record<string,string>={'content-type':'application/json'}; let body:unknown;
   if(provider==='anthropic') {url='https://api.anthropic.com/v1/messages'; headers={...headers,'x-api-key':key,'anthropic-version':'2023-06-01'}; body={model,max_tokens:request.maxTokens??2048,system:request.system,messages:[{role:'user',content:request.prompt}]};}
@@ -118,11 +141,12 @@ export class HttpAdapter implements Adapter {
     max_tokens:request.maxTokens??2048,
     ...(responseFormat?{response_format:responseFormat}:{}),
     ...(isGroqStrictModel?{reasoning_effort:'low'}:{}),
+    ...(provider==='openai' ? this.config.extraBody ?? {} : {}),
    };
   }
   let response:Response;
   try {
-   response=await this.transport(url,{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(30000),redirect:'error'});
+   response=await this.transport(url,{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(this.config.timeoutMs ?? 30_000),redirect:'error'});
   } catch {
    throw new Error(`AI provider ${provider} could not be reached or timed out.`);
   }

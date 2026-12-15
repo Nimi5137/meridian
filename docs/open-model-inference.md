@@ -45,40 +45,70 @@ Suggested release gates:
 - Missing model pricing, missing usage metering, provider failure or quota failure blocks paid/user-data operations.
 - Canary a single task family first; keep the prior model and endpoint ready for immediate rollback.
 
-## Provider abstraction
+## Managed inference test host (15 December 2026)
+
+For the first staging benchmark, use DeepInfra's pay-as-you-go managed inference API rather than a dedicated GPU replica. It serves the selected Qwen4 model through an OpenAI-compatible chat endpoint and exposes the Qwen3 embedding and reranker models. This avoids paying for idle GPU capacity while Meridian's request volume is still unknown.
+
+Published standard rates checked on 15 December 2026:
+- Qwen4-35B-A3B: $0.06 / 1M input tokens and $0.36 / 1M output tokens.
+- Qwen3-Embedding-4B: $0.020 / 1M input tokens.
+- Qwen3-Reranker-4B: $0.025 / 1M input tokens.
+
+References: https://deepinfra.com/blog/qwen4-api-pricing, https://deepinfra.com/models/embeddings, https://deepinfra.com/models/zdr/3. Rates can change and must be rechecked before deploying or changing the model registry. DeepInfra reports zero data retention for these model listings; that is the provider's stated service policy, not a substitute for Meridian's privacy review and data-processing agreement.
+
+Endpoint details:
+- Chat: `https://api.deepinfra.com/v1/openai/chat/completions`
+- Embeddings: `https://api.deepinfra.com/v1/openai/embeddings`
+- Qwen3-Reranker-4B: `https://api.deepinfra.com/v1/inference/Qwen/Qwen3-Reranker-4B` with `{queries:[query], documents:[...], instruction:"..."}`; response contains a `scores` array. This is not the generic `/rerank` request shape.
+
+The Qwen4 chat adapter sends `reasoning_effort: low` for extraction and `high` for the Career Agent by default. These settings are configurable via `AI_<TASK>_EXTRA_BODY_JSON`. Request timeout is configurable from 10 to 180 seconds; use 90 seconds for initial staging tests.
+
 
 The existing `src/lib/ai/service.ts`, `failover.ts` and `task-runner.ts` remain the common text-generation gateway. The OpenAI-compatible transport setting is deliberately called provider `openai` because the current `ai_usage_observations` database constraint accepts only `groq`, `openai`, `anthropic` and `google`. In this context `openai` means the API protocol, not the company hosting the model. It can point to self-hosted vLLM/SGLang or a managed compatible service.
 
 The new retrieval module uses dedicated endpoints:
-- `POST /v1/embeddings`
-- `POST /v1/rerank`
+- `POST /v1/embeddings` for the embedding-compatible service.
+- DeepInfra Qwen3 reranking uses its model-specific `/v1/inference/Qwen/Qwen3-Reranker-4B` endpoint and returns a scores vector. The client maps scores back to the original input documents.
 
-It validates vector lengths/indices, normalises embedding vectors, verifies reranker indices, requires reported token usage, logs usage under the existing `matching` task and runs through the same billing/spend-cap gate. It returns vectors/results only; it does not write to a vector database or change ranking in the opportunity feed.
+It validates vector lengths/indices, normalises embedding vectors, checks reranker score counts and maps scores to the original documents, logs usage under the existing `matching` task and runs through the same billing/spend-cap gate. DeepInfra's scores-only rerank response omits token usage, so that one operation uses a clearly marked character-based token estimate for quota telemetry; it is not billing-grade usage evidence. It does not write to a vector database or change ranking in the opportunity feed.
 
 ## Configuration
 
 Text generation through an OpenAI-compatible server:
 
 ```dotenv
-AI_DEFAULT_PROVIDER=openai
-AI_DEFAULT_MODEL=Qwen/Qwen4-35B-A3B
-OPENAI_API_KEY=your-inference-secret
-OPENAI_BASE_URL=https://your-private-inference-host.example/v1
+AI_DEFAULT_PROVIDER=groq
+AI_DEFAULT_MODEL=<your-existing-groq-model>
+GROQ_API_KEY=<your-existing-groq-secret>
+GROQ_MODEL=<your-existing-groq-model>
+
+OPENAI_API_KEY=<deepinfra-api-key>
+AI_CAREER_HIGH_PROVIDER=openai
+AI_CAREER_HIGH_MODEL=Qwen/Qwen4-35B-A3B
+AI_CAREER_HIGH_BASE_URL=https://api.deepinfra.com/v1/openai
+AI_CAREER_MID_PROVIDER=groq
+AI_EXTRACTION_HIGH_PROVIDER=openai
+AI_EXTRACTION_HIGH_MODEL=Qwen/Qwen4-35B-A3B
+AI_EXTRACTION_HIGH_BASE_URL=https://api.deepinfra.com/v1/openai
+AI_EXTRACTION_MID_PROVIDER=groq
+AI_CAREER_TIMEOUT_MS=90000
+AI_EXTRACTION_TIMEOUT_MS=90000
 OPENAI_STRUCTURED_OUTPUT_MODE=json_schema
 ```
 
-Per-task overrides use the existing `AI_CAREER_PROVIDER`, `AI_CAREER_MODEL`, `AI_EXTRACTION_PROVIDER`, `AI_EXTRACTION_MODEL`, etc. Optional `AI_<TASK>_BASE_URL` overrides are supported for tasks routed to the selected provider. The high/mid/budget chain also accepts `AI_HIGH_MODEL`, `AI_MID_MODEL`, `AI_BUDGET_MODEL` and matching `_BASE_URL` values, so separate checkpoints or servers can be used at each failover tier—even when every tier uses the same OpenAI-compatible transport. Explicit tier-level model/endpoint values take precedence over task/provider defaults.
+Per-task overrides use `AI_<TASK>_PROVIDER` and `AI_<TASK>_MODEL`. A task can have an independent failover chain using `AI_<TASK>_HIGH_PROVIDER/MODEL/BASE_URL`, `AI_<TASK>_MID_...` and `AI_<TASK>_BUDGET_...`. This is the preferred configuration for task-specific model stacks: Qwen can be primary for Career Agent and extraction while Groq remains their fallback, without silently making Qwen the default for unrelated tasks. Legacy global `AI_HIGH/MID/BUDGET_*` values remain supported. Task request bodies and timeouts are independently configurable with `AI_<TASK>_EXTRA_BODY_JSON` and `AI_<TASK>_TIMEOUT_MS`.
 
 Embeddings and reranking are configured independently:
 
 ```dotenv
 AI_EMBEDDING_MODEL=Qwen/Qwen3-Embedding-4B
-AI_EMBEDDING_BASE_URL=https://your-vllm-host.example/v1
+AI_EMBEDDING_BASE_URL=https://api.deepinfra.com/v1/openai
 AI_EMBEDDING_API_KEY=your-inference-secret
 
 AI_RERANKER_MODEL=Qwen/Qwen3-Reranker-4B
-AI_RERANKER_BASE_URL=https://your-vllm-host.example/v1
-AI_RERANKER_API_KEY=your-inference-secret
+AI_RERANKER_BASE_URL=https://api.deepinfra.com/v1/openai
+AI_RERANKER_ENDPOINT_URL=https://api.deepinfra.com/v1/inference/Qwen/Qwen3-Reranker-4B
+AI_RERANKER_API_KEY=<deepinfra-api-key>
 ```
 
 The retrieval endpoints intentionally require an explicit base URL. This avoids accidentally sending candidate CV/profile data to an implicit third-party endpoint when the model ID is changed to an open-weight checkpoint.

@@ -30,6 +30,7 @@ export function resolveOpenAiCompatibleBaseUrl(
  }
  let path=parsed.pathname;
  while(path.endsWith('/')) path=path.slice(0,-1);
- const versionedPath=!path ? '/v1' : path.toLowerCase().endsWith('/v1') ? path : `${path}/v1`;
+ const hasVersionPrefix=/^\/v[0-9]+(?:\/|$)/i.test(path);
+ const versionedPath=!path ? '/v1' : hasVersionPrefix ? path : `${path}/v1`;
  return `${parsed.origin}${versionedPath}`;
 }

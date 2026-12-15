@@ -17,21 +17,22 @@ export interface RetrievalModelConfig {
  model:string;
  key:string;
  baseUrl:string;
+ endpointUrl?:string;
 }
 
-export function resolveRetrievalModelConfig(
- kind:RetrievalKind,
- env:Record<string,string|undefined>=process.env,
-):RetrievalModelConfig {
+function validateInferenceEndpoint(raw:string):string {
+ let parsed:URL; try{parsed=new URL(raw);}catch{throw new Error('Inference endpoint must be an absolute URL.');}
+ if(parsed.protocol!=='https:'||parsed.username||parsed.password||parsed.search||parsed.hash)throw new Error('Inference endpoint must be HTTPS and cannot contain credentials, query parameters, or fragments.');
+ return parsed.toString().replace(/\/$/,'');
+}
+export function resolveRetrievalModelConfig(kind:RetrievalKind,env:Record<string,string|undefined>=process.env):RetrievalModelConfig {
  const prefix=kind==='embedding'?'AI_EMBEDDING':'AI_RERANKER';
- const model=env[`${prefix}_MODEL`]?.trim();
- const key=(env[`${prefix}_API_KEY`] || env.OPENAI_API_KEY)?.trim();
- const base=env[`${prefix}_BASE_URL`] || env.OPENAI_BASE_URL;
- if(!model || !/^[A-Za-z0-9._:/-]{1,160}$/.test(model)) {
-  throw new Error(`${kind} model is not configured with a valid model ID.`);
- }
- if(!key) throw new Error(`${kind} inference API key is not configured.`);
- if(!base) throw new Error(`${kind} requires an explicit OpenAI-compatible base URL; refusing to send candidate data to an implicit provider endpoint.`);
+ const model=env[`${prefix}_MODEL`]?.trim(),key=(env[`${prefix}_API_KEY`]||env.OPENAI_API_KEY)?.trim();
+ if(!model||!/^[A-Za-z0-9._:/-]{1,160}$/.test(model))throw new Error(`${kind} model is not configured with a valid model ID.`);
+ if(!key)throw new Error(`${kind} inference API key is not configured.`);
+ if(kind==='reranker'&&env.AI_RERANKER_ENDPOINT_URL)return {provider:'openai',model,key,baseUrl:resolveOpenAiCompatibleBaseUrl(env.AI_RERANKER_BASE_URL||env.OPENAI_BASE_URL||'https://api.deepinfra.com/v1/openai'),endpointUrl:validateInferenceEndpoint(env.AI_RERANKER_ENDPOINT_URL)};
+ const base=env[`${prefix}_BASE_URL`]||env.OPENAI_BASE_URL;
+ if(!base)throw new Error(`${kind} requires an explicit OpenAI-compatible base URL; refusing to send candidate data to an implicit provider endpoint.`);
  return {provider:'openai',model,key,baseUrl:resolveOpenAiCompatibleBaseUrl(base)};
 }
 
@@ -67,10 +68,11 @@ async function postJson(
  config:RetrievalModelConfig,
  route:'embeddings'|'rerank',
  payload:Record<string,unknown>,
+ endpointUrl?:string,
 ):Promise<unknown> {
  let response:Response;
  try {
-  response=await fetch(`${config.baseUrl}/${route}`,{
+  response=await fetch(endpointUrl??`${config.baseUrl}/${route}`,{
    method:'POST',
    headers:{'content-type':'application/json',authorization:`Bearer ${config.key}`},
    body:JSON.stringify(payload),
@@ -192,21 +194,17 @@ export async function rerankDocuments<T extends RerankDocument>(
   db,'matching',{provider:config.provider,model:config.model},
   async()=>{
    const raw=await postJson(config,'rerank',{
-    model:config.model,query,documents:documents.map(item=>item.text),
-    top_n:topN,return_documents:false,
-   });
-   const parsed=z.object({
-    results:z.array(z.object({index:z.number().int().nonnegative(),relevance_score:z.number().finite()})).min(1),
-    usage:z.unknown().optional(),
-   }).safeParse(raw);
-   if(!parsed.success) throw new Error('Reranker returned an invalid or unmetered result.');
-   const seen=new Set<number>();
-   const ranked=parsed.data.results.map(item=>{
-    if(item.index>=documents.length||seen.has(item.index)) throw new Error('Reranker returned duplicate or out-of-range document indices.');
-    seen.add(item.index);
-    return {document:documents[item.index],score:item.relevance_score};
-   }).sort((a,b)=>b.score-a.score).slice(0,topN);
-   return {value:ranked,inputTokens:measuredInputTokens(parsed.data.usage),outputTokens:0};
+    queries:[query],documents:documents.map(item=>item.text),
+    instruction:'Given a candidate career profile, rank job descriptions by relevance to the candidate’s confirmed skills, experience, seniority and stated preferences. Do not infer missing qualifications.',
+   },config.endpointUrl);
+   const parsed=z.object({scores:z.array(z.number().finite()).min(1),usage:z.unknown().optional()}).safeParse(raw);
+   if(!parsed.success||parsed.data.scores.length!==documents.length)throw new Error('Reranker returned an incomplete or invalid score vector.');
+   const ranked=parsed.data.scores.map((score,index)=>({document:documents[index],score})).sort((a,b)=>b.score-a.score).slice(0,topN);
+   // DeepInfra's scores-only endpoint omits token usage. This estimate is for
+   // quota telemetry only and is not provider-billed token evidence.
+   const estimatedTokens=Math.ceil((query.length+documents.reduce((sum,item)=>sum+item.text.length,0))/3);
+   const inputTokens=parsed.data.usage==null?estimatedTokens:measuredInputTokens(parsed.data.usage);
+   return {value:ranked,inputTokens,outputTokens:0};
   },
  ));
 }
