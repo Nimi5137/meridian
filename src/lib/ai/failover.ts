@@ -86,12 +86,16 @@ export function providerChain(task: UsageTask, env: Record<string, string | unde
   const taskProviderRaw = env[`${prefix}_PROVIDER`];
   const taskProvider = taskProviderRaw ? envProvider(taskProviderRaw, defaultProvider) : defaultProvider;
   const taskBaseUrl = env[`${prefix}_BASE_URL`];
-  const baseUrlFor = (provider: Provider): string | undefined => {
+  const baseUrlFor = (provider: Provider, tier: 'high' | 'mid' | 'budget'): string | undefined => {
     if (provider !== 'openai') return undefined;
+    const tierBaseUrl = env[`AI_${tier.toUpperCase()}_BASE_URL`];
+    if (tierBaseUrl) return tierBaseUrl;
     if (provider === taskProvider && taskBaseUrl) return taskBaseUrl;
     return env.OPENAI_BASE_URL;
   };
-  const modelFor = (provider: Provider): string | undefined => {
+  const modelFor = (provider: Provider, tier: 'high' | 'mid' | 'budget'): string | undefined => {
+    const tierModel = env[`AI_${tier.toUpperCase()}_MODEL`];
+    if (tierModel) return tierModel;
     const override = env[`${prefix}_MODEL`];
     if (override && provider === taskProvider) return override;
     const named = env[provider.toUpperCase() + '_MODEL'];
@@ -105,21 +109,23 @@ export function providerChain(task: UsageTask, env: Record<string, string | unde
   for (const tier of tierOrder) {
     const provider = envProvider(env[tierEnvKeys[tier]], defaultProvider);
     // Never repeat the same provider+model in the chain.
-    const model = modelFor(provider);
+    const model = modelFor(provider, tier);
     if (!model || !/^[A-Za-z0-9._:/-]{1,160}$/.test(model)) continue;
     const key = env[provider.toUpperCase() + '_API_KEY']?.trim();
     if (!key) continue;
-    const sig = `${provider}/${model}`;
-    if (chain.some((c) => `${c.provider}/${c.model}` === sig)) continue;
-    chain.push({ provider, model, key, tier, ...(baseUrlFor(provider) ? { baseUrl: baseUrlFor(provider) } : {}) });
+    const baseUrl = baseUrlFor(provider, tier);
+    const sig = `${provider}/${model}/${baseUrl ?? ''}`;
+    if (chain.some((c) => `${c.provider}/${c.model}/${c.baseUrl ?? ''}` === sig)) continue;
+    chain.push({ provider, model, key, tier, ...(baseUrl ? { baseUrl } : {}) });
     if (chain.length >= 3) break;
   }
   // Guarantee the default provider is present if configured, at the front if
   // not already included, so a single configured provider still works.
   if (chain.length === 0) {
-    const model = modelFor(defaultProvider);
+    const model = modelFor(defaultProvider, 'mid');
     const key = env[defaultProvider.toUpperCase() + '_API_KEY']?.trim();
-    if (model && key) chain.push({ provider: defaultProvider, model, key, tier: 'mid', ...(baseUrlFor(defaultProvider) ? { baseUrl: baseUrlFor(defaultProvider) } : {}) });
+    const baseUrl = baseUrlFor(defaultProvider, 'mid');
+    if (model && key) chain.push({ provider: defaultProvider, model, key, tier: 'mid', ...(baseUrl ? { baseUrl } : {}) });
   }
   return chain;
 }
