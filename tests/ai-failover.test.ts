@@ -138,6 +138,32 @@ describe('AI provider chain resolution', () => {
     });
   });
 
+  it('supports independent fallback checkpoints and inference hosts on one compatible protocol', () => {
+    const chain = providerChain('career', {
+      AI_DEFAULT_PROVIDER: 'openai',
+      AI_HIGH_TIER: 'openai',
+      AI_HIGH_MODEL: 'Qwen/Qwen4-35B-A3B',
+      AI_HIGH_BASE_URL: 'https://gpu-primary.example/v1',
+      AI_MID_TIER: 'openai',
+      AI_MID_MODEL: 'openai/gpt-oss-20b',
+      AI_MID_BASE_URL: 'https://gpu-secondary.example/v1',
+      AI_BUDGET_TIER: 'openai',
+      AI_BUDGET_MODEL: 'Qwen/Qwen3.6-35B-A3B',
+      OPENAI_API_KEY: openaiKey,
+    });
+    expect(chain).toHaveLength(3);
+    expect(chain.map(item => item.model)).toEqual([
+      'Qwen/Qwen4-35B-A3B',
+      'openai/gpt-oss-20b',
+      'Qwen/Qwen3.6-35B-A3B',
+    ]);
+    expect(chain.map(item => item.baseUrl)).toEqual([
+      'https://gpu-primary.example/v1',
+      'https://gpu-secondary.example/v1',
+      undefined,
+    ]);
+  });
+
   it('throws via generateWithFailover when no provider is configured', async () => {
     await expect(generateWithFailover(dbWith(), 'matching', { system: 's', prompt: 'p' })).rejects.toThrow('No AI provider is configured');
   });
