@@ -410,3 +410,4 @@ $$;
 
 revoke all on function public.apply_profile_import_item(uuid,timestamptz,text,jsonb) from public;
 grant execute on function public.apply_profile_import_item(uuid,timestamptz,text,jsonb) to authenticated;
+revoke all on function public.refresh_profile_import_completion() from public, anon, authenticated;
