@@ -45,8 +45,8 @@ describe('Task-scoped provider failover',()=>{
 });
 describe('DeepInfra reranker config',()=>{
  it('accepts the dedicated scores API endpoint',()=>{
-  const config=resolveRetrievalModelConfig('reranker',{AI_RERANKER_MODEL:'Qwen/Qwen3-Reranker-4B',AI_RERANKER_API_KEY:'test',AI_RERANKER_ENDPOINT_URL:'https://api.deepinfra.com/v1/inference/Qwen/Qwen3-Reranker-4B'});
+  const config=resolveRetrievalModelConfig('reranker',{AI_QWEN_ENABLED:'true',AI_RERANKER_MODEL:'Qwen/Qwen3-Reranker-4B',AI_RERANKER_API_KEY:'test',AI_RERANKER_ENDPOINT_URL:'https://api.deepinfra.com/v1/inference/Qwen/Qwen3-Reranker-4B'});
   expect(config.endpointUrl).toBe('https://api.deepinfra.com/v1/inference/Qwen/Qwen3-Reranker-4B');
  });
- it('rejects non-HTTPS endpoint overrides',()=>expect(()=>resolveRetrievalModelConfig('reranker',{AI_RERANKER_MODEL:'Qwen/Qwen3-Reranker-4B',AI_RERANKER_API_KEY:'test',AI_RERANKER_ENDPOINT_URL:'http://evil.example/rerank'})).toThrow(/must be HTTPS/));
+ it('rejects non-HTTPS endpoint overrides',()=>expect(()=>resolveRetrievalModelConfig('reranker',{AI_QWEN_ENABLED:'true',AI_RERANKER_MODEL:'Qwen/Qwen3-Reranker-4B',AI_RERANKER_API_KEY:'test',AI_RERANKER_ENDPOINT_URL:'http://evil.example/rerank'})).toThrow(/must be HTTPS/));
 });
