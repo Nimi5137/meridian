@@ -35,5 +35,6 @@ export function getLaunchBlockers(controls: LaunchControls, stripeConfigured: bo
   if (!stripeConfigured) blockers.push('Stripe checkout and webhook configuration is incomplete.');
   if (controls.aiAutopilotEnabled) blockers.push('AI autopilot must remain disabled for the human-approved public v1.');
   if (controls.externalApplicationSubmissionEnabled) blockers.push('External application submission must remain user-approved for public v1.');
+  if (controls.proactiveMatchingEnabled && !controls.proactiveMatchingDryRun) blockers.push('Live proactive matching is blocked until plan-level feature entitlements are enforced.');
   return blockers;
 }
