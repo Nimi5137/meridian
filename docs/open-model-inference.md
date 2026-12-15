@@ -90,6 +90,7 @@ GROQ_API_KEY=<your-existing-groq-secret>
 GROQ_MODEL=<your-existing-groq-model>
 
 DEEPINFRA_API_KEY=<deepinfra-api-key>
+AI_QWEN_ENABLED=false
 
 # Groq is the first tier for routine staging and development tests.
 AI_CAREER_HIGH_PROVIDER=groq
@@ -111,7 +112,7 @@ AI_EXTRACTION_TIMEOUT_MS=90000
 OPENAI_STRUCTURED_OUTPUT_MODE=json_schema
 ```
 
-Per-task overrides use `AI_<TASK>_PROVIDER` and `AI_<TASK>_MODEL`. A task can have an independent failover chain using `AI_<TASK>_HIGH_PROVIDER/MODEL/BASE_URL`, `AI_<TASK>_MID_...` and `AI_<TASK>_BUDGET_...`. This is the preferred configuration for task-specific model stacks: Qwen can be primary for Career Agent and extraction while Groq remains their fallback, without silently making Qwen the default for unrelated tasks. Legacy global `AI_HIGH/MID/BUDGET_*` values remain supported. Task request bodies and timeouts are independently configurable with `AI_<TASK>_EXTRA_BODY_JSON` and `AI_<TASK>_TIMEOUT_MS`.
+Per-task overrides use `AI_<TASK>_PROVIDER` and `AI_<TASK>_MODEL`. A task can have an independent failover chain using `AI_<TASK>_HIGH_PROVIDER/MODEL/BASE_URL`, `AI_<TASK>_MID_...` and `AI_<TASK>_BUDGET_...`. The current staging example keeps Groq in the first tier and Qwen in the second tier for Career Agent and structured extraction. `AI_QWEN_ENABLED=false` is the safety latch: Qwen text requests are skipped by the failover chain and Qwen embeddings/reranking are rejected before any provider request. After confirming a positive DeepInfra balance, set `AI_QWEN_ENABLED=true` to activate the configured Qwen tier. This switch does not change model priority; to promote Qwen, swap the task's high and mid provider/model/base URL values. Legacy global `AI_HIGH/MID/BUDGET_*` values remain supported. Task request bodies and timeouts are independently configurable with `AI_<TASK>_EXTRA_BODY_JSON` and `AI_<TASK>_TIMEOUT_MS`.
 
 ## Evaluation commands
 
@@ -144,7 +145,7 @@ AI_RERANKER_ENDPOINT_URL=https://api.deepinfra.com/v1/inference/Qwen/Qwen3-Reran
 AI_RERANKER_API_KEY=<optional-dedicated-key; otherwise DEEPINFRA_API_KEY>
 ```
 
-The retrieval endpoints intentionally require an explicit base URL. This avoids accidentally sending candidate CV/profile data to an implicit third-party endpoint when the model ID is changed to an open-weight checkpoint. For DeepInfra, configure the separate server-side `DEEPINFRA_API_KEY` variable; optional `AI_EMBEDDING_API_KEY` and `AI_RERANKER_API_KEY` overrides allow separate scoped keys. Do not copy the DeepInfra key into `OPENAI_API_KEY`.
+The retrieval endpoints intentionally require an explicit base URL. This avoids accidentally sending candidate CV/profile data to an implicit third-party endpoint when the model ID is changed to an open-weight checkpoint. The same `AI_QWEN_ENABLED` switch blocks these Qwen requests before network access when Qwen is not funded or deliberately disabled. For DeepInfra, configure the separate server-side `DEEPINFRA_API_KEY` variable; optional `AI_EMBEDDING_API_KEY` and `AI_RERANKER_API_KEY` overrides allow separate scoped keys. Do not copy the DeepInfra key into `OPENAI_API_KEY`.
 
 All configured models must have an active exact provider/model row in `active_ai_models` with explicit input/output pricing. The gateway fails closed when pricing is absent. For self-hosted inference, set an internal cost allocation based on GPU capacity/utilisation; do not use zero pricing simply because the model weights have no per-token royalty. These are configuration changes for an administrator; this change does not add or apply database migrations or write production secrets.
 
