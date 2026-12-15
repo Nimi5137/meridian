@@ -55,6 +55,8 @@ describe('proactive matching database contract', () => {
     expect(sql).toMatch(/for update of c skip locked/i);
     expect(sql).toMatch(/lease_token=gen_random_uuid\(\)/i);
     expect(sql).toMatch(/coalesce\(np\.match_alerts,true\)=true/i);
+    expect(sql).toMatch(/profile_field_sources pfs[\s\S]*?pfs.review_state='accepted'[\s\S]*?pfs.verification_level in \('user_confirmed','independently_verified'\)/i);
+    expect(sql).toMatch(/ce.review_state='accepted'[\s\S]*?ce.verification_level in \('user_confirmed','independently_verified'\)/i);
   });
 
   it('uses a bounded, keyset-paginated query over verified active jobs', () => {
