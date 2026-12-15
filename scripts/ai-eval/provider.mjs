@@ -67,7 +67,7 @@ function providerRetryDelay(response, payload, attempt, retryBaseMs) {
   }
 
   const message = payload?.error?.message ?? payload?.message ?? '';
-  const providerHint = String(message).match(/try again in\\s+(\\d+(?:\\.\\d+)?)\\s*s/i);
+  const providerHint = String(message).match(/try again in\s+(\d+(?:\.\d+)?)\s*s/i);
   if (response.status === 429 && providerHint) {
     return Math.min(120_000, Math.ceil(Number(providerHint[1]) * 1000));
   }
