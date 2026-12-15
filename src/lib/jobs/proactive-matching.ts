@@ -40,6 +40,7 @@ export interface ProactiveMatchingSummary {
   matched: number;
   qualified: number;
   notified: number;
+  wouldNotify: number;
   skipped: number;
   failed: number;
   dryRun: boolean;
@@ -90,6 +91,7 @@ export async function runProactiveMatching(
     matched: 0,
     qualified: 0,
     notified: 0,
+    wouldNotify: 0,
     skipped: 0,
     failed: 0,
     dryRun,
