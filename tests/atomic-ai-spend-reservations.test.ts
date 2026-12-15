@@ -20,8 +20,8 @@ describe('atomic AI spend reservation migration', () => {
 
   it('serializes each user reservation and counts in-flight cost against the monthly cap', () => {
     expect(sql).toMatch(/pg_advisory_xact_lock[\s\S]*?p_user_id::text/i);
-    expect(sql).toMatch(/from public\\.active_ai_models[\\s\\S]*?where provider=p_provider and model=p_model/i);
-    expect(sql).toMatch(/select count\\(\\*\\) into requests_last_hour[\\s\\S]*?created_at >= clock_timestamp\\(\\) - interval '1 hour'/i);
+    expect(sql).toMatch(/from public\.active_ai_models[\s\S]*?where provider=p_provider and model=p_model/i);
+    expect(sql).toMatch(/select count\(\*\) into requests_last_hour[\s\S]*?created_at >= clock_timestamp\(\) - interval '1 hour'/i);
     expect(sql).toMatch(/outcome in \('pending','provider_failed'\)[\s\S]*?reservation_expires_at > clock_timestamp\(\)[\s\S]*?reserved_cost_usd/i);
     expect(sql).toMatch(/if used \+ reservation > policy_row\.monthly_cap_usd then[\s\S]*?return null/i);
     expect(sql).toMatch(/reservation_expires_at = null/i);
@@ -36,7 +36,7 @@ describe('atomic AI spend reservation migration', () => {
 
   it('does not trust token counts supplied to the legacy authenticated completion RPC', () => {
     expect(sql).toMatch(/create or replace function public\.finish_ai_usage\([\s\S]*?if p_success then[\s\S]*?policy_row\.max_input_tokens_per_request[\s\S]*?policy_row\.max_output_tokens_per_request/i);
-    expect(sql).toMatch(/return public\._finish_ai_usage_for_user\(uid,p_id,true,[\s\S]*?policy_row\.max_input_tokens_per_request[\s\S]*?policy_row\.max_output_tokens_per_request/i);
+    expect(sql).toMatch(/return public\._finish_ai_usage_for_user\(\s*uid,p_id,true,[\s\S]*?policy_row\.max_input_tokens_per_request[\s\S]*?policy_row\.max_output_tokens_per_request/i);
   });
 
   it('retains failed-attempt reservations until expiry and includes them in quota reads', () => {
