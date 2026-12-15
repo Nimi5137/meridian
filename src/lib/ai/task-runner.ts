@@ -7,9 +7,8 @@
  * {@link runAiTask} instead of reaching for `aiForTask` + `trackedAdapter`
  * directly. This gives every task, uniformly:
  *
- *  - Access control: the billing AI-entitlement check runs first and is
- *    failure-tolerant (a broken billing check never blocks a deterministic
- *    fallback path).
+ *  - Access control: the billing AI-entitlement check runs before provider
+ *    work and fails closed if access cannot be verified.
  *  - Spend-cap enforcement: the user's monthly AI spend is checked against the
  *    configurable cap BEFORE the task runs, so over-cap users get a clear
  *    error rather than silently accruing cost.
