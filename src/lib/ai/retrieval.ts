@@ -25,7 +25,7 @@ export function resolveRetrievalModelConfig(
 ):RetrievalModelConfig {
  const prefix=kind==='embedding'?'AI_EMBEDDING':'AI_RERANKER';
  const model=env[`${prefix}_MODEL`]?.trim();
- const key=(env[`${prefix}_API_KEY'] || env.OPENAI_API_KEY)?.trim();
+ const key=(env[`${prefix}_API_KEY`] || env.OPENAI_API_KEY)?.trim();
  const base=env[`${prefix}_BASE_URL`] || env.OPENAI_BASE_URL;
  if(!model || !/^[A-Za-z0-9._:/-]{1,160}$/.test(model)) {
   throw new Error(`${kind} model is not configured with a valid model ID.`);
@@ -37,7 +37,7 @@ export function resolveRetrievalModelConfig(
 
 async function readJson(response:Response):Promise<unknown> {
  const length=response.headers.get('content-length');
- if(length && /^\\d+$/.test(length) && Number(length)>MAX_RESPONSE_BYTES) {
+ if(length && Number.isFinite(Number(length)) && Number(length)>MAX_RESPONSE_BYTES) {
   throw new Error('Inference provider returned an oversized response.');
  }
  if(!response.body) throw new Error('Inference provider returned an empty response.');
@@ -129,7 +129,8 @@ export async function embedTexts(
  const config=resolveRetrievalModelConfig('embedding');
  const instruction=(options.instruction ?? 'Given a candidate career profile, retrieve job descriptions that best match the candidate\'s skills, experience, seniority and preferences.').trim();
  const input=options.inputType==='query'
-  ? texts.map(text=>`Instruct: ${instruction}\\nQuery: ${text}`)
+  ? texts.map(text=>`Instruct: ${instruction}
+Query: ${text}`)
   : texts;
  return runAiOperation(db,userId,()=>trackedAiOperation(
   db,'matching',{provider:config.provider,model:config.model},
