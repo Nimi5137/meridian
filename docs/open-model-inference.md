@@ -67,7 +67,7 @@ OPENAI_BASE_URL=https://your-private-inference-host.example/v1
 OPENAI_STRUCTURED_OUTPUT_MODE=json_schema
 ```
 
-Per-task overrides use the existing `AI_CAREER_PROVIDER`, `AI_CAREER_MODEL`, `AI_EXTRACTION_PROVIDER`, `AI_EXTRACTION_MODEL`, etc. Optional `AI_<TASK>_BASE_URL` overrides are supported for tasks routed to the selected provider.
+Per-task overrides use the existing `AI_CAREER_PROVIDER`, `AI_CAREER_MODEL`, `AI_EXTRACTION_PROVIDER`, `AI_EXTRACTION_MODEL`, etc. Optional `AI_<TASK>_BASE_URL` overrides are supported for tasks routed to the selected provider. The high/mid/budget chain also accepts `AI_HIGH_MODEL`, `AI_MID_MODEL`, `AI_BUDGET_MODEL` and matching `_BASE_URL` values, so separate checkpoints or servers can be used at each failover tier—even when every tier uses the same OpenAI-compatible transport. Explicit tier-level model/endpoint values take precedence over task/provider defaults.
 
 Embeddings and reranking are configured independently:
 
