@@ -461,4 +461,11 @@ Do not optimise only for number of jobs or generated documents. Optimise for rel
 - [x] Explicit confirmation RPCs now preserve original `unknown`, `cv_import` or `conversation_proposal` source metadata while recording candidate acceptance; they no longer rewrite source to `manual`.
 - [x] Saved match snapshots require profile version and generated listing snapshot equality; timestamp equality is additionally required when the source provides `last_verified_at`.
 - [ ] PR #37 review/merge decision remains open; PR remains draft.
-- [ ] Apply all additive migrations to staging only and run the RLS/RPC/profile/matching/application smoke suite. No database has been changed by this work.
+- [x] Applied all seven PR #37 additive migrations to Meridian Staging only via guarded workflow run [#24](https://github.com/Nimi5137/meridian/actions/runs/49640636802); direct migration-history verification confirms versions `20261214180000` through `20261215000000` are recorded. Production was not touched.
+- [ ] Deploy the reviewed PR #37 application code to Railway staging; the web and worker services still run `ui/magicpath-dashboard-integration`. Then run authenticated two-user RLS/RPC, profile provenance, matching freshness, Career Agent and document-preparation smoke tests.
+- [ ] Apply PR #38's Qwen pricing seed through the guarded staging migration workflow. Staging currently has no Qwen rows in `ai_model_configs`; Qwen stays disabled. DeepInfra returned HTTP 402 in the earlier synthetic test because the account had no positive inference balance.
+- [x] Prepared Groq-first / Qwen-secondary model-routing variables on both Railway staging services with deploys skipped; `AI_QWEN_ENABLED=false` remains set.
+- [x] PR #38 evaluation runner now defaults to Groq, uses strict production extraction schemas, bounded transient/rate-limit retries, factual/schema scoring and fails the run on provider or quality failures.
+- [ ] PR #38 CI must be green on its current head. Run `49647246149` passed lint, all tests and production build but failed typecheck due the test env parameter type; corrected with commit `0a3c5f79ae7c1e71b035c622b3546ff747807a33`, whose CI result is not yet verified.
+- [ ] Review Supabase staging security warnings. Current advisor output reports leaked-password protection disabled and 27 authenticated-executable `SECURITY DEFINER` functions; inspect each function's ownership/auth checks before deciding whether any grant should change. Do not blanket-revoke.
+- [ ] PR #37 review/merge decision remains open; both PRs remain draft.
