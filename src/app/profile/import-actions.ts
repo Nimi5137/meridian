@@ -23,7 +23,7 @@ function normalizedEvidence(value: string): string {
 
 function hasSourceEvidence(sourceText: string, excerpt: string): boolean {
   const quote = normalizedEvidence(excerpt);
-  return quote.length >= 12 && normalizedEvidence(sourceText).includes(quote);
+  return quote.length >= 8 && normalizedEvidence(sourceText).includes(quote);
 }
 
 export async function extractProfile(form: FormData) {
