@@ -14,6 +14,7 @@ function integerSetting(env, name, fallback, min, max) {
  * Resolve an explicit evaluation run.
  * Groq is the default comparator whenever its key is present; Qwen can be
  * selected alone or alongside Groq with AI_EVAL_MODELS=qwen,groq.
+ * @param {Record<string, string | undefined>} [env]
  */
 export function resolveEvalConfig(env = process.env) {
   const qwenKey = env.DEEPINFRA_API_KEY?.trim();
