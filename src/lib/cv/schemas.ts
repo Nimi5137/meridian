@@ -4,7 +4,7 @@ export const extractionFields = ['full_name','headline','location','summary','sk
 
 const evidenceExcerpt = z.string().trim().min(1).max(800);
 const confidence = z.number().min(0).max(1);
-const isoDateOrEmpty = z.string().regex(/^(?:|\\d{4}-\\d{2}-\\d{2})$/);
+const isoDateOrEmpty = z.union([z.literal(''), z.iso.date()]);
 
 export const extractedCareerEntrySchema = z.object({
   kind: z.enum(['experience','education','project','certification','volunteering','award','publication']),
@@ -78,7 +78,7 @@ export function isEvidenceExcerptGrounded(sourceText: string, excerpt: string): 
   const normalize = (value: string) => value
     .replace(/<[^>]*>/g, ' ')
     .normalize('NFKC')
-    .replace(/\\s+/g, ' ')
+    .replace(/\s+/g, ' ')
     .trim()
     .toLocaleLowerCase();
   const normalizedExcerpt = normalize(excerpt);
