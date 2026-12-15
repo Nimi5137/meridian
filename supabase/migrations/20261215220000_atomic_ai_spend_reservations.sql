@@ -24,6 +24,9 @@ create index if not exists ai_usage_observations_active_reservations_idx
   on public.ai_usage_observations(user_id, created_at, reservation_expires_at)
   where reserved_cost_usd > 0;
 
+create index if not exists ai_usage_observations_user_hourly_idx
+  on public.ai_usage_observations(user_id, created_at desc);
+
 create table if not exists public.ai_spend_policy (
   id smallint primary key default 1 check (id = 1),
   monthly_cap_usd numeric(12,6) not null default 15 check (monthly_cap_usd > 0),
@@ -43,34 +46,7 @@ alter table public.ai_spend_policy enable row level security;
 revoke all on public.ai_spend_policy from public, anon, authenticated;
 grant select, insert, update, delete on public.ai_spend_policy to service_role;
 grant select, insert, update on public.ai_usage_observations to service_role;
-grant select, insert, update on public.ai_rate_windows to service_role;
 grant select on public.active_ai_models to service_role;
-
--- Service-role helper for a user-specific hourly request limit. This replaces
--- auth.uid()-dependent rate checks inside service-role reservations.
-create or replace function public.consume_ai_request_for_user(p_user_id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  n integer;
-  slot timestamptz := date_trunc('hour', clock_timestamp());
-begin
-  if p_user_id is null then return false; end if;
-  insert into public.ai_rate_windows(user_id,window_start,requests)
-  values(p_user_id,slot,1)
-  on conflict(user_id,window_start)
-  do update set requests=public.ai_rate_windows.requests+1
-    where public.ai_rate_windows.requests < 10
-  returning requests into n;
-  return n is not null;
-end;
-$$;
-
-revoke all on function public.consume_ai_request_for_user(uuid) from public, anon, authenticated;
-grant execute on function public.consume_ai_request_for_user(uuid) to service_role;
 
 -- Internal atomic reservation implementation. The user-level advisory lock
 -- prevents two concurrent calls from both spending the same remaining budget.
@@ -93,6 +69,7 @@ declare
   output_price numeric(10,6);
   reservation numeric(12,6);
   used numeric(12,6);
+  requests_last_hour integer;
   month_start timestamptz;
   result uuid;
 begin
@@ -168,9 +145,11 @@ begin
     return null;
   end if;
 
-  if not public.consume_ai_request_for_user(p_user_id) then
-    return null;
-  end if;
+  -- The advisory lock above makes this count-and-insert rate check atomic.
+  select count(*) into requests_last_hour
+  from public.ai_usage_observations
+  where user_id=p_user_id and created_at >= clock_timestamp() - interval '1 hour';
+  if requests_last_hour >= 10 then return null; end if;
 
   insert into public.ai_usage_observations(
     user_id,task,provider,model,outcome,reserved_cost_usd,reservation_expires_at
