@@ -45,6 +45,16 @@ export interface ProactiveMatchingSummary {
   dryRun: boolean;
 }
 
+/** Proactive matching is off by default and cannot send alerts in dry-run mode. */
+export function resolveProactiveMatchingFlags(
+  env: Record<string, string | undefined> = process.env,
+): { enabled: boolean; dryRun: boolean } {
+  return {
+    enabled: env.PROACTIVE_MATCHING_ENABLED === '1',
+    dryRun: env.PROACTIVE_MATCHING_DRY_RUN !== '0',
+  };
+}
+
 /** Only high-confidence, fully assessed qualified opportunities trigger alerts. */
 export function shouldNotifyForProactiveMatch(
   result: Pick<EligibilityResult, 'eligibility' | 'fitScore' | 'confidenceScore' | 'extractionComplete'>,
@@ -303,7 +313,7 @@ export async function runProactiveMatching(
             });
             if (notification.inApp) summary.notified += 1;
           } else {
-            summary.notified += 1;
+            summary.wouldNotify += 1;
           }
         }
 
