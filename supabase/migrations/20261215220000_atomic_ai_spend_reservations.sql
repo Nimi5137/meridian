@@ -359,11 +359,31 @@ as $$
 declare uid uuid := auth.uid();
 begin
   if uid is null then return false; end if;
-  return public._finish_ai_usage_for_user(uid,p_id,p_success,p_input,p_output);
+  if p_success then
+    -- This compatibility signature is callable with a user JWT. Never trust
+    -- token counts supplied by that caller: charge the full maximum reserved
+    -- amount instead of allowing a forged zero-token completion.
+    declare policy_row public.ai_spend_policy%rowtype;
+    begin
+      select * into policy_row from public.ai_spend_policy where id=1 and active=true;
+      if not found then raise exception 'AI spend policy is unavailable'; end if;
+      return public._finish_ai_usage_for_user(
+        uid,p_id,true,
+        policy_row.max_input_tokens_per_request,
+        policy_row.max_output_tokens_per_request
+      );
+    end;
+  end if;
+  return public._finish_ai_usage_for_user(uid,p_id,false,null,null);
 end;
-$$;
+$;
 
-grant execute on function public.finish_ai_usage(uuid,boolean,integer,integer) to authenticated;
+revoke all on function public.begin_ai_usage(text,text,text) from public, anon;
+grant execute on function public.begin_ai_usage(text,text,text) to authenticated, service_role;
+revoke all on function public.finish_ai_usage(uuid,boolean,integer,integer) from public, anon;
+grant execute on function public.finish_ai_usage(uuid,boolean,integer,integer) to authenticated, service_role;
+revoke all on function public.user_ai_spend_usd(uuid,timestamptz) from public, anon;
+grant execute on function public.user_ai_spend_usd(uuid,timestamptz) to authenticated, service_role;
 
 -- The spend read includes active reservations so the preflight warning and
 -- the atomic reservation use the same accounting model.
