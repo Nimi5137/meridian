@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   resolveProactiveMatchingFlags,
   shouldNotifyForProactiveMatch,
-} from '../src/lib/jobs/proactive-matching';
+} from '../src/lib/jobs/proactive-matching-policy';
 
 describe('proactive matching launch controls', () => {
   it('is disabled by default and remains in dry-run mode', () => {
