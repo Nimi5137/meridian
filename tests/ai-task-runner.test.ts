@@ -83,6 +83,7 @@ describe('runAiTask (unstructured)', () => {
     expect(outcome.attempts).toBe(1);
     expect(m.generateWithFailover).toHaveBeenCalledWith(
       expect.anything(),
+      USER,
       'cv',
       { system: 's', prompt: 'p' },
       {},
@@ -186,6 +187,7 @@ describe('runAiStructuredTask', () => {
     expect(outcome.aiUsed).toBe(true);
     expect(m.generateStructuredWithFailover).toHaveBeenCalledWith(
       expect.anything(),
+      USER,
       'matching',
       { system: 's', prompt: 'p' },
       SCHEMA,
