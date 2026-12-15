@@ -34,6 +34,8 @@ export const documentClaimsSchema = z.object({
   })).max(20).default([]),
   licenses: z.array(z.string().min(1).max(120)).max(50).default([]),
   authorizations: z.array(z.string().min(2).max(60)).max(50).default([]),
+  /** Explicit statements the candidate personally attested in a manual edit. */
+  user_attested_claims: z.array(z.string().trim().min(12).max(800)).max(100).default([]),
   /** How factual assertions in this version were checked. */
   attestation: z.enum(['profile_derived','user_confirmed']).optional(),
 });
@@ -47,12 +49,33 @@ export const EMPTY_CLAIMS: DocumentClaims = {
   languages: [],
   licenses: [],
   authorizations: [],
+  user_attested_claims: [],
 };
 
-/** Coerce arbitrary input into a validated claim set (defaulting to empty). */
+/** Invalid claim metadata is a data-integrity failure, never an empty safe ledger. */
 export function parseDocumentClaims(input: unknown): DocumentClaims {
-  const parsed = documentClaimsSchema.safeParse(input ?? EMPTY_CLAIMS);
-  return parsed.success ? parsed.data : { ...EMPTY_CLAIMS };
+  const parsed = documentClaimsSchema.safeParse(input);
+  if (!parsed.success) throw new Error('Document claim metadata is invalid.');
+  return parsed.data;
+}
+
+function normalizeClaimText(value: string): string {
+  return value.normalize('NFKC').replace(/\\s+/g, ' ').trim().toLocaleLowerCase();
+}
+
+/** Require every manually attested claim to appear in the exact saved document text. */
+export function validateUserAttestedClaims(content: string, claims: DocumentClaims): string[] {
+  const violations: string[] = [];
+  const documentText = normalizeClaimText(content);
+  const normalized = claims.user_attested_claims.map(normalizeClaimText);
+  if (normalized.length === 0) violations.push('Manual document has no itemized factual-claim attestations.');
+  if (new Set(normalized).size !== normalized.length) violations.push('Manual document contains duplicate claim attestations.');
+  for (const claim of normalized) {
+    if (claim.length < 12 || !documentText.includes(claim)) {
+      violations.push('An attested claim is missing from the saved document text.');
+    }
+  }
+  return violations;
 }
 
 // =============================================================================
@@ -236,7 +259,7 @@ export async function approveDocumentVersion(
 ): Promise<'approved' | 'claims_mismatch' | 'stale_version' | 'not_found' | 'invalid'> {
   const { data, error } = await db
     .from('application_documents')
-    .select('claims_json,version_number,provider,model')
+    .select('claims_json,content,version_number,provider,model')
     .eq('id', documentId)
     .eq('user_id', userId)
     .single();
@@ -250,7 +273,8 @@ export async function approveDocumentVersion(
   const claims = parsedClaims.data;
   // Manual versions are explicitly attested by the candidate at save time.
   // Older manual versions without this marker cannot be approved.
-  if ((data.provider === 'manual' || data.model === 'manual') && claims.attestation !== 'user_confirmed') {
+  if ((data.provider === 'manual' || data.model === 'manual') &&
+      (claims.attestation !== 'user_confirmed' || validateUserAttestedClaims(data.content ?? '', claims).length > 0)) {
     return 'claims_mismatch';
   }
   const violations = validateClaimsAgainstEvidence(claims, evidence);
