@@ -359,6 +359,36 @@ begin
 end;
 $$;
 
+create or replace function public.user_ai_spend_usd(p_user_id uuid,p_since timestamptz)
+returns numeric
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare total numeric(12,6);
+begin
+  if p_user_id is null then raise exception 'User id is required'; end if;
+  if auth.role() is distinct from 'service_role' and auth.uid() is distinct from p_user_id then
+    raise exception 'Not authorized to read another user spend ledger';
+  end if;
+  select coalesce(sum(
+    case
+      when outcome='provider_completed' then coalesce(estimated_cost_usd,0)
+      when outcome in ('pending','provider_failed')
+        and reservation_expires_at > clock_timestamp() then reserved_cost_usd
+      else 0
+    end
+  ),0)
+  into total
+  from public.ai_usage_observations
+  where user_id=p_user_id and (p_since is null or created_at >= p_since);
+  return round(total,6);
+end;
+$;
+
+revoke all on function public.user_ai_spend_usd(uuid,timestamptz) from public, anon;
+grant execute on function public.user_ai_spend_usd(uuid,timestamptz) to authenticated, service_role;
+
 create or replace function public.user_ai_quota_status(p_user_id uuid,p_since timestamptz)
 returns jsonb
 language plpgsql
