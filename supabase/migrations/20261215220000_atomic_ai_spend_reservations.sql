@@ -42,6 +42,8 @@ on conflict (id) do nothing;
 alter table public.ai_spend_policy enable row level security;
 revoke all on public.ai_spend_policy from public, anon, authenticated;
 grant select, insert, update, delete on public.ai_spend_policy to service_role;
+grant select, insert, update on public.ai_usage_observations to service_role;
+grant select, insert, update on public.ai_rate_windows to service_role;
 
 -- Service-role helper for a user-specific hourly request limit. This replaces
 -- auth.uid()-dependent rate checks inside service-role reservations.
