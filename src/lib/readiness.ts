@@ -5,7 +5,7 @@ export function readiness(env:Record<string,string|undefined>=process.env):Integ
  const spec:[string,string,boolean,string[],boolean][]=[
  ['Supabase','Database, authentication and storage',true,['NEXT_PUBLIC_SUPABASE_URL','NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY'],true],
  ['Groq','AI text generation',false,['GROQ_API_KEY','GROQ_MODEL'],true],['OpenAI','AI text generation',false,['OPENAI_API_KEY','OPENAI_MODEL'],true],['Anthropic','AI text generation',false,['ANTHROPIC_API_KEY','ANTHROPIC_MODEL'],true],['Google AI','AI text generation',false,['GOOGLE_API_KEY','GOOGLE_MODEL'],true],
- ['Stripe','Subscriptions and billing',false,['STRIPE_SECRET_KEY','STRIPE_WEBHOOK_SECRET','SUPABASE_SERVICE_ROLE_KEY','NEXT_PUBLIC_APP_URL'],true],
+ ['Stripe','Subscriptions and billing',env.PUBLIC_LAUNCH_ENABLED==='1',['STRIPE_SECRET_KEY','STRIPE_WEBHOOK_SECRET','SUPABASE_SERVICE_ROLE_KEY','NEXT_PUBLIC_APP_URL'],true],
  ['Job ingestion worker','Scheduled source imports',true,['SUPABASE_SERVICE_ROLE_KEY','NEXT_PUBLIC_SUPABASE_URL'],true],
  ['CV malware scanner','App upload and extraction require a ClamAV Unix socket',true,['CV_SCANNER_SOCKET'],true],
  ['CV parser service','CV extraction requires a separately isolated parser Unix socket',true,['CV_PARSER_SOCKET'],true],
