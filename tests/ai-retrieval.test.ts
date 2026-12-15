@@ -3,16 +3,17 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 vi.mock('server-only', () => ({}));
 
-const runOperation = vi.fn(async (_db: unknown, _userId: string, operation: () => Promise<unknown>) => operation());
-vi.mock('../src/lib/ai/task-runner', () => ({ runAiOperation: runOperation }));
-
-const trackOperation = vi.fn(async (
-  _db: unknown,
-  _task: string,
-  _config: unknown,
-  operation: () => Promise<{ value: unknown; inputTokens: number; outputTokens: number }>,
-) => (await operation()).value);
-vi.mock('../src/lib/ai/usage', () => ({ trackedAiOperation: trackOperation }));
+const mocks = vi.hoisted(() => ({
+  runOperation: vi.fn(async (_db: unknown, _userId: string, operation: () => Promise<unknown>) => operation()),
+  trackOperation: vi.fn(async (
+    _db: unknown,
+    _task: string,
+    _config: unknown,
+    operation: () => Promise<{ value: unknown; inputTokens: number; outputTokens: number }>,
+  ) => (await operation()).value),
+}));
+vi.mock('../src/lib/ai/task-runner', () => ({ runAiOperation: mocks.runOperation }));
+vi.mock('../src/lib/ai/usage', () => ({ trackedAiOperation: mocks.trackOperation }));
 
 import { embedTexts, rerankDocuments } from '../src/lib/ai/retrieval';
 
@@ -26,8 +27,8 @@ beforeEach(() => {
   process.env.AI_RERANKER_BASE_URL = 'https://rerank.example/v1';
   process.env.AI_RERANKER_API_KEY = 'test-secret';
   vi.stubGlobal('fetch', vi.fn());
-  runOperation.mockClear();
-  trackOperation.mockClear();
+  mocks.runOperation.mockClear();
+  mocks.trackOperation.mockClear();
 });
 afterEach(() => {
   delete process.env.AI_EMBEDDING_MODEL;
@@ -56,7 +57,7 @@ describe('open-model retrieval adapters', () => {
     expect(result[1][0]).toBeCloseTo(0, 6);
     expect(result[1][1]).toBeCloseTo(1, 6);
     expect(fetcher.mock.calls[0][0]).toBe('https://vectors.example/v1/embeddings');
-    expect(trackOperation).toHaveBeenCalledWith(
+    expect(mocks.trackOperation).toHaveBeenCalledWith(
       db,
       'matching',
       { provider: 'openai', model: 'Qwen/Qwen3-Embedding-4B' },
