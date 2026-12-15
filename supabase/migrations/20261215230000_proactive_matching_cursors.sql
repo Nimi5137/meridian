@@ -97,6 +97,58 @@ $$;
 revoke all on function public.claim_proactive_match_users(integer,integer) from public, anon, authenticated;
 grant execute on function public.claim_proactive_match_users(integer,integer) to service_role;
 
+create or replace function public.get_proactive_matching_jobs(
+  p_since timestamptz,
+  p_last_job_id uuid default null,
+  p_limit integer default 100
+)
+returns table (
+  id uuid,
+  title text,
+  company text,
+  location text,
+  source text,
+  description text,
+  discovered_at timestamptz,
+  last_verified_at timestamptz,
+  listing_snapshot_hash text
+)
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  page_size integer := least(greatest(coalesce(p_limit,100),1),200);
+begin
+  if auth.role() is distinct from 'service_role' then
+    raise exception 'Service role required';
+  end if;
+
+  return query
+  select j.id,j.title,j.company,j.location,j.source,j.description,
+         j.discovered_at,j.last_verified_at,j.listing_snapshot_hash
+  from public.jobs j
+  where j.active=true
+    and j.last_verified_at is not null
+    and j.listing_snapshot_hash is not null
+    and (
+      (p_last_job_id is null and j.discovered_at >= coalesce(p_since,clock_timestamp()-interval '7 days'))
+      or (
+        p_last_job_id is not null
+        and (
+          j.discovered_at > p_since
+          or (j.discovered_at = p_since and j.id > p_last_job_id)
+        )
+      )
+    )
+  order by j.discovered_at,j.id
+  limit page_size;
+end;
+$;
+
+revoke all on function public.get_proactive_matching_jobs(timestamptz,uuid,integer) from public, anon, authenticated;
+grant execute on function public.get_proactive_matching_jobs(timestamptz,uuid,integer) to service_role;
+
 create or replace function public.finish_proactive_match_user(
   p_user_id uuid,
   p_lease_token uuid,
