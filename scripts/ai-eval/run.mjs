@@ -268,7 +268,7 @@ for (const item of report.generated) {
   if (item.costUsd == null) aggregate.costAvailable = false;
   else aggregate.costUsd += item.costUsd;
   if (item.evaluation?.jsonValid) aggregate.jsonValid += 1;
-  if (item.evaluation?.jsonValid && item.evaluation?.keysValid !== false) aggregate.schemaValid += 1;
+  if (item.evaluation?.keysValid === true) aggregate.schemaValid += 1;
   aggregate.expectedFound += item.evaluation?.expectedSkillsFound ?? item.evaluation?.expectedPhrasesFound ?? 0;
   aggregate.expectedTotal += item.evaluation?.expectedSkillsTotal ?? item.evaluation?.expectedPhrasesTotal ?? 0;
   aggregate.unsupportedSkills += item.evaluation?.unsupportedSkills?.length ?? 0;
