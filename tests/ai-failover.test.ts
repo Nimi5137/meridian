@@ -115,6 +115,29 @@ describe('AI provider chain resolution', () => {
     expect(chain[0]).toMatchObject({ provider: 'groq', model: 'groq-dev-fallback' });
   });
 
+  it('scopes task model overrides to their selected provider and carries custom endpoints', () => {
+    const chain = providerChain('career', {
+      AI_DEFAULT_PROVIDER: 'groq',
+      AI_DEFAULT_MODEL: 'global-default',
+      AI_CAREER_PROVIDER: 'openai',
+      AI_CAREER_MODEL: 'Qwen/Qwen4-35B-A3B',
+      AI_CAREER_BASE_URL: 'https://private-inference.example/v1',
+      AI_HIGH_TIER: 'groq',
+      AI_MID_TIER: 'openai',
+      GROQ_API_KEY: groqKey,
+      GROQ_MODEL: 'groq-fallback-model',
+      OPENAI_API_KEY: openaiKey,
+      OPENAI_MODEL: 'openai-fallback-model',
+    });
+    expect(chain).toHaveLength(2);
+    expect(chain[0]).toMatchObject({ provider: 'groq', model: 'groq-fallback-model' });
+    expect(chain[1]).toMatchObject({
+      provider: 'openai',
+      model: 'Qwen/Qwen4-35B-A3B',
+      baseUrl: 'https://private-inference.example/v1',
+    });
+  });
+
   it('throws via generateWithFailover when no provider is configured', async () => {
     await expect(generateWithFailover(dbWith(), 'matching', { system: 's', prompt: 'p' })).rejects.toThrow('No AI provider is configured');
   });
