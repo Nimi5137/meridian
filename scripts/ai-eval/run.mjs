@@ -3,6 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { cvCases, jobCases, retrievalCases } from './fixtures.mjs';
 import { postJsonWithRetry, resolveEvalConfig } from './provider.mjs';
+import { cvExtractionSchema, centralJobIntelligenceSchema } from './schemas.mjs';
 
 const evalConfig = resolveEvalConfig();
 const reportPath = resolve(process.env.AI_EVAL_REPORT || 'artifacts/ai-eval-report.json');
@@ -44,14 +45,14 @@ async function postJson(url, key, body) {
   });
 }
 
-async function chat(model, { system, prompt, structured = false, reasoning = model.reasoning_effort }) {
+async function chat(model, { system, prompt, structuredSchema, schemaName = 'meridian_ai_eval', reasoning = model.reasoning_effort }) {
   const started = clock();
   const data = await postJson(`${model.base}/chat/completions`, model.key, {
     model: model.model,
     messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }],
     max_tokens: 1800,
     temperature: 0.1,
-    ...(structured ? { response_format: { type: 'json_object' } } : {}),
+    ...(structuredSchema ? { response_format: { type: 'json_schema', json_schema: { name: schemaName, strict: true, schema: structuredSchema } } } : {}),
     ...(reasoning ? { reasoning_effort: reasoning } : {}),
   });
   const choice = data.choices?.[0];
@@ -112,15 +113,24 @@ function scoreJob(output, fixture) {
   if (!parsed.ok) return { jsonValid: false, keysValid: false, groundedQuotes: 0, quotesTotal: null };
   const value = parsed.value;
   const requirements = Array.isArray(value.requirements) ? value.requirements : [];
-  const keysValid = typeof value.summary === 'string'
-    && typeof value.job_family === 'string'
-    && Array.isArray(value.industry_tags)
-    && typeof value.seniority === 'string'
-    && typeof value.workplace_arrangement === 'string'
-    && typeof value.employment_type === 'string'
-    && Array.isArray(value.skills)
-    && Array.isArray(value.requirements)
-    && typeof value.jobCoverageConfidence === 'number';
+  const validCategories = new Set(['skill', 'experience', 'responsibility', 'education', 'license', 'language', 'location', 'work_preference', 'employment_type', 'compensation', 'industry', 'seniority', 'constraint', 'other']);
+  const keysValid = typeof value.summary === 'string' && value.summary.length <= 400
+    && typeof value.job_family === 'string' && value.job_family.length <= 120
+    && Array.isArray(value.industry_tags) && value.industry_tags.length <= 6 && value.industry_tags.every((tag) => typeof tag === 'string' && tag.length <= 80)
+    && ['entry_level', 'graduate', 'experienced', 'senior', 'executive', 'unknown'].includes(value.seniority)
+    && ['remote', 'hybrid', 'on_site', 'unknown'].includes(value.workplace_arrangement)
+    && ['full_time', 'part_time', 'contract', 'temporary', 'internship', 'apprenticeship', 'casual', 'unknown'].includes(value.employment_type)
+    && Array.isArray(value.skills) && value.skills.length <= 20 && value.skills.every((skill) => typeof skill === 'string' && skill.length <= 120)
+    && Array.isArray(value.requirements) && requirements.length <= 8 && requirements.every((item) =>
+      item && typeof item.text === 'string' && item.text.length >= 2 && item.text.length <= 300
+      && typeof item.category === 'string' && item.category.length >= 2 && item.category.length <= 40
+      && validCategories.has(item.category)
+      && typeof item.mandatory === 'boolean'
+      && Number.isInteger(item.importance) && item.importance >= 1 && item.importance <= 5
+      && typeof item.quote === 'string' && item.quote.length >= 2 && item.quote.length <= 200
+      && typeof item.context === 'string' && item.context.length <= 150)
+    && typeof value.jobCoverageConfidence === 'number' && value.jobCoverageConfidence >= 0 && value.jobCoverageConfidence <= 1
+    && Object.keys(value).every((key) => Object.hasOwn(centralJobIntelligenceSchema.properties, key));
   const grounded = requirements.filter((item) => typeof item.quote === 'string' && contains(fixture.description, item.quote)).length;
   return {
     jsonValid: true,
@@ -144,7 +154,8 @@ for (const model of models) {
       const output = await chat(model, {
         system: cvSystem,
         prompt: `Extract this CV. Language: ${fixture.language}.\nCV:\n${fixture.cv}`,
-        structured: true,
+        structuredSchema: cvExtractionSchema,
+        schemaName: 'meridian_cv_extraction',
       });
       report.generated.push({ model: model.name, task: 'cv_extraction', language: fixture.language, ...output, evaluation: scoreCv(output, fixture) });
     } catch (error) {
@@ -157,7 +168,8 @@ for (const model of models) {
       const output = await chat(model, {
         system: jobSystem,
         prompt: `Analyze this job description. Language: ${fixture.language}.\nJOB:\n${fixture.description}`,
-        structured: true,
+        structuredSchema: centralJobIntelligenceSchema,
+        schemaName: 'meridian_central_job_intelligence',
       });
       report.generated.push({ model: model.name, task: 'job_extraction', language: fixture.language, ...output, evaluation: scoreJob(output, fixture) });
     } catch (error) {
