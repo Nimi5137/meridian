@@ -132,8 +132,8 @@ export async function setNotificationPreferences(
 }
 
 /**
- * Deliver a notification: always writes the in-app row, and additionally
- * sends email when a provider is configured and the user has enabled the
+ * Deliver a notification: writes an in-app row unless the caller requests strict preference enforcement, and can also
+ * send email when a provider is configured and the user has enabled the
  * matching preference. Never throws.
  */
 export async function notifyUser(
