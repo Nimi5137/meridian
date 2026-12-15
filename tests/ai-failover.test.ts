@@ -18,6 +18,11 @@ vi.mock('../src/lib/ai/usage', () => ({
 const generateMock = vi.fn();
 vi.mock('../src/lib/ai/service', () => {
   return {
+    resolveProviderApiKey: vi.fn((provider: string, baseUrl: string | undefined, env: Record<string, string | undefined>, taskKeyNames: string[] = []) => {
+      for (const name of taskKeyNames) if (env[name]?.trim()) return env[name]?.trim();
+      if (provider === 'openai' && baseUrl?.includes('api.deepinfra.com')) return env.DEEPINFRA_API_KEY?.trim() || env.OPENAI_API_KEY?.trim();
+      return env[provider.toUpperCase() + '_API_KEY']?.trim();
+    }),
     resolveOpenAiCompatibleRequestOptions: vi.fn((task: string, model: string) => ({
       timeoutMs: 90_000,
       ...(model === 'Qwen/Qwen4-35B-A3B' ? { extraBody: { reasoning_effort: task === 'career' ? 'high' : 'low' } } : {}),

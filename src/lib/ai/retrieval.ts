@@ -196,18 +196,41 @@ export async function rerankDocuments<T extends RerankDocument>(
  return runAiOperation(db,userId,()=>trackedAiOperation(
   db,'matching',{provider:config.provider,model:config.model},
   async()=>{
+   if(config.endpointUrl) {
+    // DeepInfra's Qwen3 API accepts query/document arrays and returns a scores vector.
+    const raw=await postJson(config,'rerank',{
+     queries:[query],documents:documents.map(item=>item.text),
+     instruction:'Given a candidate career profile, rank job descriptions by relevance to the candidate’s confirmed skills, experience, seniority and stated preferences. Do not infer missing qualifications.',
+    },config.endpointUrl);
+    const parsed=z.object({scores:z.array(z.number().finite()).min(1),usage:z.unknown().optional()}).safeParse(raw);
+    if(!parsed.success||parsed.data.scores.length!==documents.length)throw new Error('Reranker returned an incomplete or invalid score vector.');
+    const ranked=parsed.data.scores.map((score,index)=>({document:documents[index],score})).sort((a,b)=>b.score-a.score).slice(0,topN);
+    // DeepInfra's scores-only endpoint omits token usage. This estimate is for
+    // quota telemetry only and is not provider-billed token evidence.
+    const estimatedTokens=Math.ceil((query.length+documents.reduce((sum,item)=>sum+item.text.length,0))/3);
+    const inputTokens=parsed.data.usage==null?estimatedTokens:measuredInputTokens(parsed.data.usage);
+    return {value:ranked,inputTokens,outputTokens:0};
+   }
+
+   // Retain the generic /rerank contract for other OpenAI-compatible servers.
    const raw=await postJson(config,'rerank',{
-    queries:[query],documents:documents.map(item=>item.text),
-    instruction:'Given a candidate career profile, rank job descriptions by relevance to the candidate’s confirmed skills, experience, seniority and stated preferences. Do not infer missing qualifications.',
-   },config.endpointUrl);
-   const parsed=z.object({scores:z.array(z.number().finite()).min(1),usage:z.unknown().optional()}).safeParse(raw);
-   if(!parsed.success||parsed.data.scores.length!==documents.length)throw new Error('Reranker returned an incomplete or invalid score vector.');
-   const ranked=parsed.data.scores.map((score,index)=>({document:documents[index],score})).sort((a,b)=>b.score-a.score).slice(0,topN);
-   // DeepInfra's scores-only endpoint omits token usage. This estimate is for
-   // quota telemetry only and is not provider-billed token evidence.
-   const estimatedTokens=Math.ceil((query.length+documents.reduce((sum,item)=>sum+item.text.length,0))/3);
-   const inputTokens=parsed.data.usage==null?estimatedTokens:measuredInputTokens(parsed.data.usage);
-   return {value:ranked,inputTokens,outputTokens:0};
+    model:config.model,query,documents:documents.map(item=>item.text),top_n:topN,return_documents:false,
+   });
+   const parsed=z.object({
+    results:z.array(z.object({index:z.number().int(),relevance_score:z.number().finite()})).min(1),
+    usage:z.unknown(),
+   }).safeParse(raw);
+   if(!parsed.success)throw new Error('Reranker returned an invalid result list.');
+   const seen=new Set<number>();
+   for(const item of parsed.data.results) {
+    if(item.index<0||item.index>=documents.length||seen.has(item.index)) {
+     throw new Error('Reranker returned duplicate or out-of-range document indices.');
+    }
+    seen.add(item.index);
+   }
+   const ranked=parsed.data.results.map(item=>({document:documents[item.index],score:item.relevance_score}))
+    .sort((a,b)=>b.score-a.score).slice(0,topN);
+   return {value:ranked,inputTokens:measuredInputTokens(parsed.data.usage),outputTokens:0};
   },
  ));
 }
