@@ -3,7 +3,7 @@ import { buildFeedProfileEvidence } from './feed-profile';
 import { assessEligibility, type EligibilityResult } from './eligibility';
 import { readCentralJobIntelligence, toEligibilityRequirements } from './central-job-intelligence';
 import { buildMatchResult, DETERMINISTIC_ONLY_ANALYSIS, matchResultSchema } from './match-result';
-import { notifyUser, notificationTemplates } from '@/lib/notifications/notifier';
+import { notifyUser, notificationTemplates } from '../notifications/notifier';
 
 type ClaimedCursor = {
   user_id: string;
@@ -45,9 +45,12 @@ export interface ProactiveMatchingSummary {
   dryRun: boolean;
 }
 
-/** Proactive matching is off by default and cannot send alerts in dry-run mode. */
+/**
+ * Proactive matching is off by default and cannot send alerts in dry-run mode.
+ * @param {Record<string, string | undefined>} [env]
+ */
 export function resolveProactiveMatchingFlags(
-  env: Record<string, string | undefined> = process.env,
+  env = process.env,
 ): { enabled: boolean; dryRun: boolean } {
   return {
     enabled: env.PROACTIVE_MATCHING_ENABLED === '1',
