@@ -275,3 +275,31 @@ export async function runAiStructuredTask<T>(
 
 /** Re-export for callers that want to record cost without re-importing. */
 export { estimateCostUsd };
+
+
+/**
+ * Enforce the standard user entitlement and spend gate for non-generation
+ * operations such as embeddings or reranking. The callback must also use
+ * trackedAiOperation so provider usage is committed before results are used.
+ */
+export async function runAiOperation<T>(
+ db:SupabaseClient,
+ userId:string,
+ operation:()=>Promise<T>,
+ options:RunAiTaskOptions={},
+):Promise<T> {
+ const quota:QuotaStatus=options.skipSpendCapCheck
+  ? {spentUsd:0,capUsd:DEFAULT_MONTHLY_CAP_USD,ratio:0,exceeded:false,warned:false}
+  : await checkAndAlertQuota(db,userId);
+ if(quota.exceeded) throw new AiSpendCapError(quota);
+ if(!options.skipAccessCheck) {
+  let access=false;
+  try { access=await hasAiAccess(db,userId); } catch { access=false; }
+  if(!access) {
+   const err=new Error('AI access is not available for this user.');
+   (err as Error & {name:string}).name='AiAccessError';
+   throw err;
+  }
+ }
+ return operation();
+}

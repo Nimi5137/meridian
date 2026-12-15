@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { aiForTask, generateStructured } from '../ai/service';
+import { aiForTask, aiForProvider, generateStructured } from '../ai/service';
 import { contentHash } from './enrichment';
 import { assertAiEnrichmentAllowed } from './ai-policy';
 import type { ExtractedRequirement, QualificationCategory } from './match';
@@ -259,7 +259,6 @@ export async function ensureCentralJobIntelligence(db: SupabaseClient, job: {
   }
 
   try {
-    const config = aiForTask('extraction');
     // Keep requests within the GPT-OSS free-tier token budget. Retain both the
     // opening context and closing qualifications section for long listings.
     const maxDescriptionChars = 8_000;
@@ -267,18 +266,24 @@ export async function ensureCentralJobIntelligence(db: SupabaseClient, job: {
     const descriptionExcerpt = wasTruncated
       ? `${cleanDescription.slice(0, maxDescriptionChars / 2)}\\n\\n[Middle of listing omitted for extraction budget]\\n\\n${cleanDescription.slice(-maxDescriptionChars / 2)}`
       : cleanDescription;
-    const output = await generateStructured(
-      config.adapter,
-      {
-        system: SYSTEM_PROMPT,
-        prompt: `JOB TITLE: ${job.title}\\nEMPLOYER: ${job.company}\\nLOCATION: ${job.location}\\nSOURCE DESCRIPTION EXCERPT:\\n${descriptionExcerpt}`,
-        maxTokens: 1_400,
-        maxAttempts: 3,
-        retryBaseMs: 15_000,
-        schemaName: 'central_job_intelligence',
-      },
-      centralJobIntelligenceSchema,
-    );
+    const request = {
+      system: SYSTEM_PROMPT,
+      prompt: `JOB TITLE: ${job.title}\\nEMPLOYER: ${job.company}\\nLOCATION: ${job.location}\\nSOURCE DESCRIPTION EXCERPT:\\n${descriptionExcerpt}`,
+      maxTokens: 1_400,
+      maxAttempts: 3,
+      retryBaseMs: 15_000,
+      schemaName: 'central_job_intelligence',
+    };
+    let config = aiForTask('extraction');
+    let output: Awaited<ReturnType<typeof generateStructured<CentralJobIntelligence>>>;
+    try {
+      output = await generateStructured(config.adapter, request, centralJobIntelligenceSchema);
+    } catch {
+      if (config.provider === 'groq') throw new Error('Primary Groq job extraction failed.');
+      const fallback = aiForProvider('groq');
+      output = await generateStructured(fallback.adapter, request, centralJobIntelligenceSchema);
+      config = fallback;
+    }
 
     const value = normalizeStoredCategories(centralJobIntelligenceSchema.parse(output.value));
     const groundedRequirements = value.requirements.filter((item) =>

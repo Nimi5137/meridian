@@ -42,19 +42,32 @@ A user can:
 
 ## 2. Current baseline
 
-The audit and Phase 1 integrity work is on PR #37, branch `audit/meridian-full-audit-fixes-2026-12-14`, targeting `ui/magicpath-dashboard-integration`. Latest validation is GitHub Actions run **49388087416**: lint passed, **148 test files / 2,238 tests passed**, production build passed, TypeScript passed, high-severity dependency audit passed and the isolated CV parser container build passed.
+The Phase 1 integrity hardening and profile-provenance work is on [PR #37](https://github.com/Nimi5137/meridian/pull/37), branch `audit/meridian-full-audit-fixes-2026-12-14`, targeting `ui/magicpath-dashboard-integration`. Its recorded CI validation passed lint, 149 test files / 2,242 tests, production build, TypeScript, high-severity dependency audit and the isolated CV parser container build. PR #37 remains draft and unmerged.
 
-The PR remains a draft and has not been merged or deployed. The additive migrations `20261214180000_meridian_integrity_hardening.sql`, `20261214190000_career_entry_provenance.sql`, `20261214200000_profile_field_provenance.sql`, `20261214210000_confirm_core_profile_fields.sql`, `20261214220000_confirm_structured_profile_sections.sql`, `20261214230000_accept_language_profile_proposal.sql` and `20261215000000_job_match_content_freshness.sql` have **not** been applied to any database. Staging application and end-to-end verification are still release gates.
+### Database status — staging only
 
-Current product gaps:
+All seven additive PR #37 migrations were applied to the Meridian Staging Supabase project on 15 December 2026 using [guarded workflow run #24](https://github.com/Nimi5137/meridian/actions/runs/49640636802). The workflow validated the staging project reference, applied the seven pending migrations and checked migration history; a direct staging migration-history query confirmed all seven versions. The target was staging project `wtvjlrjjwpzfcttkrizu`.
+
+No production database was touched. This database migration does **not** mean the PR #37 application code has been deployed: the Railway `meridian-web` and `meridian-ai-worker` services are still running the existing `ui/magicpath-dashboard-integration` branch. Both latest deployments remain successful, and no Railway deployment was triggered by the migration or subsequent model-configuration work.
+
+The next Phase 0 gate is a reviewed staging application deployment of the PR #37 code, followed by authenticated end-to-end checks for RLS/RPCs, profile edits and provenance, matching freshness, Career Agent context and document preparation. That application release has not yet been performed.
+
+### AI provider and evaluation status
+
+[PR #38](https://github.com/Nimi5137/meridian/pull/38) remains draft and unmerged. It adds the OpenAI-compatible inference boundary, Qwen4/Qwen3 adapters, model-specific request controls and configurable task-level failover. Groq remains the first tier for current staging tests. Both Railway staging services now have the model-routing and Qwen retrieval configuration prepared, while `AI_QWEN_ENABLED=false` prevents Qwen text, embedding and reranker calls until DeepInfra is funded and explicitly enabled.
+
+A live synthetic staging attempt confirmed that DeepInfra returned HTTP 402 for the Qwen text, embedding and reranker requests because the account had no positive inference balance. Groq completed most CV/job extraction cases but hit provider rate limits on two cases. The benchmark was therefore not a valid Qwen-versus-Groq comparison. The PR #38 evaluation runner has been updated to default to Groq, require Meridian's strict extraction schemas, retry bounded transient/rate-limit failures, and fail the run when schema/factual acceptance checks do not pass. Its latest CI run is still in progress at the time of this update.
+
+### Current product gaps
+
 - Career Agent profile proposals are still language-only; a general structured fact proposal/review pipeline is not built.
 - CV extraction and review still cover only five scalar fields, not structured experience, education, qualifications and language facts.
-- Profile provenance foundations are implemented in code and migrations but are not yet deployed or verified against staging.
+- Profile provenance foundations are in the PR #37 branch and the additive schema changes are applied to staging, but the corresponding application code is not yet deployed and end-to-end verified there.
 - The opportunity feed still loads the full active inventory into application memory; database pagination and scalable ranking remain unfinished.
 - Per-user matching is still mostly request-time work; there is no complete persistent proactive matching/notification loop.
 - Actual source coverage depends on enabled adapters, board configuration, credentials and data-use approvals.
 - Billing still needs complete plan-level entitlements and atomic spend reservations.
-- No verified end-to-end public-user journey has been demonstrated on staging after these migrations.
+- No verified end-to-end public-user journey has been demonstrated on staging using the PR #37 application code after the migrations.
 
 ---
 
@@ -448,4 +461,14 @@ Do not optimise only for number of jobs or generated documents. Optimise for rel
 - [x] Explicit confirmation RPCs now preserve original `unknown`, `cv_import` or `conversation_proposal` source metadata while recording candidate acceptance; they no longer rewrite source to `manual`.
 - [x] Saved match snapshots require profile version and generated listing snapshot equality; timestamp equality is additionally required when the source provides `last_verified_at`.
 - [ ] PR #37 review/merge decision remains open; PR remains draft.
-- [ ] Apply all additive migrations to staging only and run the RLS/RPC/profile/matching/application smoke suite. No database has been changed by this work.
+- [x] Applied all seven PR #37 additive migrations to Meridian Staging only via guarded workflow run [#24](https://github.com/Nimi5137/meridian/actions/runs/49640636802); direct migration-history verification confirms versions `20261214180000` through `20261215000000` are recorded. Production was not touched.
+- [ ] Deploy the reviewed PR #37 application code to Railway staging; the web and worker services still run `ui/magicpath-dashboard-integration`. Then run authenticated two-user RLS/RPC, profile provenance, matching freshness, Career Agent and document-preparation smoke tests.
+- [ ] Apply PR #38's Qwen pricing seed through the guarded staging migration workflow. Staging currently has no Qwen rows in `ai_model_configs`; Qwen stays disabled. DeepInfra returned HTTP 402 in the earlier synthetic test because the account had no positive inference balance.
+- [x] Prepared Groq-first / Qwen-secondary model-routing variables on both Railway staging services with deploys skipped; `AI_QWEN_ENABLED=false` remains set.
+- [x] PR #38 evaluation runner now defaults to Groq, uses strict production extraction schemas, bounded transient/rate-limit retries, factual/schema scoring and fails the run on provider or quality failures.
+- [ ] PR #38 CI must be green on its current head. Run `49647246149` passed lint, all tests and production build but failed typecheck due the test env parameter type; corrected with commit `0a3c5f79ae7c1e71b035c622b3546ff747807a33`, whose CI result is not yet verified.
+- [x] Statically reviewed all seven PR #37 migration files. The conversation deduplication re-parents messages to the oldest conversation before deleting duplicate conversation rows; the remaining changes are additive columns, constraints, indexes, guards and versioned RPCs. This is code review, not a substitute for the authenticated staging smoke suite.
+- [x] Verified production migration history does not contain any of the seven PR #37 versions.
+- [x] Supabase staging issue scan reports no critical findings. Warning-level findings remain: leaked-password protection is disabled, and 27 public-schema `SECURITY DEFINER` functions are executable by `authenticated`. These need function-by-function review; one checked worker-only function (`resolve_ingestion_dead_letter`) is already not executable by `authenticated`. Do not blanket-revoke or treat the warning count as 27 confirmed vulnerabilities.
+- [ ] Enable leaked-password protection after an owner-reviewed Auth configuration change. Complete the remaining `SECURITY DEFINER` function-by-function review and record intended callers/authorization predicates.
+- [ ] PR #37 review/merge decision remains open; both PRs remain draft.

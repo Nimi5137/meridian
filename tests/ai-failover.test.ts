@@ -18,6 +18,16 @@ vi.mock('../src/lib/ai/usage', () => ({
 const generateMock = vi.fn();
 vi.mock('../src/lib/ai/service', () => {
   return {
+    isQwenModel: vi.fn((model: string) => /^Qwen\//i.test(model.trim())),
+    resolveProviderApiKey: vi.fn((provider: string, baseUrl: string | undefined, env: Record<string, string | undefined>, taskKeyNames: string[] = []) => {
+      for (const name of taskKeyNames) if (env[name]?.trim()) return env[name]?.trim();
+      if (provider === 'openai' && baseUrl?.includes('api.deepinfra.com')) return env.DEEPINFRA_API_KEY?.trim() || env.OPENAI_API_KEY?.trim();
+      return env[provider.toUpperCase() + '_API_KEY']?.trim();
+    }),
+    resolveOpenAiCompatibleRequestOptions: vi.fn((task: string, model: string) => ({
+      timeoutMs: 90_000,
+      ...(model === 'Qwen/Qwen4-35B-A3B' ? { extraBody: { reasoning_effort: task === 'career' ? 'high' : 'low' } } : {}),
+    })),
     HttpAdapter: class {
       capabilities = { text: true, structured: true, streaming: false, tools: false, vision: false, embeddings: false };
       constructor(public config: { provider: string; model: string; key: string }) {}
@@ -113,6 +123,57 @@ describe('AI provider chain resolution', () => {
     });
     expect(chain).toHaveLength(1);
     expect(chain[0]).toMatchObject({ provider: 'groq', model: 'groq-dev-fallback' });
+  });
+
+  it('scopes task model overrides to their selected provider and carries custom endpoints', () => {
+    const chain = providerChain('career', {
+      AI_DEFAULT_PROVIDER: 'groq',
+      AI_DEFAULT_MODEL: 'global-default',
+      AI_CAREER_PROVIDER: 'openai',
+      AI_CAREER_MODEL: 'Qwen/Qwen4-35B-A3B',
+      AI_CAREER_BASE_URL: 'https://private-inference.example/v1',
+      AI_QWEN_ENABLED: 'true',
+      AI_HIGH_TIER: 'groq',
+      AI_MID_TIER: 'openai',
+      GROQ_API_KEY: groqKey,
+      GROQ_MODEL: 'groq-fallback-model',
+      OPENAI_API_KEY: openaiKey,
+      OPENAI_MODEL: 'openai-fallback-model',
+    });
+    expect(chain).toHaveLength(2);
+    expect(chain[0]).toMatchObject({ provider: 'groq', model: 'groq-fallback-model' });
+    expect(chain[1]).toMatchObject({
+      provider: 'openai',
+      model: 'Qwen/Qwen4-35B-A3B',
+      baseUrl: 'https://private-inference.example/v1',
+    });
+  });
+
+  it('supports independent fallback checkpoints and inference hosts on one compatible protocol', () => {
+    const chain = providerChain('career', {
+      AI_DEFAULT_PROVIDER: 'openai',
+      AI_HIGH_TIER: 'openai',
+      AI_HIGH_MODEL: 'Qwen/Qwen4-35B-A3B',
+      AI_HIGH_BASE_URL: 'https://gpu-primary.example/v1',
+      AI_MID_TIER: 'openai',
+      AI_MID_MODEL: 'openai/gpt-oss-20b',
+      AI_MID_BASE_URL: 'https://gpu-secondary.example/v1',
+      AI_BUDGET_TIER: 'openai',
+      AI_BUDGET_MODEL: 'Qwen/Qwen3.6-35B-A3B',
+      AI_QWEN_ENABLED: 'true',
+      OPENAI_API_KEY: openaiKey,
+    });
+    expect(chain).toHaveLength(3);
+    expect(chain.map(item => item.model)).toEqual([
+      'Qwen/Qwen4-35B-A3B',
+      'openai/gpt-oss-20b',
+      'Qwen/Qwen3.6-35B-A3B',
+    ]);
+    expect(chain.map(item => item.baseUrl)).toEqual([
+      'https://gpu-primary.example/v1',
+      'https://gpu-secondary.example/v1',
+      undefined,
+    ]);
   });
 
   it('throws via generateWithFailover when no provider is configured', async () => {
