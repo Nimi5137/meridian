@@ -25,6 +25,7 @@ import {
   toStructuredJsonSchema,
   resolveOpenAiCompatibleRequestOptions,
   resolveProviderApiKey,
+  isQwenModel,
 } from './service';
 import { trackedAdapter } from './usage';
 
@@ -108,6 +109,7 @@ export function providerChain(task: UsageTask, env: Record<string,string|undefin
   const provider=providerFor(tier), model=modelFor(provider,tier)?.trim();
   if(!model||!/^[A-Za-z0-9._:/-]{1,160}$/.test(model))continue;
   const baseUrl=baseUrlFor(provider,tier);
+  if(isQwenModel(model)&&env.AI_QWEN_ENABLED?.trim().toLowerCase()!=='true')continue;
   const key=resolveProviderApiKey(provider,baseUrl,env,[
    `${prefix}_${tier.toUpperCase()}_API_KEY`,`${prefix}_API_KEY`,
   ]); if(!key)continue;
@@ -120,7 +122,7 @@ export function providerChain(task: UsageTask, env: Record<string,string|undefin
  if(chain.length===0){
   const model=modelFor(defaultProvider,'mid')?.trim(),baseUrl=baseUrlFor(defaultProvider,'mid');
   const key=resolveProviderApiKey(defaultProvider,baseUrl,env,[`${prefix}_MID_API_KEY`,`${prefix}_API_KEY`]);
-  if(model&&key){const options:ReturnType<typeof resolveOpenAiCompatibleRequestOptions>=defaultProvider==='openai'?resolveOpenAiCompatibleRequestOptions(task,model,env):{timeoutMs:30_000};chain.push({provider:defaultProvider,model,key,tier:'mid',...(baseUrl?{baseUrl}:{}),...options});}
+  if(model&&key&&(!isQwenModel(model)||env.AI_QWEN_ENABLED?.trim().toLowerCase()==='true')){const options:ReturnType<typeof resolveOpenAiCompatibleRequestOptions>=defaultProvider==='openai'?resolveOpenAiCompatibleRequestOptions(task,model,env):{timeoutMs:30_000};chain.push({provider:defaultProvider,model,key,tier:'mid',...(baseUrl?{baseUrl}:{}),...options});}
  }
  return chain;
 }
