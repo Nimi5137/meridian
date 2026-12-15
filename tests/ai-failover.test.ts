@@ -18,7 +18,7 @@ vi.mock('../src/lib/ai/usage', () => ({
 const generateMock = vi.fn();
 vi.mock('../src/lib/ai/service', () => {
   return {
-    isQwenModel: vi.fn((model: string) => /^Qwen\\//i.test(model.trim())),
+    isQwenModel: vi.fn((model: string) => /^Qwen\//i.test(model.trim())),
     resolveProviderApiKey: vi.fn((provider: string, baseUrl: string | undefined, env: Record<string, string | undefined>, taskKeyNames: string[] = []) => {
       for (const name of taskKeyNames) if (env[name]?.trim()) return env[name]?.trim();
       if (provider === 'openai' && baseUrl?.includes('api.deepinfra.com')) return env.DEEPINFRA_API_KEY?.trim() || env.OPENAI_API_KEY?.trim();
