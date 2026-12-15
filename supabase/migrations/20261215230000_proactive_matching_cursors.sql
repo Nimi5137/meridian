@@ -50,11 +50,18 @@ begin
   left join public.notification_preferences np on np.user_id=p.user_id
   where coalesce(np.match_alerts,true)=true
     and (
-      nullif(btrim(coalesce(p.summary,'')),'') is not null
-      or nullif(btrim(coalesce(p.skills,'')),'') is not null
+      exists (
+        select 1 from public.profile_field_sources pfs
+        where pfs.user_id=p.user_id
+          and pfs.field in ('summary','skills','headline','location','languages','licenses','certifications','work_authorization','employment_preferences','salary_expectations','career_goals','additional_qualifications','desired_roles','work_preferences')
+          and pfs.review_state='accepted'
+          and pfs.verification_level in ('user_confirmed','independently_verified')
+      )
       or exists (
         select 1 from public.career_entries ce
-        where ce.user_id=p.user_id and ce.review_state='accepted'
+        where ce.user_id=p.user_id
+          and ce.review_state='accepted'
+          and ce.verification_level in ('user_confirmed','independently_verified')
       )
     )
   on conflict on constraint proactive_match_cursors_pkey do nothing;
@@ -69,11 +76,18 @@ begin
       and c.next_run_at <= clock_timestamp()
       and (c.lease_expires_at is null or c.lease_expires_at <= clock_timestamp())
       and (
-        nullif(btrim(coalesce(p.summary,'')),'') is not null
-        or nullif(btrim(coalesce(p.skills,'')),'') is not null
+        exists (
+          select 1 from public.profile_field_sources pfs
+          where pfs.user_id=p.user_id
+            and pfs.field in ('summary','skills','headline','location','languages','licenses','certifications','work_authorization','employment_preferences','salary_expectations','career_goals','additional_qualifications','desired_roles','work_preferences')
+            and pfs.review_state='accepted'
+            and pfs.verification_level in ('user_confirmed','independently_verified')
+        )
         or exists (
           select 1 from public.career_entries ce
-          where ce.user_id=p.user_id and ce.review_state='accepted'
+          where ce.user_id=p.user_id
+            and ce.review_state='accepted'
+            and ce.verification_level in ('user_confirmed','independently_verified')
         )
       )
     order by c.next_run_at,c.updated_at
