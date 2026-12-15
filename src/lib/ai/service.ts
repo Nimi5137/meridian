@@ -2,6 +2,7 @@
 import 'server-only';
 import { z, type ZodType } from 'zod';
 import {validAiModelName} from './config';
+import { resolveOpenAiCompatibleBaseUrl } from './openai-compatible';
 export type Provider = 'groq' | 'openai' | 'anthropic' | 'google';
 export type Task =
   | 'extraction'
@@ -76,7 +77,8 @@ export function resolveConfig(task:Task, env:Record<string,string|undefined>=pro
  const model=(env[`${prefix}_MODEL`] || env[settingNames[provider].model] || (provider===defaultProvider?env.AI_DEFAULT_MODEL:undefined))?.trim();
  const key=env[settingNames[provider].key]?.trim();
  if(!validAiModelName(model) || !key) throw new Error(`AI provider ${provider} is not configured with a valid key and model.`);
- return {provider,model,key};
+ const baseUrl=provider==='openai' ? resolveOpenAiCompatibleBaseUrl(env[`${prefix}_BASE_URL`] || env.OPENAI_BASE_URL,{allowDefault:true}) : undefined;
+ return {provider,model,key,...(baseUrl?{baseUrl}:{})};
 }
 const caps={text:true,structured:true,streaming:false,tools:false,vision:false,embeddings:false} as const;
 const MAX_PROVIDER_RESPONSE=2*1024*1024;
@@ -88,19 +90,27 @@ async function readProviderJson(response:Response):Promise<unknown> {
 }
 export class HttpAdapter implements Adapter {
  readonly capabilities=caps;
- constructor(private config:{provider:Provider;model:string;key:string}, private transport:typeof fetch=fetch) {}
+ constructor(private config:{provider:Provider;model:string;key:string;baseUrl?:string}, private transport:typeof fetch=fetch) {}
  async generate(request:GenerateRequest):Promise<GenerateResult> {
   const {provider,model,key}=this.config; let url:string; let headers:Record<string,string>={'content-type':'application/json'}; let body:unknown;
   if(provider==='anthropic') {url='https://api.anthropic.com/v1/messages'; headers={...headers,'x-api-key':key,'anthropic-version':'2023-06-01'}; body={model,max_tokens:request.maxTokens??2048,system:request.system,messages:[{role:'user',content:request.prompt}]};}
   else if(provider==='google') {url=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`; headers={...headers,'x-goog-api-key':key}; body={systemInstruction:{parts:[{text:request.system}]},contents:[{role:'user',parts:[{text:request.prompt}]}],generationConfig:{maxOutputTokens:request.maxTokens??2048}};}
   else {
-   url=provider==='groq'?'https://api.groq.com/openai/v1/chat/completions':'https://api.openai.com/v1/chat/completions';
+   url=provider==='groq'?'https://api.groq.com/openai/v1/chat/completions':`${resolveOpenAiCompatibleBaseUrl(this.config.baseUrl,{allowDefault:true})}/chat/completions`;
    headers={...headers,authorization:`Bearer ${key}`};
    const isGroqStrictModel=provider==='groq' && ['openai/gpt-oss-20b','openai/gpt-oss-120b'].includes(model);
+   const structuredMode=(process.env.OPENAI_STRUCTURED_OUTPUT_MODE || 'json_schema').trim().toLowerCase();
+   if(provider==='openai' && !['json_schema','json_object','none'].includes(structuredMode)) {
+    throw new Error('OPENAI_STRUCTURED_OUTPUT_MODE must be json_schema, json_object or none.');
+   }
    const responseFormat=request.jsonSchema
     ? isGroqStrictModel
       ? {type:'json_schema',json_schema:{name:request.schemaName || 'structured_response',strict:true,schema:request.jsonSchema}}
-      : {type:'json_object'}
+      : provider==='openai'
+       ? structuredMode==='none' ? undefined
+        : structuredMode==='json_object' ? {type:'json_object'}
+        : {type:'json_schema',json_schema:{name:request.schemaName || 'structured_response',strict:true,schema:request.jsonSchema}}
+       : {type:'json_object'}
     : undefined;
    body={
     model,
@@ -159,7 +169,7 @@ export class HttpAdapter implements Adapter {
  }
 }
 export function aiForTask(task:Task):{adapter:Adapter;provider:Provider;model:string} { const config=resolveConfig(task);return {adapter:new HttpAdapter(config),provider:config.provider,model:config.model}; }
-export function aiForProvider(provider:Provider):{adapter:Adapter;provider:Provider;model:string} { const names=settingNames[provider]; const key=process.env[names.key]?.trim();const model=(process.env[names.model] || ((process.env.AI_DEFAULT_PROVIDER || 'groq')===provider ? process.env.AI_DEFAULT_MODEL : undefined))?.trim();if(!key||!validAiModelName(model))throw new Error(`AI provider ${provider} is not configured with a valid key and model.`);return {adapter:new HttpAdapter({provider,key,model}),provider,model}; }
+export function aiForProvider(provider:Provider):{adapter:Adapter;provider:Provider;model:string} { const names=settingNames[provider]; const key=process.env[names.key]?.trim();const model=(process.env[names.model] || ((process.env.AI_DEFAULT_PROVIDER || 'groq')===provider ? process.env.AI_DEFAULT_MODEL : undefined))?.trim();if(!key||!validAiModelName(model))throw new Error(`AI provider ${provider} is not configured with a valid key and model.`);return {adapter:new HttpAdapter({provider,key,model,...(provider==='openai'?{baseUrl:resolveOpenAiCompatibleBaseUrl(process.env.OPENAI_BASE_URL,{allowDefault:true})}:{})}),provider,model}; }
 export async function generateStructured<T>(adapter:Adapter,request:GenerateRequest,schema:ZodType<T>):Promise<{value:T;usage:GenerateResult}> {
  const jsonSchema=toStructuredJsonSchema(schema);
  const {
