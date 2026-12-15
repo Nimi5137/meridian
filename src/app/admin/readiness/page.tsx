@@ -15,7 +15,7 @@ export default async function Readiness({searchParams}:{searchParams:Promise<{er
  <h3>Launch gates</h3>
  <p>Environment-controlled switches. No secret values are shown. Public launch and public signup are both off unless explicitly enabled.</p>
  <div className="worker-row"><div><strong>Public launch master</strong><small>PUBLIC_LAUNCH_ENABLED</small></div><span className="status-pill">{launchControls.publicLaunchEnabled?'ENABLED':'OFF'}</span></div>
- <div className="worker-row"><div><strong>Public signups</strong><small>Requires both PUBLIC_LAUNCH_ENABLED=1 and PUBLIC_SIGNUPS_ENABLED=1</small></div><span className="status-pill">{launchControls.publicSignupsEnabled?'OPEN':'CLOSED'}</span></div>
+ <div className="worker-row"><div><strong>Public signups</strong><small>Requires both PUBLIC_LAUNCH_ENABLED=1 and PUBLIC_SIGNUPS_ENABLED=1</small></div><span className="status-pill">{launchControls.publicSignupsEnabled&&launchBlockers.length===0?'OPEN':'CLOSED'}</span></div>
  <div className="worker-row"><div><strong>AI billing enforcement</strong><small>BILLING_ENFORCE_AI</small></div><span className="status-pill">{launchControls.billingEnforcementEnabled?'ON':'OFF'}</span></div>
  <div className="worker-row"><div><strong>AI autopilot</strong><small>Must remain off for human-approved v1</small></div><span className="status-pill">{launchControls.aiAutopilotEnabled?'ON':'OFF'}</span></div>
  <div className="worker-row"><div><strong>External application submission</strong><small>Must remain user-approved for v1</small></div><span className="status-pill">{launchControls.externalApplicationSubmissionEnabled?'ON':'OFF'}</span></div>
