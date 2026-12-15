@@ -44,6 +44,7 @@ revoke all on public.ai_spend_policy from public, anon, authenticated;
 grant select, insert, update, delete on public.ai_spend_policy to service_role;
 grant select, insert, update on public.ai_usage_observations to service_role;
 grant select, insert, update on public.ai_rate_windows to service_role;
+grant select on public.active_ai_models to service_role;
 
 -- Service-role helper for a user-specific hourly request limit. This replaces
 -- auth.uid()-dependent rate checks inside service-role reservations.
@@ -120,8 +121,8 @@ begin
 
   select input_usd_per_million, output_usd_per_million
     into input_price, output_price
-  from public.ai_model_configs
-  where provider=p_provider and model=p_model and is_active=true;
+  from public.active_ai_models
+  where provider=p_provider and model=p_model;
   if not found or input_price is null or output_price is null
     or input_price < 0 or output_price < 0 then
     raise exception 'AI model pricing is missing or invalid';
@@ -283,8 +284,8 @@ begin
 
   select input_usd_per_million, output_usd_per_million
     into input_price, output_price
-  from public.ai_model_configs
-  where provider=usage_row.provider and model=usage_row.model and is_active=true;
+  from public.active_ai_models
+  where provider=usage_row.provider and model=usage_row.model;
   if not found or input_price is null or output_price is null
     or input_price < 0 or output_price < 0 then
     raise exception 'AI model pricing disappeared or became invalid before usage could be recorded';
