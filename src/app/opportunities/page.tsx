@@ -429,9 +429,10 @@ export default async function Opportunities({
 
   const pageCards = cards.map((card) => ({ card }));
   const morePages = totalCount > page * size;
-  const countMap = new Map<FeedCategory, number>(countsResult.map(([key, count]) =>
-    [key, count === null ? totalCount : count],
-  ));
+  const countMap = new Map<FeedCategory, number>();
+  for (const [key, count] of countsResult) {
+    countMap.set(key, count === null ? totalCount : count);
+  }
   const categoryCounts: Array<[FeedCategory, number]> = categories.map((key) => [key, countMap.get(key) ?? 0]);
   const currentHrefOptions = { q, sort, category, ...filters };
 
@@ -503,8 +504,8 @@ export default async function Opportunities({
           <option value="100">Up to 100</option>
         </select>
         <select name="sort" defaultValue={sort} aria-label="Sort">
-          <option value="fit">Highest personal fit</option>
           <option value="date">Most recently discovered</option>
+          <option value="fit">Highest current personal fit first</option>
         </select>
         <button className="button button-dark" type="submit"><Filter size={15} /> Apply filters</button>
         <Link className="button button-outline" href="/opportunities">Clear filters</Link>
