@@ -116,7 +116,7 @@ returns table (
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   page_size integer := least(greatest(coalesce(p_limit,100),1),200);
 begin
@@ -144,7 +144,7 @@ begin
   order by j.discovered_at,j.id
   limit page_size;
 end;
-$;
+$$;
 
 revoke all on function public.get_proactive_matching_jobs(timestamptz,uuid,integer) from public, anon, authenticated;
 grant execute on function public.get_proactive_matching_jobs(timestamptz,uuid,integer) to service_role;
