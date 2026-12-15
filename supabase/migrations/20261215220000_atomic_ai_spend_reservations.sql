@@ -364,7 +364,7 @@ returns numeric
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare total numeric(12,6);
 begin
   if p_user_id is null then raise exception 'User id is required'; end if;
@@ -384,7 +384,7 @@ begin
   where user_id=p_user_id and (p_since is null or created_at >= p_since);
   return round(total,6);
 end;
-$;
+$$;
 
 revoke all on function public.user_ai_spend_usd(uuid,timestamptz) from public, anon;
 grant execute on function public.user_ai_spend_usd(uuid,timestamptz) to authenticated, service_role;
