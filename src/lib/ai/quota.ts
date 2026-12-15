@@ -1,17 +1,16 @@
 /**
  * Meridian AI spend quotas and alerts.
  *
- * Server-only. Tracks per-user AI spend against a configurable monthly cap
- * (default sized for the ~$5–15/user/month target) and emits alerts (log +
- * notification) when a user is approaching or exceeds the cap. Spend is read
- * from the config-stored cost estimates on `ai_usage_observations`.
+ * Server-only. Reads the database-managed spend policy and includes active
+ * reservations as well as completed provider usage. The database is the
+ * enforcement source of truth; this preflight is for UX and alerts.
  */
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { log } from '@/lib/logging';
 import { notifyUser } from '@/lib/notifications/notifier';
 
-/** Default monthly spend cap in USD. Tunable via AI_MONTHLY_SPEND_CAP_USD. */
+/** Default policy seed; the active cap is returned by the database. */
 export const DEFAULT_MONTHLY_CAP_USD = 15;
 
 /** Default alert threshold ratio (warn at 80% of cap). */
@@ -35,6 +34,7 @@ export interface QuotaStatus {
   warned: boolean;
 }
 
+/** Legacy environment parser retained for compatibility; it is not the enforced cap. */
 export function resolveMonthlyCapUsd(env: Record<string, string | undefined> = process.env): number {
   const raw = env.AI_MONTHLY_SPEND_CAP_USD;
   if (raw == null || raw.trim() === '') return DEFAULT_MONTHLY_CAP_USD;
