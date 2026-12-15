@@ -4,6 +4,7 @@ import { dirname, resolve } from 'node:path';
 import { cvCases, jobCases, retrievalCases } from './fixtures.mjs';
 import { postJsonWithRetry, resolveEvalConfig } from './provider.mjs';
 import { cvExtractionSchema, centralJobIntelligenceSchema } from './schemas.mjs';
+import { isEvaluationPassing } from './scoring.mjs';
 
 const evalConfig = resolveEvalConfig();
 const reportPath = resolve(process.env.AI_EVAL_REPORT || 'artifacts/ai-eval-report.json');
@@ -35,8 +36,21 @@ const report = {
   generated: [],
   retrieval: [],
   errors: [],
+  qualityFailures: [],
   startedAt: new Date().toISOString(),
 };
+
+function recordScoredResult(result) {
+  report.generated.push(result);
+  if (!isEvaluationPassing(result.task, result.evaluation)) {
+    report.qualityFailures.push({
+      model: result.model,
+      task: result.task,
+      language: result.language,
+      evaluation: result.evaluation,
+    });
+  }
+}
 
 async function postJson(url, key, body) {
   return postJsonWithRetry(url, key, body, {
@@ -157,7 +171,7 @@ for (const model of models) {
         structuredSchema: cvExtractionSchema,
         schemaName: 'meridian_cv_extraction',
       });
-      report.generated.push({ model: model.name, task: 'cv_extraction', language: fixture.language, ...output, evaluation: scoreCv(output, fixture) });
+      recordScoredResult({ model: model.name, task: 'cv_extraction', language: fixture.language, ...output, evaluation: scoreCv(output, fixture) });
     } catch (error) {
       report.errors.push({ model: model.name, task: 'cv_extraction', language: fixture.language, error: error.message ?? 'Unknown error' });
     }
@@ -171,7 +185,7 @@ for (const model of models) {
         structuredSchema: centralJobIntelligenceSchema,
         schemaName: 'meridian_central_job_intelligence',
       });
-      report.generated.push({ model: model.name, task: 'job_extraction', language: fixture.language, ...output, evaluation: scoreJob(output, fixture) });
+      recordScoredResult({ model: model.name, task: 'job_extraction', language: fixture.language, ...output, evaluation: scoreJob(output, fixture) });
     } catch (error) {
       report.errors.push({ model: model.name, task: 'job_extraction', language: fixture.language, error: error.message ?? 'Unknown error' });
     }
@@ -303,12 +317,13 @@ report.summary = {
   embeddingHitAt1: report.retrieval.length ? report.retrieval.filter((item) => item.embedding.hitAt1).length / report.retrieval.length : null,
   rerankerHitAt1: report.retrieval.length ? report.retrieval.filter((item) => item.reranker.hitAt1).length / report.retrieval.length : null,
   errorCount: report.errors.length,
+  qualityFailureCount: report.qualityFailures.length,
 };
 report.completedAt = new Date().toISOString();
 await mkdir(dirname(reportPath), { recursive: true });
 await writeFile(reportPath, JSON.stringify(report, null, 2) + '\n', 'utf8');
-console.log(JSON.stringify({ reportPath, configuration: report.configuration, summary: report.summary, errors: report.errors }, null, 2));
+console.log(JSON.stringify({ reportPath, configuration: report.configuration, summary: report.summary, errors: report.errors, qualityFailures: report.qualityFailures }, null, 2));
 
 // A benchmark that produced provider errors is incomplete and must not appear
 // green in CI or an automated staging job.
-if (report.errors.length > 0) process.exitCode = 1;
+if (report.errors.length > 0 || report.qualityFailures.length > 0) process.exitCode = 1;
