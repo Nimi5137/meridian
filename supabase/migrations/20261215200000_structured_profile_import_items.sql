@@ -380,7 +380,7 @@ begin
           update public.profile_import_items set review_state='duplicate',reviewed_at=clock_timestamp() where id=item.id and user_id=uid;
           return 'duplicate';
         end if;
-        next_value := jsonb_build_object('name',fact_name,'expires_at',fact_date);
+        next_value := jsonb_build_object('name',fact_name,'expires_at',fact_date,'verified',false);
         update public.profiles set certifications=coalesce(certifications,'[]'::jsonb)||jsonb_build_array(next_value),
           updated_at=clock_timestamp() where user_id=uid;
       end if;
