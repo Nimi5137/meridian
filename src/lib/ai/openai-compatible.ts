@@ -11,7 +11,7 @@ export function resolveOpenAiCompatibleBaseUrl(
  raw: string | undefined,
  options: { allowDefault?: boolean } = {},
 ): string {
- const value=(raw ?? (options.allowDefault ? 'https://api.openai.com/v1' : '')).trim();
+ const value=(raw?.trim() || (options.allowDefault ? 'https://api.openai.com/v1' : '')).trim();
  if(!value) throw new Error('An explicit OpenAI-compatible inference base URL is required.');
  let parsed:URL;
  try { parsed=new URL(value); } catch { throw new Error('Inference base URL must be an absolute URL.'); }
@@ -28,7 +28,8 @@ export function resolveOpenAiCompatibleBaseUrl(
  if(process.env.NODE_ENV==='production' && parsed.protocol==='http:' && !isPrivateHost) {
   throw new Error('Production inference endpoints must use HTTPS or private internal service DNS.');
  }
- const path=parsed.pathname.replace(/\\/+$/,'');
- const versionedPath=!path || path==='/' ? '/v1' : /\\/v1$/i.test(path) ? path : `${path}/v1`;
+ let path=parsed.pathname;
+ while(path.endsWith('/')) path=path.slice(0,-1);
+ const versionedPath=!path ? '/v1' : path.toLowerCase().endsWith('/v1') ? path : `${path}/v1`;
  return `${parsed.origin}${versionedPath}`;
 }
