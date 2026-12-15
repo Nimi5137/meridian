@@ -56,7 +56,7 @@ describe('document claim ledger parsing', () => {
 });
 
 describe('manual document approval', () => {
-  let db: any;
+  let db: { from: ReturnType<typeof vi.fn>; rpc: ReturnType<typeof vi.fn> };
   let rpc: ReturnType<typeof vi.fn>;
   let response: { data: Record<string, unknown> | null; error: null };
 
