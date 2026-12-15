@@ -18,6 +18,7 @@ vi.mock('../src/lib/ai/usage', () => ({
 const generateMock = vi.fn();
 vi.mock('../src/lib/ai/service', () => {
   return {
+    isQwenModel: vi.fn((model: string) => /^Qwen\\//i.test(model.trim())),
     resolveProviderApiKey: vi.fn((provider: string, baseUrl: string | undefined, env: Record<string, string | undefined>, taskKeyNames: string[] = []) => {
       for (const name of taskKeyNames) if (env[name]?.trim()) return env[name]?.trim();
       if (provider === 'openai' && baseUrl?.includes('api.deepinfra.com')) return env.DEEPINFRA_API_KEY?.trim() || env.OPENAI_API_KEY?.trim();
@@ -131,6 +132,7 @@ describe('AI provider chain resolution', () => {
       AI_CAREER_PROVIDER: 'openai',
       AI_CAREER_MODEL: 'Qwen/Qwen4-35B-A3B',
       AI_CAREER_BASE_URL: 'https://private-inference.example/v1',
+      AI_QWEN_ENABLED: 'true',
       AI_HIGH_TIER: 'groq',
       AI_MID_TIER: 'openai',
       GROQ_API_KEY: groqKey,
@@ -158,6 +160,7 @@ describe('AI provider chain resolution', () => {
       AI_MID_BASE_URL: 'https://gpu-secondary.example/v1',
       AI_BUDGET_TIER: 'openai',
       AI_BUDGET_MODEL: 'Qwen/Qwen3.6-35B-A3B',
+      AI_QWEN_ENABLED: 'true',
       OPENAI_API_KEY: openaiKey,
     });
     expect(chain).toHaveLength(3);
