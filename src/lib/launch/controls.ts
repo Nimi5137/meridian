@@ -14,7 +14,7 @@ export interface LaunchControls {
  * enabled (and are launch blockers for the human-approved v1).
  * @param {Record<string, string | undefined>} [env]
  */
-export function resolveLaunchControls(env = process.env): LaunchControls {
+export function resolveLaunchControls(env: Record<string, string | undefined> = process.env): LaunchControls {
   const publicLaunchEnabled = env.PUBLIC_LAUNCH_ENABLED === '1';
   return {
     publicLaunchEnabled,
