@@ -72,7 +72,7 @@ describe('proactive matching database contract', () => {
 
   it('uses a bounded, keyset-paginated query over verified active jobs', () => {
     expect(sql).toMatch(/create or replace function public\.get_proactive_matching_jobs/i);
-    expect(sql).toMatch(/j\.active=true[\s\S]*?j\.last_verified_at is not null[\s\S]*?j\.listing_snapshot_hash is not null/i);
+    expect(sql).toMatch(/j\.active=true[\s\S]*?j\.status='ACTIVE_VERIFIED'[\s\S]*?j\.last_verified_at is not null[\s\S]*?j\.listing_snapshot_hash is not null/i);
     expect(sql).toMatch(/j\.discovered_at > p_since[\s\S]*?j\.discovered_at = p_since and j\.id > p_last_job_id/i);
     expect(sql).toMatch(/limit page_size/i);
     expect(sql).toMatch(/grant execute on function public\.get_proactive_matching_jobs[\s\S]*?to service_role/i);
