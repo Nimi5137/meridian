@@ -18,6 +18,7 @@ import { Shell } from '@/components/Shell';
 import { saveJob } from '@/app/actions';
 import { ELIGIBILITY_LABELS, type Eligibility, type EligibilityResult } from '@/lib/jobs/eligibility';
 import { readCentralJobIntelligence, type CentralJobIntelligence } from '@/lib/jobs/central-job-intelligence';
+import { opportunityListingStatusLabel } from '@/lib/jobs/opportunity-lifecycle-presentation';
 import {
   FEED_CATEGORY_META,
   type FeedCategory,
@@ -49,6 +50,7 @@ interface FeedCard {
   listing_url: string;
   published_at: string | null;
   last_verified_at: string | null;
+  status: string;
   description: string;
   match_created_at: string;
   saved: boolean;
@@ -227,6 +229,9 @@ function FeedCardView({ card }: { card: FeedCard }) {
             {card.company} · {card.source}
             {card.location ? <> · <MapPin size={13} /> {card.location}</> : null}
           </div>
+          <div className="feed-discovery" aria-label="Listing availability status">
+            {opportunityListingStatusLabel(card.status)}
+          </div>
         </div>
         <StatusBadge status={hasPersonalScore ? card.eligibility?.eligibility ?? null : null} />
       </div>
@@ -251,7 +256,11 @@ function FeedCardView({ card }: { card: FeedCard }) {
       <div className="feed-card-foot">
         <span className="feed-discovery">
           Discovered {new Date(card.match_created_at).toLocaleDateString()}
-          {card.last_verified_at ? ` · source verified ${new Date(card.last_verified_at).toLocaleDateString()}` : ''}
+          {card.status === 'ACTIVE_VERIFIED' && card.last_verified_at
+            ? ` · open status confirmed ${new Date(card.last_verified_at).toLocaleDateString()}`
+            : card.status === 'STALE' && card.last_verified_at
+              ? ` · last verified ${new Date(card.last_verified_at).toLocaleDateString()}`
+              : ''}
         </span>
         {card.centralIntelligence && (
           <span className="feed-discovery">Shared job analysis · {Math.round(card.centralIntelligence.jobCoverageConfidence * 100)}% extraction confidence</span>
@@ -386,7 +395,7 @@ export default async function Opportunities({
 
   const jobsResult = ids.length
     ? await db.from('jobs')
-        .select('id,title,company,location,source,listing_url,published_at,last_verified_at,description,active')
+        .select('id,title,company,location,source,listing_url,published_at,last_verified_at,status,description,active')
         .in('id', ids)
     : { data: [], error: null };
   if (jobsResult.error) throw new Error('Could not load the jobs for this opportunity page.');
@@ -419,6 +428,7 @@ export default async function Opportunities({
       listing_url: job.listing_url,
       published_at: job.published_at,
       last_verified_at: job.last_verified_at,
+      status: job.status,
       description: job.description,
       match_created_at: row.match_created_at ?? job.published_at ?? new Date().toISOString(),
       saved: row.is_saved && !row.is_applied,
