@@ -248,7 +248,7 @@ export async function runProactiveMatching(
             workplaceArrangement: central.workplace_arrangement,
             employmentType: central.employment_type,
             skills: central.skills,
-            contentHash: central.contentHash,
+            listingSnapshotHash: job.listing_snapshot_hash,
           },
         };
 
