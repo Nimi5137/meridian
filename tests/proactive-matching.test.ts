@@ -45,10 +45,10 @@ describe('scheduled worker integration', () => {
   const worker = readFileSync(join(process.cwd(), 'scripts/ingestion-worker.ts'), 'utf8');
 
   it('keeps proactive matching disabled by default and behind the dry-run/live double gate', () => {
-    expect(worker).toMatch(/resolveProactiveMatchingFlags\\(process\\.env\\)/);
-    expect(worker).toMatch(/if \\(!flags\\.enabled\\) return/);
-    expect(worker).toMatch(/dryRun: flags\\.dryRun/);
-    expect((worker.match(/runProactiveMatchingIfEnabled\\(db\\)/g) ?? []).length).toBeGreaterThanOrEqual(2);
+    expect(worker).toContain('resolveProactiveMatchingFlags(process.env)');
+    expect(worker).toContain('if (!flags.enabled) return');
+    expect(worker).toContain('dryRun: flags.dryRun');
+    expect(worker.match(/runProactiveMatchingIfEnabled\(db\)/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
   });
 });
 
