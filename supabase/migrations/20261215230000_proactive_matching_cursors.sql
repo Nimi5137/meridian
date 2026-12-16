@@ -143,6 +143,7 @@ begin
          j.discovered_at,j.last_verified_at,j.listing_snapshot_hash
   from public.jobs j
   where j.active=true
+    and j.status='ACTIVE_VERIFIED'
     and j.last_verified_at is not null
     and j.listing_snapshot_hash is not null
     and (
