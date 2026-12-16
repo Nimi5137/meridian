@@ -11,7 +11,7 @@ export interface ProactiveMatchingFlags {
  * Proactive matching is off by default and cannot send alerts in dry-run mode.
  * @param {Record<string, string | undefined>} [env]
  */
-export function resolveProactiveMatchingFlags(env = process.env): ProactiveMatchingFlags {
+export function resolveProactiveMatchingFlags(env: Record<string, string | undefined> = process.env): ProactiveMatchingFlags {
   return {
     enabled: env.PROACTIVE_MATCHING_ENABLED === '1',
     dryRun: env.PROACTIVE_MATCHING_DRY_RUN !== '0',
