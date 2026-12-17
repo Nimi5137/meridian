@@ -47,5 +47,6 @@ describe('Cloud Run ClamAV deployment configuration', () => {
     }
     expect(deployScript).toContain('gcloud projects describe $ProjectId');
     expect(deployScript).toContain('$ProjectNumber');
+    expect(deployScript).toContain('gcloud secrets versions list $SecretName');
   });
 });
