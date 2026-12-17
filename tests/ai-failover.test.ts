@@ -107,8 +107,8 @@ describe('AI provider chain resolution', () => {
     });
 
     expect(chain.map(({ provider, model }) => ({ provider, model }))).toEqual([
-      { provider: 'anthropic', model: 'claude-sonnet-4' },
       { provider: 'openai', model: 'gpt-5-mini' },
+      { provider: 'anthropic', model: 'claude-sonnet-4' },
       { provider: 'groq', model: 'groq-dev-fallback' },
     ]);
   });
