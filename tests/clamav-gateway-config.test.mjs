@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+
+const service = readFileSync(new URL('../cloudrun/clamav/service.yaml', import.meta.url), 'utf8');
+const deployScript = readFileSync(new URL('../scripts/deploy-clamav-gateway.ps1', import.meta.url), 'utf8');
+
+describe('Cloud Run ClamAV deployment configuration', () => {
+  it('pins the supported 1.4 LTS image and binds ClamAV to localhost only', () => {
+    expect(service).toContain('image: clamav/clamav:1.4.7');
+    expect(service).toMatch(/CLAMD_CONF_TCPAddr[\s\S]*?value: 127\.0\.0\.1/);
+    const sidecar = service.split('        - name: clamav\n')[1];
+    expect(sidecar).toBeTruthy();
+    expect(sidecar).not.toMatch(/^\s+ports:/m);
+  });
+
+  it('limits the ClamAV stream size to just above the application upload cap', () => {
+    expect(service).toMatch(/CLAMD_CONF_StreamMaxLength[\s\S]*?value: "5M"/);
+    expect(service).toMatch(/FRESHCLAM_CHECKS[\s\S]*?value: "24"/);
+    expect(service).toMatch(/CLAMD_CONF_ConcurrentDatabaseReload[\s\S]*?value: "no"/);
+  });
+
+  it('keeps Cloud Run concurrency, scaling and memory bounded', () => {
+    expect(service).toContain('autoscaling.knative.dev/maxScale: "1"');
+    expect(service).toContain('containerConcurrency: 1');
+    expect(service).toContain('run.googleapis.com/cpu-throttling: "false"');
+    expect(service).toMatch(/memory: 512Mi/);
+    expect(service).toMatch(/memory: 4Gi/);
+  });
+
+  it('starts the ClamAV sidecar before the scanner gateway', () => {
+    expect(service).toContain('run.googleapis.com/container-dependencies: \'{"scanner-gateway":["clamav"]}\'');
+    expect(service).toMatch(/name: clamav[\s\S]*?startupProbe:[\s\S]*?tcpSocket:[\s\S]*?port: 3310/);
+    expect(service).toMatch(/name: scanner-gateway[\s\S]*?startupProbe:[\s\S]*?httpGet:[\s\S]*?path: \/healthz/);
+  });
+
+  it('enables the required APIs before attempting deployment', () => {
+    for (const api of [
+      'run.googleapis.com',
+      'artifactregistry.googleapis.com',
+      'cloudbuild.googleapis.com',
+      'secretmanager.googleapis.com',
+      'iam.googleapis.com',
+    ]) {
+      expect(deployScript).toContain(api);
+    }
+  });
+});
