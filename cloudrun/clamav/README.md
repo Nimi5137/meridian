@@ -46,6 +46,19 @@ Get the Cloud Run URL:
 gcloud run services describe meridian-clamav-gateway --region europe-west1 --format="value(status.url)"
 \`\`\`
 
+Before connecting Railway, verify the Cloud Run gateway directly. The smoke test sends a small clean sample and the standard EICAR antivirus test string directly to the scanner; it does not upload to Supabase or store any file.
+
+In PowerShell, use the token already in your clipboard:
+
+```powershell
+$env:CV_SCANNER_URL = (gcloud run services describe meridian-clamav-gateway --region europe-west1 --format="value(status.url)").Trim()
+$env:CV_SCANNER_TOKEN = Get-Clipboard
+node .\scripts\verify-clamav-gateway.mjs
+Remove-Item Env:\CV_SCANNER_TOKEN
+```
+
+The test must report a 401 for a missing token, a clean verdict for the clean sample, and an infected verdict for EICAR. If any test fails, do not connect the scanner to Railway or enable CV uploads.
+
 Set the HTTPS origin (without a path) and the same 64-character secret in the Railway **staging** web service:
 
 - \`CV_SCANNER_URL=https://...run.app\`
