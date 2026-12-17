@@ -37,6 +37,13 @@ if ($LASTEXITCODE -ne 0) {
   throw "Create Secret Manager secret '$SecretName' and add a 64-character random token before deploying."
 }
 
+Write-Host "Checking that the scanner secret has an enabled version..."
+$SecretVersionOutput = & gcloud secrets versions list $SecretName --project $ProjectId --filter="state=ENABLED" --limit=1 --format="value(name)" 2>$null
+$SecretVersion = [string]($SecretVersionOutput | Select-Object -First 1)
+if (-not $SecretVersion.Trim()) {
+  throw "Secret Manager secret '$SecretName' has no enabled version. Add the scanner token as version 1 before deploying."
+}
+
 Write-Host "Creating the dedicated runtime identity if it does not exist..."
 gcloud iam service-accounts describe $ServiceAccount --project $ProjectId --quiet 2>$null | Out-Null
 if ($LASTEXITCODE -ne 0) {
