@@ -52,6 +52,17 @@ async function requestScan(bytes, bearerToken) {
   }
 
   if (
+    response.status === 401 &&
+    decoded &&
+    typeof decoded === 'object' &&
+    !Array.isArray(decoded) &&
+    Object.keys(decoded).length === 1 &&
+    decoded.error === 'unauthorized'
+  ) {
+    return { status: response.status, error: decoded.error };
+  }
+
+  if (
     !decoded ||
     typeof decoded !== 'object' ||
     Array.isArray(decoded) ||
