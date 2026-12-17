@@ -8,7 +8,7 @@ The intended staging topology is:
 
 1. `meridian-web` — Next.js application on Railway. It holds the Supabase service-role credential, the parser shared token, and the scanner HTTPS bearer token.
 2. `meridian-clamav-gateway` — authenticated HTTPS scanner gateway on Google Cloud Run. It has no database, AI, Stripe, OAuth, or Supabase credentials. It accepts only bounded `application/octet-stream` requests at `POST /v1/scan`.
-3. `clamav` — official ClamAV image `clamav/clamav:1.4.7` as a Cloud Run sidecar. It listens on TCP port 3310 in the Cloud Run instance's shared localhost network namespace. It has no public HTTP endpoint.
+3. `clamav` — official ClamAV image `clamav/clamav:1.4.7` as a Cloud Run sidecar. It listens on TCP port 3310 in the Cloud Run instance's shared network namespace. The gateway connects to it through localhost; ClamAV has no ingress port or public HTTP endpoint.
 4. `cv-parser` — dedicated parser image `services/cv-parser/Dockerfile`, deployed as a private-only Railway service. It accepts the authenticated Meridian parser protocol on private TCP port 8081. It receives no application or database credentials.
 
 Cloud Run sidecars share a network namespace and can communicate over localhost. Only the gateway container is the HTTPS ingress container; ClamAV's unauthenticated TCP protocol is not exposed to the Internet. References: [Cloud Run sidecars](https://cloud.google.com/run/docs/deploying#sidecars), [ClamAV Docker image](https://docs.clamav.net/manual/Installing/Docker.html), [ClamD protocol](https://docs.clamav.net/manual/Usage/ClamdProtocol.html).
@@ -81,7 +81,7 @@ These are application-level limits, not proof of container isolation. Before bet
 
 - [ ] Cloud Run gateway and ClamAV sidecar deploy in `europe-west1`; both containers become healthy.
 - [ ] Gateway rejects missing and incorrect tokens; the shared token is absent from logs and URLs.
-- [ ] Only the gateway HTTP ingress port is exposed. ClamAV port 3310 is reachable only over localhost inside the instance.
+- [ ] Only the gateway HTTP ingress port is exposed. ClamAV port 3310 is not declared as an ingress/container port and is accessible only within the Cloud Run instance's shared network namespace.
 - [ ] ClamAV reports a fresh signature database (no older than 48 hours).
 - [ ] A synthetic clean PDF and DOCX produce an explicit clean scan verdict.
 - [ ] A standard EICAR test file produces an infected verdict and is never stored.
