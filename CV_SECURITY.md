@@ -51,7 +51,7 @@ The web service also needs its ordinary staging Supabase URL, publishable key, s
 - The secret `meridian-cv-scanner-token` is mounted as `SCANNER_SHARED_TOKEN` from Secret Manager.
 - Dedicated runtime service account: `meridian-cv-scanner@<PROJECT_ID>.iam.gserviceaccount.com`, with Secret Manager Secret Accessor permission only on the scanner token secret.
 - The gateway container has 512 MiB memory and one vCPU. The ClamAV sidecar has 4 GiB memory and one vCPU. Maximum instances is one and request concurrency is one.
-- The service scales to zero when idle. CPU throttling is disabled while an instance exists so FreshClam can update signatures between requests; the instance can still be stopped when idle.
+- No minimum instance is configured, so Cloud Run can scale to zero. The `run.googleapis.com/cpu-throttling: false` setting selects instance-based billing and keeps CPU available to FreshClam between requests. Instance-based billing charges for the full lifetime of each active instance, including idle time; Cloud Run may terminate an idle service instance after up to 15 minutes. There is no always-on minimum, but scans can still incur compute charges. The Google Cloud free-trial credit is not a hard spend cap.
 - ClamAV's sidecar TCP socket is reachable only inside the Cloud Run instance on localhost:3310. The ingress port is only 8080.
 
 The standard ClamAV Docker image includes signature databases and runs FreshClam. The template checks for signature database age before every scan. If no traffic reaches the scale-to-zero service for a long time, the first scan may fail closed while FreshClam catches up; retry only after the service is healthy and the scanner returns an explicit verdict. Do not lower the 48-hour database-age limit to avoid an update failure.
@@ -60,7 +60,7 @@ The standard ClamAV Docker image includes signature databases and runs FreshClam
 
 The official ClamAV Docker documentation recommends at least 3 GiB RAM and prefers 4 GiB. Database reloads can temporarily use about 2.4 GiB; insufficient memory may make ClamAV unresponsive or cause it to be killed. The Cloud Run sidecar therefore receives 4 GiB independently of the gateway container.
 
-The template sets `ConcurrentDatabaseReload no` to reduce peak memory during database reloads. New scans may temporarily be unavailable during a reload; this is intentional and fails closed. FreshClam is configured to check for updates hourly while the instance is active. The gateway checks the loaded `VERSION` date, not just whether the TCP port is open.
+The template sets `ConcurrentDatabaseReload no` to reduce peak memory during database reloads and sets `StreamMaxLength 5M`, above Meridian's 4 MiB upload cap. New scans may temporarily be unavailable during a reload; this is intentional and fails closed. FreshClam is configured to check for updates hourly while the instance is active. The gateway checks the loaded `VERSION` date, not just whether the TCP port is open.
 
 ## Parser container restrictions
 
