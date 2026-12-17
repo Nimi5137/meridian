@@ -43,7 +43,7 @@ spec:
           image: clamav/clamav:1.4.7
           env:
             - name: CLAMD_CONF_TCPAddr
-              value: 0.0.0.0
+              value: 127.0.0.1
             - name: CLAMD_CONF_TCPSocket
               value: "3310"
             - name: CLAMD_CONF_ConcurrentDatabaseReload
