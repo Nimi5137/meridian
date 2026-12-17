@@ -64,3 +64,9 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 60
+          livenessProbe:
+            tcpSocket:
+              port: 3310
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
