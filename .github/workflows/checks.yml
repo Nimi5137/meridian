@@ -29,3 +29,5 @@ jobs:
       - run: npm audit --audit-level=high
       - name: Build isolated CV parser container
         run: docker build --pull --file services/cv-parser/Dockerfile --tag meridian-cv-parser:test .
+      - name: Build authenticated ClamAV gateway container
+        run: docker build --pull --file services/clamav-gateway/Dockerfile --tag meridian-clamav-gateway:test services/clamav-gateway
