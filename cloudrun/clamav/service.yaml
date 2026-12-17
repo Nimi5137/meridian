@@ -2,7 +2,7 @@ apiVersion: serving.knative.dev/v1
 kind: Service
 metadata:
   name: meridian-clamav-gateway
-  namespace: PROJECT_ID
+  namespace: PROJECT_NUMBER
   annotations:
     run.googleapis.com/ingress: all
 spec:
