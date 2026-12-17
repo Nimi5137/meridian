@@ -94,8 +94,8 @@ export async function checkAndAlertQuota(
   if (alertedThresholds.has(key)) return status;
 
   // Mark synchronously before awaiting so concurrent requests in this process
-  // do not send duplicate notices. Retry on failure so a transient notifier
-  // outage does not permanently suppress the user's alert for this month.
+  // do not send duplicate notices. The notifier returns delivery status rather
+  // than throwing; clear the key when no channel accepted the notification.
   alertedThresholds.add(key);
   try {
     if (status.exceeded) {
@@ -104,24 +104,26 @@ export async function checkAndAlertQuota(
         spentUsd: Number(status.spentUsd.toFixed(4)),
         capUsd: status.capUsd,
       });
-      await notifyUser(db, {
+      const delivery = await notifyUser(db, {
         userId,
         type: 'system',
         title: 'AI usage cap reached',
         message: 'Your monthly AI usage has reached its ' + status.capUsd.toFixed(2) + ' USD cap. Additional AI features will be limited until next month.',
       });
+      if (!delivery.inApp && !delivery.email) alertedThresholds.delete(key);
     } else {
       await log.info(db, 'ai.quota', 'AI spend warning threshold', {
         userId,
         spentUsd: Number(status.spentUsd.toFixed(4)),
         capUsd: status.capUsd,
       });
-      await notifyUser(db, {
+      const delivery = await notifyUser(db, {
         userId,
         type: 'system',
         title: 'AI usage approaching cap',
         message: 'You have used ' + Math.round(status.ratio * 100) + '% of your monthly AI allowance (' + status.spentUsd.toFixed(2) + ' / ' + status.capUsd.toFixed(2) + ' USD).',
       });
+      if (!delivery.inApp && !delivery.email) alertedThresholds.delete(key);
     }
   } catch (error) {
     alertedThresholds.delete(key);
