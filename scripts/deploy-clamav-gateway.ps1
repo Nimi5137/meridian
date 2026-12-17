@@ -12,6 +12,17 @@ if (-not $ProjectId) {
   throw "No Google Cloud project selected. Set it in gcloud or pass -ProjectId."
 }
 
+Write-Host "Enabling the APIs required for deployment..."
+$RequiredApis = @(
+  "run.googleapis.com",
+  "artifactregistry.googleapis.com",
+  "cloudbuild.googleapis.com",
+  "secretmanager.googleapis.com",
+  "iam.googleapis.com"
+)
+& gcloud services enable @RequiredApis --project $ProjectId --quiet
+if ($LASTEXITCODE -ne 0) { throw "Could not enable the Google Cloud APIs required by the scanner." }
+
 $SecretName = "meridian-cv-scanner-token"
 $ServiceName = "meridian-clamav-gateway"
 $ImageTag = Get-Date -Format "yyyyMMddHHmmss"
