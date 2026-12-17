@@ -31,6 +31,7 @@ describe('Cloud Run ClamAV deployment configuration', () => {
   it('starts the ClamAV sidecar before the scanner gateway', () => {
     expect(service).toContain('run.googleapis.com/container-dependencies: \'{"scanner-gateway":["clamav"]}\'');
     expect(service).toMatch(/name: clamav[\s\S]*?startupProbe:[\s\S]*?tcpSocket:[\s\S]*?port: 3310/);
+    expect(service).toMatch(/name: clamav[\s\S]*?failureThreshold: 60/);
     expect(service).toMatch(/name: scanner-gateway[\s\S]*?startupProbe:[\s\S]*?httpGet:[\s\S]*?path: \/healthz/);
   });
 
