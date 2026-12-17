@@ -1,0 +1,71 @@
+# Google Cloud Run ClamAV scanner
+
+This directory contains a Cloud Run multi-container service template. The HTTPS gateway is the only ingress container; ClamAV is a separate local sidecar.
+
+## Before deployment
+
+In Google Cloud Console, select the dedicated Meridian CV Scanner project and region \`europe-west1\`.
+
+Required setup:
+
+- Billing account linked to the active free-trial billing account.
+- Artifact Registry Docker repository \`meridian-services\` in \`europe-west1\`.
+- Cloud Build API enabled.
+- Secret Manager API enabled.
+- Secret Manager secret \`meridian-cv-scanner-token\` created with a 64-character cryptographically random token as its first version.
+
+Create the token locally in PowerShell (do not paste it into chat or commit it):
+
+\`\`\`powershell
+$bytes = New-Object byte[] 32
+[System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
+$ScannerToken = [Convert]::ToHexString($bytes).ToLowerInvariant()
+Set-Clipboard $ScannerToken
+\`\`\`
+
+Create the Secret Manager secret in the Google Cloud Console and paste the token as its first secret version. Keep the token in the clipboard for the later Railway variable. Do not add a second copy to a file in the repository.
+
+## Build and deploy
+
+From the repository root in PowerShell, after the draft PR has been reviewed and the branch is checked out:
+
+\`\`\`powershell
+.\scripts\deploy-clamav-gateway.ps1 -ProjectId YOUR_GOOGLE_CLOUD_PROJECT_ID
+\`\`\`
+
+The script builds the gateway image with Cloud Build, creates a dedicated runtime service account, grants it access only to the scanner secret, deploys the Cloud Run service, then enables platform-level HTTPS invocation. The gateway itself still requires the random bearer token. The script does not configure Railway or enable CV uploads.
+
+The service is bounded to one instance, one concurrent request, 512 MiB for the gateway and 4 GiB for ClamAV. The service scales to zero when idle. CPU is not throttled while an instance exists so FreshClam can run; this can add some billed idle time before Cloud Run stops an idle instance. The Google Cloud free-trial credit is not a hard spending cap.
+
+## After deployment
+
+Get the Cloud Run URL:
+
+\`\`\`powershell
+gcloud run services describe meridian-clamav-gateway --region europe-west1 --format="value(status.url)"
+\`\`\`
+
+Set the HTTPS origin (without a path) and the same 64-character secret in the Railway **staging** web service:
+
+- \`CV_SCANNER_URL=https://...run.app\`
+- \`CV_SCANNER_TOKEN=<same random token>\`
+
+Keep the existing private Railway parser variables unchanged:
+
+- \`CV_PARSER_HOST=cv-parser.railway.internal\`
+- \`CV_PARSER_PORT=8081\`
+- \`CV_PARSER_TOKEN=<parser-only secret>\`
+
+Do not copy the scanner token into \`CV_PARSER_TOKEN\`, and do not expose ClamAV TCP port 3310.
+
+## Required live verification before enabling uploads
+
+1. Confirm Cloud Run's gateway and ClamAV containers become healthy.
+2. Check missing/wrong bearer token returns HTTP 401.
+3. Confirm clean data returns exactly \`{ "result": "clean" }\`.
+4. Scan the standard EICAR test file; it must return \`{ "result": "infected" }\` and must never be stored.
+5. Confirm an outdated database, timeout, malformed response, oversized request and stopped sidecar return \`unavailable\`.
+6. Confirm the scanner gateway logs contain no file bytes, extracted text or token.
+7. Complete the existing \`CV_SECURITY.md\` checklist against Railway staging and Supabase staging.
+
+Do not turn on CV uploads or invite beta users until all checks pass. No production service or database should be changed as part of this deployment.
