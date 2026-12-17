@@ -63,4 +63,4 @@ spec:
               port: 3310
             periodSeconds: 10
             timeoutSeconds: 5
-            failureThreshold: 24
+            failureThreshold: 60
