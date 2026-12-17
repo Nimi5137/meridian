@@ -48,7 +48,7 @@ describe('AI quota threshold alerts', () => {
     expect(mocks.notifyUser).toHaveBeenCalledOnce();
     expect(mocks.notifyUser).toHaveBeenCalledWith(
       db,
-      expect.objectContaining({ title: 'AI usage approaching cap', dedupKey: expect.stringMatching(/^ai-quota:\\d{4}-\\d{1,2}:warning$/) }),
+      expect.objectContaining({ title: 'AI usage approaching cap', dedupKey: expect.stringMatching(/^ai-quota:\d{4}-\d{1,2}:warning$/) }),
     );
   });
 
