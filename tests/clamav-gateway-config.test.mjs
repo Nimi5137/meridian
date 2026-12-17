@@ -12,6 +12,7 @@ describe('Cloud Run ClamAV deployment configuration', () => {
     const sidecar = service.split('        - name: clamav\n')[1];
     expect(sidecar).toBeTruthy();
     expect(sidecar).not.toMatch(/^\s+ports:/m);
+    expect(sidecar).toMatch(/livenessProbe:[\s\S]*?tcpSocket:[\s\S]*?port: 3310/);
   });
 
   it('limits the ClamAV stream size to just above the application upload cap', () => {
