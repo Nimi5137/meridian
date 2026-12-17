@@ -18,9 +18,10 @@ Create the token locally in PowerShell (do not paste it into chat or commit it):
 
 \`\`\`powershell
 $bytes = New-Object byte[] 32
-[System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
-$ScannerToken = [Convert]::ToHexString($bytes).ToLowerInvariant()
-Set-Clipboard $ScannerToken
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+$ScannerToken = [BitConverter]::ToString($bytes).Replace('-', '').ToLowerInvariant()
+Set-Clipboard -Value $ScannerToken
 \`\`\`
 
 Create the Secret Manager secret in the Google Cloud Console and paste the token as its first secret version. Keep the token in the clipboard for the later Railway variable. Do not add a second copy to a file in the repository.
