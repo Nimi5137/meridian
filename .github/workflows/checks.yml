@@ -26,6 +26,8 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run typecheck
+      - name: Check Cloud Run scanner smoke-test script syntax
+        run: node --check scripts/verify-clamav-gateway.mjs
       - run: npm audit --audit-level=high
       - name: Build isolated CV parser container
         run: docker build --pull --file services/cv-parser/Dockerfile --tag meridian-cv-parser:test .
