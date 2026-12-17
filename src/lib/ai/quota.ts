@@ -108,6 +108,7 @@ export async function checkAndAlertQuota(
         userId,
         type: 'system',
         title: 'AI usage cap reached',
+        dedupKey: 'ai-quota:' + month + ':' + threshold,
         message: 'Your monthly AI usage has reached its ' + status.capUsd.toFixed(2) + ' USD cap. Additional AI features will be limited until next month.',
       });
       if (!delivery.inApp && !delivery.email) alertedThresholds.delete(key);
@@ -121,6 +122,7 @@ export async function checkAndAlertQuota(
         userId,
         type: 'system',
         title: 'AI usage approaching cap',
+        dedupKey: 'ai-quota:' + month + ':' + threshold,
         message: 'You have used ' + Math.round(status.ratio * 100) + '% of your monthly AI allowance (' + status.spentUsd.toFixed(2) + ' / ' + status.capUsd.toFixed(2) + ' USD).',
       });
       if (!delivery.inApp && !delivery.email) alertedThresholds.delete(key);
