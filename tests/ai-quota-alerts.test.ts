@@ -33,7 +33,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.logWarn.mockResolvedValue(undefined);
   mocks.logInfo.mockResolvedValue(undefined);
-  mocks.notifyUser.mockResolvedValue(undefined);
+  mocks.notifyUser.mockResolvedValue({ inApp: true, email: false });
 });
 
 describe('AI quota threshold alerts', () => {
@@ -86,16 +86,15 @@ describe('AI quota threshold alerts', () => {
     ]);
   });
 
-  it('retries an alert after notification delivery fails', async () => {
+  it('retries an alert after notification delivery reports failure', async () => {
     const db = dbWithStatuses(
       { spent_usd: 85, cap_usd: 100 },
       { spent_usd: 86, cap_usd: 100 },
     );
-    mocks.notifyUser.mockRejectedValueOnce(new Error('notification unavailable'))
-      .mockResolvedValueOnce(undefined);
+    mocks.notifyUser.mockResolvedValueOnce({ inApp: false, email: false })
+      .mockResolvedValueOnce({ inApp: true, email: false });
 
-    await expect(checkAndAlertQuota(db, 'quota-notifier-retry-user'))
-      .rejects.toThrow('notification unavailable');
+    await checkAndAlertQuota(db, 'quota-notifier-retry-user');
     await checkAndAlertQuota(db, 'quota-notifier-retry-user');
 
     expect(mocks.notifyUser).toHaveBeenCalledTimes(2);
