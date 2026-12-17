@@ -5,9 +5,9 @@ const service = readFileSync(new URL('../cloudrun/clamav/service.yaml', import.m
 const deployScript = readFileSync(new URL('../scripts/deploy-clamav-gateway.ps1', import.meta.url), 'utf8');
 
 describe('Cloud Run ClamAV deployment configuration', () => {
-  it('pins the supported 1.4 LTS image and binds ClamAV to localhost only', () => {
+  it('pins the supported 1.4 LTS image and binds ClamAV on the private sidecar network without publishing its port', () => {
     expect(service).toContain('image: clamav/clamav:1.4.7');
-    expect(service).toMatch(/CLAMD_CONF_TCPAddr[\s\S]*?value: 127\.0\.0\.1/);
+    expect(service).toMatch(/CLAMD_CONF_TCPAddr[\s\S]*?value: 0\\.0\\.0\\.0/);
     const sidecar = service.split('        - name: clamav\n')[1];
     expect(sidecar).toBeTruthy();
     expect(sidecar).not.toMatch(/^\s+ports:/m);
