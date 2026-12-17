@@ -71,8 +71,8 @@ const alertedThresholds = new Set<string>();
 
 /**
  * Check a user's AI spend and emit an alert when they cross the warn or cap
- * threshold. Warning and cap alerts are deduplicated independently for each
- * user and UTC month. Below-threshold checks are never marked as alerted.
+ * threshold. Warning and cap alerts are deduplicated independently per user
+ * and UTC month within this process. Below-threshold checks are never marked as alerted.
  * A ledger or notification failure is propagated so generation fails closed.
  */
 export async function checkAndAlertQuota(
