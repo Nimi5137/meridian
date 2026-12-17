@@ -50,6 +50,8 @@ spec:
               value: "no"
             - name: CLAMD_CONF_EnableVersionCommand
               value: "yes"
+            - name: CLAMD_CONF_StreamMaxLength
+              value: "5M"
             - name: FRESHCLAM_CHECKS
               value: "24"
           resources:
