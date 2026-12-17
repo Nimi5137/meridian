@@ -118,6 +118,15 @@ export function providerChain(task: UsageTask, env: Record<string, string | unde
 
   const chain: ProviderConfig[] = [];
   for (const { tier, provider } of candidates) {
+    const model = modelFor(provider);
+    if (!model || !/^[A-Za-z0-9._:/-]{1,160}$/.test(model)) continue;
+    const key = env[provider.toUpperCase() + '_API_KEY']?.trim();
+    if (!key) continue;
+    const sig = provider + '/' + model;
+    if (chain.some((candidate) => candidate.provider + '/' + candidate.model === sig)) continue;
+    chain.push({ provider, model, key, tier });
+    if (chain.length >= 3) break;
+  }
   // Guarantee the default provider is present if configured, at the front if
   // not already included, so a single configured provider still works.
   if (chain.length === 0) {
