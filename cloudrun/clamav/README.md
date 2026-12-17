@@ -4,25 +4,25 @@ This directory contains a Cloud Run multi-container service template. The HTTPS 
 
 ## Before deployment
 
-In Google Cloud Console, select the dedicated Meridian CV Scanner project and region \`europe-west1\`.
+In Google Cloud Console, select the dedicated Meridian CV Scanner project and region `europe-west1`.
 
 Required setup:
 
 - Billing account linked to the active free-trial billing account.
-- Artifact Registry Docker repository \`meridian-services\` in \`europe-west1\`.
+- Artifact Registry Docker repository `meridian-services` in `europe-west1`.
 - Cloud Build API enabled.
 - Secret Manager API enabled.
-- Secret Manager secret \`meridian-cv-scanner-token\` created with a 64-character cryptographically random token as its first version.
+- Secret Manager secret `meridian-cv-scanner-token` created with a 64-character cryptographically random token as its first version.
 
 Create the token locally in PowerShell (do not paste it into chat or commit it):
 
-\`\`\`powershell
+```powershell
 $bytes = New-Object byte[] 32
 $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
 try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
 $ScannerToken = [BitConverter]::ToString($bytes).Replace('-', '').ToLowerInvariant()
 Set-Clipboard -Value $ScannerToken
-\`\`\`
+```
 
 Create the Secret Manager secret in the Google Cloud Console and paste the token as its first secret version. Keep the token in the clipboard for the later Railway variable. Do not add a second copy to a file in the repository.
 
@@ -30,9 +30,9 @@ Create the Secret Manager secret in the Google Cloud Console and paste the token
 
 From the repository root in PowerShell, after the draft PR has been reviewed and the branch is checked out:
 
-\`\`\`powershell
+```powershell
 .\scripts\deploy-clamav-gateway.ps1 -ProjectId YOUR_GOOGLE_CLOUD_PROJECT_ID
-\`\`\`
+```
 
 The script first enables the Cloud Run, Artifact Registry, Cloud Build, Secret Manager and IAM APIs. It then builds the gateway image with Cloud Build, creates a dedicated runtime service account, grants it access only to the scanner secret, deploys the Cloud Run service, and enables platform-level HTTPS invocation. The gateway itself still requires the random bearer token. The script does not configure Railway or enable CV uploads.
 
@@ -42,9 +42,9 @@ ClamAV listens on port 3310 on the instance network interface so its TCP startup
 
 Get the Cloud Run URL:
 
-\`\`\`powershell
+```powershell
 gcloud run services describe meridian-clamav-gateway --region europe-west1 --format="value(status.url)"
-\`\`\`
+```
 
 Before connecting Railway, verify the Cloud Run gateway directly. The smoke test sends a small clean sample and the standard EICAR antivirus test string directly to the scanner; it does not upload to Supabase or store any file.
 
@@ -61,25 +61,25 @@ The test must report a 401 for a missing token, a clean verdict for the clean sa
 
 Set the HTTPS origin (without a path) and the same 64-character secret in the Railway **staging** web service:
 
-- \`CV_SCANNER_URL=https://...run.app\`
-- \`CV_SCANNER_TOKEN=<same random token>\`
+- `CV_SCANNER_URL=https://...run.app`
+- `CV_SCANNER_TOKEN=<same random token>`
 
 Keep the existing private Railway parser variables unchanged:
 
-- \`CV_PARSER_HOST=cv-parser.railway.internal\`
-- \`CV_PARSER_PORT=8081\`
-- \`CV_PARSER_TOKEN=<parser-only secret>\`
+- `CV_PARSER_HOST=cv-parser.railway.internal`
+- `CV_PARSER_PORT=8081`
+- `CV_PARSER_TOKEN=<parser-only secret>`
 
-Do not copy the scanner token into \`CV_PARSER_TOKEN\`, and do not expose ClamAV TCP port 3310.
+Do not copy the scanner token into `CV_PARSER_TOKEN`, and do not expose ClamAV TCP port 3310.
 
 ## Required live verification before enabling uploads
 
 1. Confirm Cloud Run's gateway and ClamAV containers become healthy.
 2. Check missing/wrong bearer token returns HTTP 401.
-3. Confirm clean data returns exactly \`{ "result": "clean" }\`.
-4. Scan the standard EICAR test file; it must return \`{ "result": "infected" }\` and must never be stored.
-5. Confirm an outdated database, timeout, malformed response, oversized request and stopped sidecar return \`unavailable\`.
+3. Confirm clean data returns exactly `{ "result": "clean" }`.
+4. Scan the standard EICAR test file; it must return `{ "result": "infected" }` and must never be stored.
+5. Confirm an outdated database, timeout, malformed response, oversized request and stopped sidecar return `unavailable`.
 6. Confirm the scanner gateway logs contain no file bytes, extracted text or token.
-7. Complete the existing \`CV_SECURITY.md\` checklist against Railway staging and Supabase staging.
+7. Complete the existing `CV_SECURITY.md` checklist against Railway staging and Supabase staging.
 
 Do not turn on CV uploads or invite beta users until all checks pass. No production service or database should be changed as part of this deployment.
