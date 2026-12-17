@@ -34,7 +34,7 @@ From the repository root in PowerShell, after the draft PR has been reviewed and
 .\scripts\deploy-clamav-gateway.ps1 -ProjectId YOUR_GOOGLE_CLOUD_PROJECT_ID
 \`\`\`
 
-The script builds the gateway image with Cloud Build, creates a dedicated runtime service account, grants it access only to the scanner secret, deploys the Cloud Run service, then enables platform-level HTTPS invocation. The gateway itself still requires the random bearer token. The script does not configure Railway or enable CV uploads.
+The script first enables the Cloud Run, Artifact Registry, Cloud Build, Secret Manager and IAM APIs. It then builds the gateway image with Cloud Build, creates a dedicated runtime service account, grants it access only to the scanner secret, deploys the Cloud Run service, and enables platform-level HTTPS invocation. The gateway itself still requires the random bearer token. The script does not configure Railway or enable CV uploads.
 
 The service is bounded to one instance and one concurrent request, with 512 MiB for the gateway and 4 GiB for ClamAV. No minimum instance is configured, so Cloud Run can scale it to zero. The `run.googleapis.com/cpu-throttling: false` setting selects **instance-based billing** so FreshClam can update signatures between requests. Under this billing mode, an instance is billed for its full lifetime, including idle time; Cloud Run may terminate an idle service instance after up to 15 minutes. There is no always-on minimum, but scans can still incur compute charges. The Google Cloud free-trial credit is not a hard spending cap.
 
