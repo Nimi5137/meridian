@@ -6,10 +6,10 @@ CV files are untrusted user uploads. The web application must not parse them in-
 
 The intended staging topology is:
 
-1. \`meridian-web\` — Next.js application on Railway. It holds the Supabase service-role credential, the parser shared token, and the scanner HTTPS bearer token.
-2. \`meridian-clamav-gateway\` — authenticated HTTPS scanner gateway on Google Cloud Run. It has no database, AI, Stripe, OAuth, or Supabase credentials. It accepts only bounded \`application/octet-stream\` requests at \`POST /v1/scan\`.
-3. \`clamav\` — official ClamAV image \`clamav/clamav:1.4.7\` as a Cloud Run sidecar. It listens on TCP port 3310 in the Cloud Run instance's shared localhost network namespace. It has no public HTTP endpoint.
-4. \`cv-parser\` — dedicated parser image \`services/cv-parser/Dockerfile\`, deployed as a private-only Railway service. It accepts the authenticated Meridian parser protocol on private TCP port 8081. It receives no application or database credentials.
+1. `meridian-web` — Next.js application on Railway. It holds the Supabase service-role credential, the parser shared token, and the scanner HTTPS bearer token.
+2. `meridian-clamav-gateway` — authenticated HTTPS scanner gateway on Google Cloud Run. It has no database, AI, Stripe, OAuth, or Supabase credentials. It accepts only bounded `application/octet-stream` requests at `POST /v1/scan`.
+3. `clamav` — official ClamAV image `clamav/clamav:1.4.7` as a Cloud Run sidecar. It listens on TCP port 3310 in the Cloud Run instance's shared localhost network namespace. It has no public HTTP endpoint.
+4. `cv-parser` — dedicated parser image `services/cv-parser/Dockerfile`, deployed as a private-only Railway service. It accepts the authenticated Meridian parser protocol on private TCP port 8081. It receives no application or database credentials.
 
 Cloud Run sidecars share a network namespace and can communicate over localhost. Only the gateway container is the HTTPS ingress container; ClamAV's unauthenticated TCP protocol is not exposed to the Internet. References: [Cloud Run sidecars](https://cloud.google.com/run/docs/deploying#sidecars), [ClamAV Docker image](https://docs.clamav.net/manual/Installing/Docker.html), [ClamD protocol](https://docs.clamav.net/manual/Usage/ClamdProtocol.html).
 
@@ -19,12 +19,12 @@ Cloud Run sidecars share a network namespace and can communicate over localhost.
 
 1. The authenticated user submits a PDF or DOCX.
 2. The Next.js action enforces the 4 MiB limit, file extension, MIME and magic-byte checks.
-3. Before any storage write, the web service sends the bytes to \`CV_SCANNER_URL\` using HTTPS, \`Authorization: Bearer <token>\`, and \`Content-Type: application/octet-stream\`.
-4. The gateway validates the token using a constant-time comparison, requires a known \`Content-Length\`, enforces the 4 MiB limit, and accepts only one active scan per Cloud Run instance.
-5. The gateway checks ClamAV's loaded database version and refuses to scan if the database is older than 48 hours or the version cannot be verified. It then streams the bytes to ClamAV using \`INSTREAM\` over localhost.
-6. Only the exact ClamAV response \`stream: OK\` becomes \`{"result":"clean"}\`. A detected threat becomes \`{"result":"infected"}\`; protocol, database, network, timeout, malformed-response, or service failures become \`{"result":"unavailable"}\`. Signature names are not returned to the application.
-7. Only an explicit clean verdict permits the server-only Supabase service-role client to write the original CV to the private \`career-documents\` bucket and create its metadata row.
-8. When extraction is requested, the web service sends the bytes to \`cv-parser\` over private TCP. The request includes a length-prefixed shared token, file type and bounded payload. The parser verifies the token with a constant-time comparison, validates the protocol and file bounds, then extracts text in a separate process. It returns bounded JSON text only. It never writes to Supabase or calls an AI provider.
+3. Before any storage write, the web service sends the bytes to `CV_SCANNER_URL` using HTTPS, `Authorization: Bearer <token>`, and `Content-Type: application/octet-stream`.
+4. The gateway validates the token using a constant-time comparison, requires a known `Content-Length`, enforces the 4 MiB limit, and accepts only one active scan per Cloud Run instance.
+5. The gateway checks ClamAV's loaded database version and refuses to scan if the database is older than 48 hours or the version cannot be verified. It then streams the bytes to ClamAV using `INSTREAM` over localhost.
+6. Only the exact ClamAV response `stream: OK` becomes `{"result":"clean"}`. A detected threat becomes `{"result":"infected"}`; protocol, database, network, timeout, malformed-response, or service failures become `{"result":"unavailable"}`. Signature names are not returned to the application.
+7. Only an explicit clean verdict permits the server-only Supabase service-role client to write the original CV to the private `career-documents` bucket and create its metadata row.
+8. When extraction is requested, the web service sends the bytes to `cv-parser` over private TCP. The request includes a length-prefixed shared token, file type and bounded payload. The parser verifies the token with a constant-time comparison, validates the protocol and file bounds, then extracts text in a separate process. It returns bounded JSON text only. It never writes to Supabase or calls an AI provider.
 
 The app's upload action remains fail-closed when scanner configuration is missing or a scan is not explicitly clean. Extraction remains fail-closed when the parser is unavailable or rejects a document.
 
@@ -34,22 +34,22 @@ The app's upload action remains fail-closed when scanner configuration is missin
 
 Set only in the Railway staging service's secret/configuration manager:
 
-- \`CV_SCANNER_URL=https://<Cloud-Run-service-URL>\` (origin only; no path, query or fragment).
-- \`CV_SCANNER_TOKEN=<the same unique random secret stored in Google Secret Manager>\`.
-- \`CV_PARSER_HOST=cv-parser.railway.internal\`
-- \`CV_PARSER_PORT=8081\`
-- \`CV_PARSER_TOKEN=<unique random secret, 32–256 UTF-8 bytes>\`
+- `CV_SCANNER_URL=https://<Cloud-Run-service-URL>` (origin only; no path, query or fragment).
+- `CV_SCANNER_TOKEN=<the same unique random secret stored in Google Secret Manager>`.
+- `CV_PARSER_HOST=cv-parser.railway.internal`
+- `CV_PARSER_PORT=8081`
+- `CV_PARSER_TOKEN=<unique random secret, 32–256 UTF-8 bytes>`
 
 The web service also needs its ordinary staging Supabase URL, publishable key, service-role key and application origin. Do not commit any values. The scanner client enforces HTTPS and rejects redirects, weak tokens, non-JSON responses, unknown verdicts, non-success HTTP responses and timeouts.
 
 ### Cloud Run gateway service
 
-- Region: \`europe-west1\`.
-- Service: \`meridian-clamav-gateway\`.
-- Gateway image: \`europe-west1-docker.pkg.dev/<PROJECT_ID>/meridian-services/clamav-gateway:<IMAGE_TAG>\`.
-- Gateway HTTPS ingress listens on the injected \`PORT\` (8080).
-- The secret \`meridian-cv-scanner-token\` is mounted as \`SCANNER_SHARED_TOKEN\` from Secret Manager.
-- Dedicated runtime service account: \`meridian-cv-scanner@<PROJECT_ID>.iam.gserviceaccount.com\`, with Secret Manager Secret Accessor permission only on the scanner token secret.
+- Region: `europe-west1`.
+- Service: `meridian-clamav-gateway`.
+- Gateway image: `europe-west1-docker.pkg.dev/<PROJECT_ID>/meridian-services/clamav-gateway:<IMAGE_TAG>`.
+- Gateway HTTPS ingress listens on the injected `PORT` (8080).
+- The secret `meridian-cv-scanner-token` is mounted as `SCANNER_SHARED_TOKEN` from Secret Manager.
+- Dedicated runtime service account: `meridian-cv-scanner@<PROJECT_ID>.iam.gserviceaccount.com`, with Secret Manager Secret Accessor permission only on the scanner token secret.
 - The gateway container has 512 MiB memory and one vCPU. The ClamAV sidecar has 4 GiB memory and one vCPU. Maximum instances is one and request concurrency is one.
 - The service scales to zero when idle. CPU throttling is disabled while an instance exists so FreshClam can update signatures between requests; the instance can still be stopped when idle.
 - ClamAV's sidecar TCP socket is reachable only inside the Cloud Run instance on localhost:3310. The ingress port is only 8080.
@@ -60,15 +60,15 @@ The standard ClamAV Docker image includes signature databases and runs FreshClam
 
 The official ClamAV Docker documentation recommends at least 3 GiB RAM and prefers 4 GiB. Database reloads can temporarily use about 2.4 GiB; insufficient memory may make ClamAV unresponsive or cause it to be killed. The Cloud Run sidecar therefore receives 4 GiB independently of the gateway container.
 
-The template sets \`ConcurrentDatabaseReload no\` to reduce peak memory during database reloads. New scans may temporarily be unavailable during a reload; this is intentional and fails closed. FreshClam is configured to check for updates hourly while the instance is active. The gateway checks the loaded \`VERSION\` date, not just whether the TCP port is open.
+The template sets `ConcurrentDatabaseReload no` to reduce peak memory during database reloads. New scans may temporarily be unavailable during a reload; this is intentional and fails closed. FreshClam is configured to check for updates hourly while the instance is active. The gateway checks the loaded `VERSION` date, not just whether the TCP port is open.
 
 ## Parser container restrictions
 
-The parser image runs as the unprivileged \`node\` user and does not receive application credentials. The protocol enforces:
+The parser image runs as the unprivileged `node` user and does not receive application credentials. The protocol enforces:
 
 - 4 MiB maximum input;
 - PDF or DOCX only;
-- a 32–256 byte shared token, compared using \`timingSafeEqual\`;
+- a 32–256 byte shared token, compared using `timingSafeEqual`;
 - one active parse at a time and at most 10 open connections;
 - 45-second server-side socket timeout;
 - 40,000-character extraction limit in the parser;
@@ -79,7 +79,7 @@ These are application-level limits, not proof of container isolation. Before bet
 
 ## Verification checklist before enabling uploads
 
-- [ ] Cloud Run gateway and ClamAV sidecar deploy in \`europe-west1\`; both containers become healthy.
+- [ ] Cloud Run gateway and ClamAV sidecar deploy in `europe-west1`; both containers become healthy.
 - [ ] Gateway rejects missing and incorrect tokens; the shared token is absent from logs and URLs.
 - [ ] Only the gateway HTTP ingress port is exposed. ClamAV port 3310 is reachable only over localhost inside the instance.
 - [ ] ClamAV reports a fresh signature database (no older than 48 hours).
