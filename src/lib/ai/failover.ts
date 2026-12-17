@@ -81,10 +81,14 @@ function envProvider(raw: string | undefined, fallback: Provider): Provider {
 export function providerChain(task: UsageTask, env: Record<string, string | undefined> = process.env): ProviderConfig[] {
   const defaultProvider = envProvider(env.AI_DEFAULT_PROVIDER, 'groq');
   const defaultModel = env.AI_DEFAULT_MODEL?.trim();
+  const taskPrefix = 'AI_' + task.toUpperCase();
+  const taskProvider = envProvider(env[taskPrefix + '_PROVIDER'], defaultProvider);
+  const taskModel = env[taskPrefix + '_MODEL']?.trim();
   const modelFor = (provider: Provider): string | undefined => {
-    const prefix = `AI_${task.toUpperCase()}`;
-    const override = env[`${prefix}_MODEL`];
-    if (override) return override;
+    // A task-specific model belongs only to that task's selected provider.
+    // Applying it to every tier can send one provider's model name to another
+    // provider and make an otherwise healthy fallback unusable.
+    if (provider === taskProvider && taskModel) return taskModel;
     const named = env[provider.toUpperCase() + '_MODEL'];
     if (named) return named;
     if (provider === defaultProvider && defaultModel) return defaultModel;
