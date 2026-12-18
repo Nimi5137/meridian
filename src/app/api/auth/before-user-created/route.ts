@@ -6,6 +6,31 @@ export const runtime = 'nodejs';
 
 const MAX_HOOK_BODY_BYTES = 64 * 1024;
 
+async function readBoundedBody(request: Request): Promise<string | null> {
+  const reader = request.body?.getReader();
+  if (!reader) return null;
+
+  const chunks: Buffer[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_HOOK_BODY_BYTES) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(Buffer.from(value));
+    }
+    return new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, totalBytes));
+  } catch {
+    return null;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 function hookError(status: number, message: string): Response {
   return Response.json(
     { error: { http_code: status, message } },
@@ -30,15 +55,8 @@ export async function POST(request: Request): Promise<Response> {
     return hookError(413, 'Invalid authentication hook request.');
   }
 
-  let body: string;
-  try {
-    body = await request.text();
-  } catch {
-    return hookError(400, 'Invalid authentication hook request.');
-  }
-  if (Buffer.byteLength(body, 'utf8') > MAX_HOOK_BODY_BYTES) {
-    return hookError(413, 'Invalid authentication hook request.');
-  }
+  const body = await readBoundedBody(request);
+  if (body === null) return hookError(413, 'Invalid authentication hook request.');
 
   if (!verifySupabaseAuthHookSignature(body, request.headers, secret)) {
     return hookError(401, 'Invalid authentication hook signature.');
