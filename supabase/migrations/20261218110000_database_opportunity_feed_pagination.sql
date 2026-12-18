@@ -3,6 +3,12 @@
 -- This migration is additive and is not applied by this change.
 
 -- Match results are trusted product data, not candidate-authored profile facts.
+-- Existing rows are treated as legacy/unverified until recalculated through a
+-- server-only matching path. New assessments explicitly carry the server tag.
+alter table public.job_matches
+  add column if not exists eligibility_origin text not null default 'legacy_unverified'
+  check (eligibility_origin in ('legacy_unverified','server'));
+
 -- Remove direct authenticated writes; server actions and the proactive worker
 -- persist them with the server-only service client.
 drop policy if exists job_match_insert on public.job_matches;
@@ -128,7 +134,10 @@ begin
           and jm.job_snapshot_hash is not null
           and jm.job_snapshot_hash = j.listing_snapshot_hash
           and (j.last_verified_at is null or jm.job_verified_at = j.last_verified_at)
+          and jm.eligibility_origin = 'server'
           and jsonb_typeof(jm.eligibility) = 'object'
+          and jm.eligibility->>'scoringMethod' = 'central_ai_personal_v1'
+          and jm.eligibility->'centralJobEvaluation'->>'contentHash' = ci.content_hash
         then jm.eligibility
         else null
       end as fresh_eligibility,
@@ -149,7 +158,7 @@ begin
       where a.user_id = uid and a.job_id = j.id
     ) app on true
     left join lateral (
-      select e.payload->'central_intelligence' as value
+      select e.payload->'central_intelligence' as value, e.content_hash
       from public.job_enrichments e
       where e.job_id = j.id
         and e.quality_ok = true
