@@ -820,7 +820,7 @@ describe('Mission007 job detail UI', () => {
       extractionComplete: false,
       experienceMonths: 36,
       scoringMethod: 'central_ai_personal_v1',
-      centralJobEvaluation: { contentHash: currentDescriptionHash },
+      centralJobEvaluation: { requirementCount: 4, confidence: 0.95, contentHash: currentDescriptionHash },
     };
     tables['jobs'] = {
       data: {
