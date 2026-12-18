@@ -19,7 +19,7 @@ describe('personalized opportunity feed page', () => {
     expect(page).toContain('readCentralJobIntelligence(');
     expect(page).toContain('jobIds,');
     expect(page).toContain('parsePersistedEligibility(row.eligibility, expectedHash)');
-    expect(page).toContain('eligibility: parsedEligibility');
+    expect(page).toContain('const eligibility: PersonalEligibility | null = parsedEligibility');
     expect(page).toContain('saved: Boolean(row.is_saved) && !Boolean(row.is_applied)');
     expect(page).toContain('applied: Boolean(row.is_applied)');
   });
