@@ -166,7 +166,7 @@ async function main() {
       concurrency: 1,
       limit: 15,
     });
-    console.log(`Central job intelligence: ${central.ready}/${central.checked} ready, ${central.pending} pending, ${central.failed} failed, ${central.blocked} source-policy blocked`);
+    console.log(`Central job intelligence: ${central.ready}/${central.checked} ready, ${central.pending} pending, ${central.failed} failed, ${central.blocked} runtime policy-guarded`);
     await runProactiveMatchingIfEnabled(db);
     return;
   }
@@ -175,7 +175,7 @@ async function main() {
     const result = await runIngestion(db);
     console.log(`Ingestion finished: ${result.processed} tasks, ${result.imported} records, ${result.failed} failed`);
     const central = await evaluateRecentlyDiscoveredJobs(db);
-    console.log(`Central job intelligence: ${central.ready}/${central.checked} ready, ${central.pending} pending, ${central.failed} failed, ${central.blocked} source-policy blocked`);
+    console.log(`Central job intelligence: ${central.ready}/${central.checked} ready, ${central.pending} pending, ${central.failed} failed, ${central.blocked} runtime policy-guarded`);
     await runProactiveMatchingIfEnabled(db);
     if (result.failed) process.exitCode = 1;
     return;
@@ -313,7 +313,7 @@ async function main() {
   );
   console.log(`Registry: ${accepted.length} accepted, ${rejected.length} rejected`);
   const central = await evaluateRecentlyDiscoveredJobs(db);
-  console.log(`Central job intelligence: ${central.ready}/${central.checked} ready, ${central.pending} pending, ${central.failed} failed, ${central.blocked} source-policy blocked`);
+  console.log(`Central job intelligence: ${central.ready}/${central.checked} ready, ${central.pending} pending, ${central.failed} failed, ${central.blocked} runtime policy-guarded`);
     await runProactiveMatchingIfEnabled(db);
   if (result.failed) process.exitCode = 1;
 }
