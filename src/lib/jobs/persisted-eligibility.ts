@@ -73,5 +73,9 @@ export function parsePersistedEligibility(
   }
 
   const result = eligibilityResultSchema.safeParse(value);
-  return result.success ? result.data as EligibilityResult : null;
+  if (!result.success || result.data.requirements.length !== envelope.data.centralJobEvaluation.requirementCount) {
+    return null;
+  }
+
+  return result.data as EligibilityResult;
 }
