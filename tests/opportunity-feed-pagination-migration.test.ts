@@ -21,6 +21,7 @@ describe('database opportunity feed pagination migration', () => {
   it('trusts only server-generated match snapshots matching every source version', () => {
     expect(sql).toMatch(/eligibility_origin text not null default 'legacy_unverified'/i);
     expect(sql).toMatch(/revoke insert, update on public\.job_matches from authenticated/i);
+    expect(sql).toMatch(/grant select, insert, update on public\.job_matches to service_role/i);
     expect(sql).toMatch(/jm\.profile_updated_at = pv\.updated_at/i);
     expect(sql).toMatch(/jm\.job_snapshot_hash = j\.listing_snapshot_hash/i);
     expect(sql).toMatch(/jm\.job_verified_at = j\.last_verified_at/i);
