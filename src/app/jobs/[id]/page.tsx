@@ -60,7 +60,8 @@ function EvidenceRequirements({ requirements }: { requirements: EvidenceRequirem
     SATISFIED: 'Met',
     NOT_SATISFIED: 'Not met',
     UNKNOWN: 'Partially met / unknown',
-    UNASSESSED: 'Unverified',
+    CONFLICTED: 'Conflicting evidence',
+    UNASSESSED: 'Not assessed',
   };
   return (
     <div className="qualification-list">
@@ -182,6 +183,7 @@ export default async function JobDetail({ params, searchParams }: { params: Prom
   const aiScored = storedEligibility?.scoringMethod === 'ai_evidence_weighted_v1' ||
     storedEligibility?.scoringMethod === 'central_ai_personal_v1';
   const legacyScoreNeedsRefresh = !!storedEligibility && !aiScored;
+  const incompleteCoverage = aiScored && storedEligibility?.extractionComplete === false;
   const hasCentralRequirements = !centralEvaluation || (
     Number(centralEvaluation.requirementCount ?? 0) > 0 &&
     Number(centralEvaluation.confidence ?? 0) >= 0.85
@@ -259,6 +261,11 @@ export default async function JobDetail({ params, searchParams }: { params: Prom
                     {fitScore !== null && <div className="match-score">{fitScore}<span>/ 100 fit</span></div>}
                     {confidenceScore !== null && <p className="match-disclaimer">Evidence confidence: {confidenceScore}%. This reflects how much of the job requirements and candidate evidence could be verified.</p>}
                     <p className="match-disclaimer">Deterministic status — fit measures evidence-backed alignment with the role, not the probability of an interview or offer. Verify important requirements with the employer.</p>
+                    {incompleteCoverage && (
+                      <div className="alert">
+                        Coverage is incomplete. The fit score includes only job requirements assessed with candidate evidence; unassessed statements are not treated as satisfied.
+                      </div>
+                    )}
                     {legacyScoreNeedsRefresh && (
                       <div className="alert">
                         This saved result uses the previous scoring model and is no longer shown as a current fit score.
