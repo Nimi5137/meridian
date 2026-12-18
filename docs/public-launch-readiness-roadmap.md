@@ -461,3 +461,51 @@ The migration passed a rollback-only staging SQL transaction covering reservatio
 A focused follow-up branch adds a durable per-user matching cursor with lease-token fencing, bounded keyset pagination over active verified jobs, and a scheduled worker path. It reuses shared job-level intelligence and the deterministic eligibility engine against candidate-confirmed profile evidence; candidate profile data is not sent to an AI provider. Only complete, high-confidence qualified matches above the configured fit threshold produce an idempotent in-app match alert, and alerts respect the user's `match_alerts` preference. Partial preference updates now preserve the other saved choices.
 
 The worker is disabled by default. Enabling requires `PROACTIVE_MATCHING_ENABLED=1`; live writes and notifications additionally require `PROACTIVE_MATCHING_DRY_RUN=0`. The default dry-run computes and reports potential matches without writing matches, notifying users or advancing cursors. Each scheduled pass is capped at 10 users and 100 jobs per user. The new migration passed a rollback-only staging SQL test for cursor claiming, keyset retrieval, lease fencing, opt-out enforcement and authenticated privilege denial. No migration or worker change has been deployed.
+
+## Billing and public launch controls (15 Dec 2026)
+
+A follow-up branch adds a two-key public launch gate. New account creation is closed unless both `PUBLIC_LAUNCH_ENABLED=1` and `PUBLIC_SIGNUPS_ENABLED=1` are explicitly set. The admin readiness page reports the launch switches without revealing secrets and blocks the go/no-go state if billing enforcement or Stripe configuration is missing, or if AI autopilot / unapproved external submission is enabled. Stripe becomes a required readiness dependency when the public launch master switch is on.
+
+Paid AI access now requires a configured Stripe price, an active/trialing subscription, and a future `current_period_end`; missing or expired billing periods fail closed. Existing Stripe webhook idempotency, customer ownership checks, checkout reservations and user-scoped billing reads remain in place. Plan-specific feature quotas still require the final product pricing/entitlement matrix; no plan limits or prices were invented in this change.
+
+
+## Signup boundary and operational release gates — 18 December 2026
+
+### Signup enforcement
+
+The Meridian signup server action checks the public launch switches, but that is not an authentication boundary: clients can call Supabase Auth directly, including OAuth account-creation flows. Public v1 therefore requires the Supabase **Before User Created** Auth Hook.
+
+The application endpoint is:
+
+`POST https://<staging-or-production-host>/api/auth/before-user-created`
+
+Configure it in the Supabase Dashboard under **Authentication → Hooks → Before User Created** as an HTTP hook. Generate the hook signing secret in Supabase and store the exact same secret in the application secret store as `SUPABASE_BEFORE_USER_CREATED_HOOK_SECRET`. Never commit or paste the secret into issues or chat. The route verifies the Standard Webhooks signature, rejects stale or invalid signatures, streams and caps request bodies at Supabase's documented 20 KiB HTTP-hook limit, validates the required `metadata` and `user` event objects, and returns a Supabase-compatible error object when signup must be denied. It checks both public launch switches and all launch blockers. The same Auth hook covers direct email/password creation and OAuth-created accounts.
+
+After configuring the hook, make a direct Supabase Auth signup attempt while public signups are closed and confirm that no user is created. Only after that negative test passes, set `SUPABASE_AUTH_SIGNUP_HOOK_VERIFIED=true` in the application environment. The flag is an operator attestation; it does not remotely inspect the Supabase Dashboard configuration.
+
+### Public launch gate
+
+The public signup gate now checks:
+- Both public launch switches, with signups remaining closed by default.
+- Presence of the required Supabase, Stripe, job-ingestion, CV-scanner and CV-parser configuration.
+- At least one configured AI provider with a valid model name.
+- AI billing enforcement and complete Stripe checkout/webhook configuration.
+- The Supabase Before User Created hook secret and its explicit verification attestation.
+- An explicit operational verification attestation covering staging end-to-end checks for Supabase Auth, AI provider usage, Stripe checkout/portal/webhooks, an approved job-source ingestion run, and clean/infected/unavailable CV scanning plus parser success/failure paths.
+- Human approval boundaries: autopilot and unapproved external application submission must remain off; live proactive matching remains blocked until plan-level entitlements are enforced.
+
+Set `PUBLIC_LAUNCH_OPERATIONAL_CHECKS_VERIFIED=true` only after each operational check above has passed on isolated staging and the evidence has been recorded. This is intentionally a manual release attestation, not a claim that checking environment-variable presence proves service health. Keep it false until that work is complete.
+
+The admin readiness page displays the hook and operational attestation state. Missing required configuration or missing attestation keeps the public signup gate closed. Turning on the environment switches alone is not sufficient.
+
+### Required manual staging setup
+
+These steps require an authorized Supabase/Vercel operator and are not performed by code changes:
+1. Deploy the application route to the isolated staging application.
+2. Configure Supabase Auth → Hooks → Before User Created with the staging route URL and a newly generated signing secret.
+3. Store the same hook secret in the staging application environment.
+4. Test that direct Supabase Auth signup is rejected while public signups are closed; verify that no auth user was created.
+5. Verify the complete staging integration checklist above before setting either verification attestation.
+6. Keep production hook configuration and production launch switches untouched until a separately approved release.
+
+References: [Supabase Before User Created Hook](https://supabase.com/docs/guides/auth/auth-hooks/before-user-created-hook) and [Supabase Auth Hooks](https://supabase.com/docs/guides/auth/auth-hooks).
