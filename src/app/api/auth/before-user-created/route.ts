@@ -4,7 +4,7 @@ import { getLaunchBlockers, resolveLaunchControls } from '@/lib/launch/controls'
 
 export const runtime = 'nodejs';
 
-const MAX_HOOK_BODY_BYTES = 64 * 1024;
+const MAX_HOOK_BODY_BYTES = 20 * 1024;
 
 async function readBoundedBody(request: Request): Promise<string | null> {
   const reader = request.body?.getReader();
@@ -69,8 +69,11 @@ export async function POST(request: Request): Promise<Response> {
     return hookError(400, 'Invalid authentication hook payload.');
   }
 
-  if (!payload || typeof payload !== 'object'
-    || !('user' in payload) || !payload.user || typeof payload.user !== 'object') {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)
+    || !('metadata' in payload) || !payload.metadata
+    || typeof payload.metadata !== 'object' || Array.isArray(payload.metadata)
+    || !('user' in payload) || !payload.user
+    || typeof payload.user !== 'object' || Array.isArray(payload.user)) {
     return hookError(400, 'Invalid authentication hook payload.');
   }
 
