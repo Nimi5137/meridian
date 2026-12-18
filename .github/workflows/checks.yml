@@ -51,3 +51,5 @@ jobs:
         run: node scripts/smoke-cv-parser-container.mjs meridian-cv-parser:test
       - name: Build authenticated ClamAV gateway container
         run: docker build --pull --file services/clamav-gateway/Dockerfile --tag meridian-clamav-gateway:test services/clamav-gateway
+      - name: Smoke-test gateway container with an isolated fake ClamAV sidecar
+        run: node scripts/smoke-clamav-gateway-container.mjs meridian-clamav-gateway:test

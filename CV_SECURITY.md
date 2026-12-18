@@ -81,6 +81,12 @@ These are application-level limits, not proof of container isolation. Before bet
 
 The repository CI now runs the built parser image using a restricted Docker profile: non-root node user, no network, read-only root filesystem, a bounded writable /tmp tmpfs, all Linux capabilities dropped, no-new-privileges, a 64-process limit, 512 MiB memory and one vCPU. It verifies those container settings, checks the effective UID and capability flags, confirms /tmp remains writable while the root filesystem does not, parses a synthetic DOCX through the real TCP protocol, rejects a wrong token and rejects an invalid file type. This is a repeatable image-level regression check; it does not prove that Railway staging uses the same restrictions. The staging service must still be configured and inspected independently.
 
+## Gateway container verification
+
+CI builds the gateway image and runs it beside a synthetic ClamAV-protocol test daemon in an isolated Docker network namespace. The test daemon has no network access; the gateway shares only that namespace, with no published ports. The gateway also runs non-root with a read-only root filesystem, bounded writable `/tmp`, dropped Linux capabilities, `no-new-privileges`, and explicit CPU, memory and process limits.
+
+The container smoke test exercises the real HTTP gateway and ClamAV TCP protocol for healthy/unhealthy health checks, missing and incorrect bearer tokens, invalid content types, clean and infected verdicts, unknown replies, stale signature databases, concurrent scan rejection, chunked-transfer rejection, and oversized input. It uses synthetic bytes and a fake ClamAV daemon; it does not download signatures, use the public EICAR test signature, connect to Google Cloud, or prove that the deployed Cloud Run sidecar has the same settings. The staging Cloud Run EICAR and live-signature checks remain mandatory before enabling CV uploads.
+
 ## Verify the private parser from staging
 
 Run the following command **inside the Meridian staging web container**, where the Railway private DNS name resolves and the staging environment variables are already loaded:
