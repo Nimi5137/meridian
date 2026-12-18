@@ -31,10 +31,10 @@ export function readiness(env: Record<string, string | undefined> = process.env)
       ['SUPABASE_BEFORE_USER_CREATED_HOOK_SECRET'], true],
     ['Job ingestion worker', 'Scheduled imports from approved job sources', true,
       ['SUPABASE_SERVICE_ROLE_KEY', 'NEXT_PUBLIC_SUPABASE_URL'], true],
-    ['CV malware scanner', 'Private ClamAV scanning service used before document storage', true,
-      ['CV_SCANNER_HOST'], true],
-    ['CV parser service', 'Separately isolated private document parser service', true,
-      ['CV_PARSER_HOST'], true],
+    ['CV malware scanner', 'CV upload and extraction require an authenticated HTTPS ClamAV gateway', true,
+      ['CV_SCANNER_URL', 'CV_SCANNER_TOKEN'], true],
+    ['CV parser service', 'CV extraction requires a separately isolated parser service', true,
+      ['CV_PARSER_HOST', 'CV_PARSER_PORT', 'CV_PARSER_TOKEN'], true],
     ['Google Gmail / Calendar', 'Read-only mail metadata and primary calendar', false,
       ['GOOGLE_OAUTH_CLIENT_ID', 'GOOGLE_OAUTH_CLIENT_SECRET', 'INTEGRATION_ENCRYPTION_KEY',
         'SUPABASE_SERVICE_ROLE_KEY', 'NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_APP_URL'], true],
@@ -60,6 +60,30 @@ export function readiness(env: Record<string, string | undefined> = process.env)
       }
       return !env[variable]?.trim();
     });
+
+    if (name === 'CV malware scanner') {
+      try {
+        const scannerUrl = new URL(env.CV_SCANNER_URL || '');
+        const isValidHttpsOrigin =
+          scannerUrl.protocol === 'https:' &&
+          Boolean(scannerUrl.hostname) &&
+          !scannerUrl.username &&
+          !scannerUrl.password &&
+          (scannerUrl.pathname === '/' || scannerUrl.pathname === '') &&
+          !scannerUrl.search &&
+          !scannerUrl.hash;
+        if (!isValidHttpsOrigin && !missing.includes('CV_SCANNER_URL')) {
+          missing.push('CV_SCANNER_URL');
+        }
+      } catch {
+        if (!missing.includes('CV_SCANNER_URL')) missing.push('CV_SCANNER_URL');
+      }
+
+      const tokenBytes = Buffer.byteLength(env.CV_SCANNER_TOKEN || '', 'utf8');
+      if ((tokenBytes < 32 || tokenBytes > 256) && !missing.includes('CV_SCANNER_TOKEN')) {
+        missing.push('CV_SCANNER_TOKEN');
+      }
+    }
 
     return {
       name,
