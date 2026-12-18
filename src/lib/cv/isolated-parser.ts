@@ -1,7 +1,7 @@
 import 'server-only';
-import {createConnection,isIP} from 'node:net';
+import {createConnection} from 'node:net';
+import {isPrivateParserHost} from './parser-host';
 const MAX_BYTES=4*1024*1024, MAX_RESPONSE=200_000;
-const HOSTNAME=/^(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:\.(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))*$/;
 /** Requests extraction from a separately deployed, private-network parser. Never falls back to in-process parsing. */
 export async function extractIsolated(
  bytes:Uint8Array,
@@ -12,7 +12,7 @@ export async function extractIsolated(
  timeoutMs=30000,
 ):Promise<string>{
  const tokenBytes=typeof token==='string'?Buffer.from(token,'utf8'):Buffer.alloc(0);
- if(!host||host.length>253||(!isIP(host)&&!HOSTNAME.test(host))||!Number.isInteger(port)||port<1||port>65535||tokenBytes.length<32||tokenBytes.length>256||!['pdf','docx'].includes(extension)||!bytes.byteLength||bytes.byteLength>MAX_BYTES||!Number.isFinite(timeoutMs)||timeoutMs<=0)throw new Error('Isolated parser unavailable');
+ if(!host||!isPrivateParserHost(host)||!Number.isInteger(port)||port<1||port>65535||tokenBytes.length<32||tokenBytes.length>256||!['pdf','docx'].includes(extension)||!bytes.byteLength||bytes.byteLength>MAX_BYTES||!Number.isFinite(timeoutMs)||timeoutMs<=0)throw new Error('Isolated parser unavailable');
  return new Promise((resolve,reject)=>{
   let settled=false;let reply=Buffer.alloc(0);const socket=createConnection({host,port});const timer=setTimeout(()=>finish(),timeoutMs);
   function finish(text?:string){if(settled)return;settled=true;clearTimeout(timer);socket.destroy();if(text===undefined)reject(new Error('Isolated parser unavailable or rejected document'));else resolve(text);}

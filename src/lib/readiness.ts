@@ -1,7 +1,5 @@
-import { isIP } from 'node:net';
 import { validAiModelName } from './ai/config';
-
-const PARSER_HOSTNAME = /^(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:\.(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))*$/;
+import { isPrivateParserHost } from './cv/parser-host';
 
 export type IntegrationStatus = {
   name: string;
@@ -90,7 +88,7 @@ export function readiness(env: Record<string, string | undefined> = process.env)
 
     if (name === 'CV parser service') {
       const host = env.CV_PARSER_HOST?.trim() || '';
-      const validHost = host.length <= 253 && (isIP(host) !== 0 || PARSER_HOSTNAME.test(host));
+      const validHost = isPrivateParserHost(host);
       if (!validHost && !missing.includes('CV_PARSER_HOST')) {
         missing.push('CV_PARSER_HOST');
       }
