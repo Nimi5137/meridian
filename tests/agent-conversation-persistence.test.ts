@@ -12,6 +12,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
+import { contentHash } from '../src/lib/jobs/enrichment';
 
 vi.mock('server-only', () => ({}));
 
@@ -240,32 +241,61 @@ describe('askCareerAgent — durable conversation history', () => {
 
 
   it('excludes saved assessments when either the profile or job has changed', async () => {
+    const freshDescription = 'Current source-verified job description';
+    const freshEligibility = {
+      eligibility: 'QUALIFIED',
+      fitScore: 91,
+      confidenceScore: 95,
+      components: [],
+      requirements: [],
+      evidence: { supported: ['Software engineering'], missing: [], uncertain: [], contradicted: [] },
+      recommendation: { attractive: ['Relevant experience'], disadvantages: [], uncertainties: [], improvements: [] },
+      extractionComplete: true,
+      experienceMonths: 48,
+      scoringMethod: 'central_ai_personal_v1',
+      centralJobEvaluation: { contentHash: contentHash(freshDescription) },
+    };
     setup({
       priorMessages: [],
       matchesData: [
         {
           job_id: 'fresh',
           profile_updated_at: '2026-12-14T10:00:00.000Z',
+          eligibility_origin: 'server',
           job_verified_at: '2026-12-14T09:00:00.000Z',
           job_snapshot_hash: 'snapshot:fresh',
-          jobs: { id: 'fresh', title: 'Engineer', company: 'FreshCo', location: 'DE', last_verified_at: '2026-12-14T09:00:00.000Z', listing_snapshot_hash: 'snapshot:fresh' },
-          eligibility: { eligibility: 'QUALIFIED', fitScore: 91, evidence: { missing: [], uncertain: [], contradicted: [] } },
+          jobs: {
+            id: 'fresh', title: 'Engineer', company: 'FreshCo', location: 'DE',
+            description: freshDescription, status: 'ACTIVE_VERIFIED',
+            last_verified_at: '2026-12-14T09:00:00.000Z', listing_snapshot_hash: 'snapshot:fresh',
+          },
+          eligibility: freshEligibility,
         },
         {
           job_id: 'stale-profile',
           profile_updated_at: '2026-12-13T10:00:00.000Z',
+          eligibility_origin: 'server',
           job_verified_at: '2026-12-14T09:00:00.000Z',
           job_snapshot_hash: 'snapshot:stale-profile',
-          jobs: { id: 'stale-profile', title: 'Analyst', company: 'StaleProfileCo', location: 'DE', last_verified_at: '2026-12-14T09:00:00.000Z', listing_snapshot_hash: 'snapshot:stale-profile' },
-          eligibility: { eligibility: 'QUALIFIED', fitScore: 88, evidence: { missing: [], uncertain: [], contradicted: [] } },
+          jobs: {
+            id: 'stale-profile', title: 'Analyst', company: 'StaleProfileCo', location: 'DE',
+            description: freshDescription, status: 'ACTIVE_VERIFIED',
+            last_verified_at: '2026-12-14T09:00:00.000Z', listing_snapshot_hash: 'snapshot:stale-profile',
+          },
+          eligibility: freshEligibility,
         },
         {
           job_id: 'stale-job',
           profile_updated_at: '2026-12-14T10:00:00.000Z',
+          eligibility_origin: 'server',
           job_verified_at: '2026-12-13T09:00:00.000Z',
           job_snapshot_hash: 'snapshot:stale-job',
-          jobs: { id: 'stale-job', title: 'Designer', company: 'StaleJobCo', location: 'DE', last_verified_at: '2026-12-14T09:00:00.000Z', listing_snapshot_hash: 'snapshot:stale-job' },
-          eligibility: { eligibility: 'QUALIFIED', fitScore: 86, evidence: { missing: [], uncertain: [], contradicted: [] } },
+          jobs: {
+            id: 'stale-job', title: 'Designer', company: 'StaleJobCo', location: 'DE',
+            description: freshDescription, status: 'ACTIVE_VERIFIED',
+            last_verified_at: '2026-12-14T09:00:00.000Z', listing_snapshot_hash: 'snapshot:stale-job',
+          },
+          eligibility: freshEligibility,
         },
       ],
     });
