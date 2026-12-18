@@ -17,36 +17,45 @@ export function isIntegrationAdmin(userId: string, env: Record<string, string | 
 }
 
 export function readiness(env: Record<string, string | undefined> = process.env): IntegrationStatus[] {
+  const publicLaunch = env.PUBLIC_LAUNCH_ENABLED === '1';
   const spec: [string, string, boolean, string[], boolean][] = [
-    ['Supabase', 'Database, authentication and storage', true, ['NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY'], true],
+    ['Supabase', 'Database, authentication and storage', true,
+      ['NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY'], true],
     ['Groq', 'AI text generation', false, ['GROQ_API_KEY', 'GROQ_MODEL'], true],
     ['OpenAI', 'AI text generation', false, ['OPENAI_API_KEY', 'OPENAI_MODEL'], true],
     ['Anthropic', 'AI text generation', false, ['ANTHROPIC_API_KEY', 'ANTHROPIC_MODEL'], true],
     ['Google AI', 'AI text generation', false, ['GOOGLE_API_KEY', 'GOOGLE_MODEL'], true],
-    ['Stripe', 'Subscriptions and billing', env.PUBLIC_LAUNCH_ENABLED === '1', ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'SUPABASE_SERVICE_ROLE_KEY', 'NEXT_PUBLIC_APP_URL'], true],
-    ['Job ingestion worker', 'Scheduled source imports', true, ['SUPABASE_SERVICE_ROLE_KEY', 'NEXT_PUBLIC_SUPABASE_URL'], true],
-    ['CV malware scanner', 'CV upload and extraction require an authenticated HTTPS ClamAV gateway', true, ['CV_SCANNER_URL', 'CV_SCANNER_TOKEN'], true],
-    ['CV parser service', 'CV extraction requires a separately isolated parser service', true, ['CV_PARSER_HOST', 'CV_PARSER_PORT', 'CV_PARSER_TOKEN'], true],
-    ['Google Gmail / Calendar', 'Read-only mail metadata and primary calendar', false, ['GOOGLE_OAUTH_CLIENT_ID', 'GOOGLE_OAUTH_CLIENT_SECRET', 'INTEGRATION_ENCRYPTION_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_APP_URL'], true],
-    ['Microsoft Outlook / Calendar', 'Read-only basic mail and default calendar', false, ['MICROSOFT_OAUTH_CLIENT_ID', 'MICROSOFT_OAUTH_CLIENT_SECRET', 'INTEGRATION_ENCRYPTION_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_APP_URL'], true],
+    ['Stripe', 'Subscriptions and billing', publicLaunch,
+      ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'SUPABASE_SERVICE_ROLE_KEY', 'NEXT_PUBLIC_APP_URL'], true],
+    ['Supabase Before User Created Hook', 'Rejects direct and OAuth account creation when public signups are closed', publicLaunch,
+      ['SUPABASE_BEFORE_USER_CREATED_HOOK_SECRET'], true],
+    ['Job ingestion worker', 'Scheduled imports from approved job sources', true,
+      ['SUPABASE_SERVICE_ROLE_KEY', 'NEXT_PUBLIC_SUPABASE_URL'], true],
+    ['CV malware scanner', 'CV upload and extraction require an authenticated HTTPS ClamAV gateway', true,
+      ['CV_SCANNER_URL', 'CV_SCANNER_TOKEN'], true],
+    ['CV parser service', 'CV extraction requires a separately isolated parser service', true,
+      ['CV_PARSER_HOST', 'CV_PARSER_PORT', 'CV_PARSER_TOKEN'], true],
+    ['Google Gmail / Calendar', 'Read-only mail metadata and primary calendar', false,
+      ['GOOGLE_OAUTH_CLIENT_ID', 'GOOGLE_OAUTH_CLIENT_SECRET', 'INTEGRATION_ENCRYPTION_KEY',
+        'SUPABASE_SERVICE_ROLE_KEY', 'NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_APP_URL'], true],
+    ['Microsoft Outlook / Calendar', 'Read-only basic mail and default calendar', false,
+      ['MICROSOFT_OAUTH_CLIENT_ID', 'MICROSOFT_OAUTH_CLIENT_SECRET', 'INTEGRATION_ENCRYPTION_KEY',
+        'SUPABASE_SERVICE_ROLE_KEY', 'NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_APP_URL'], true],
     ['Google / Microsoft sign-in', 'External sign-in to the workspace', false, [], false],
   ];
 
-  return spec.map(([name, purpose, required, vars, implemented]) => {
-    const providerNames: Record<string, string> = {
-      Groq: 'groq',
-      OpenAI: 'openai',
-      Anthropic: 'anthropic',
-      'Google AI': 'google',
-    };
+  const providerNames: Record<string, string> = {
+    Groq: 'groq',
+    OpenAI: 'openai',
+    Anthropic: 'anthropic',
+    'Google AI': 'google',
+  };
 
+  return spec.map(([name, purpose, required, vars, implemented]) => {
     const missing = vars.filter((variable) => {
       if (variable.endsWith('_MODEL')) {
-        const value = env[variable] || (
-          (env.AI_DEFAULT_PROVIDER || 'groq') === providerNames[name]
-            ? env.AI_DEFAULT_MODEL
-            : undefined
-        );
+        const value = env[variable]
+          || ((env.AI_DEFAULT_PROVIDER || 'groq') === providerNames[name] ? env.AI_DEFAULT_MODEL : undefined);
         return !validAiModelName(value?.trim());
       }
       return !env[variable]?.trim();
@@ -80,11 +89,7 @@ export function readiness(env: Record<string, string | undefined> = process.env)
       name,
       purpose,
       required,
-      state: !implemented
-        ? 'not implemented'
-        : missing.length
-          ? 'not configured'
-          : 'configured; unverified',
+      state: !implemented ? 'not implemented' : missing.length ? 'not configured' : 'configured; unverified',
       missing,
     };
   });
