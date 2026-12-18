@@ -84,3 +84,24 @@ describe('proactive matching database contract', () => {
     expect(sql).toMatch(/revoke all on function public\.finish_proactive_match_user[\s\S]*?from public, anon, authenticated/i);
   });
 });
+
+describe('server-owned personal match persistence', () => {
+  const proactive = readFileSync(join(process.cwd(), 'src/lib/jobs/proactive-matching.ts'), 'utf8');
+  const manual = readFileSync(join(process.cwd(), 'src/app/jobs/match-actions.ts'), 'utf8');
+  const worker = readFileSync(join(process.cwd(), 'scripts/ingestion-worker.ts'), 'utf8');
+
+  it('uses the service-role worker to persist proactive assessments with a server tag', () => {
+    expect(worker).toContain('SUPABASE_SERVICE_ROLE_KEY');
+    expect(proactive).toContain("eligibility_origin: 'server'");
+    expect(proactive).toContain('contentHash(job.description.replace(/<[^>]*>/g, \' \').trim())');
+    expect(proactive).toContain('job_snapshot_hash: job.listing_snapshot_hash');
+  });
+
+  it('uses the server-only client for candidate-triggered match writes', () => {
+    expect(manual).toContain('const serverDb = adminClient()');
+    expect(manual).toContain("serverDb.from('job_matches').upsert");
+    expect(manual).toContain("eligibility_origin: 'server'");
+    expect(manual).toContain('listingSnapshotHash: job.data.listing_snapshot_hash');
+    expect(manual).not.toContain("db.from('job_matches').upsert");
+  });
+});

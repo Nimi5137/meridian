@@ -4,6 +4,7 @@ import { assessEligibility } from './eligibility';
 import { readCentralJobIntelligence, toEligibilityRequirements } from './central-job-intelligence';
 import { buildMatchResult, DETERMINISTIC_ONLY_ANALYSIS, matchResultSchema } from './match-result';
 import { notifyUser, notificationTemplates } from '../notifications/notifier';
+import { contentHash } from './enrichment';
 
 type ClaimedCursor = {
   user_id: string;
@@ -249,6 +250,7 @@ export async function runProactiveMatching(
             employmentType: central.employment_type,
             skills: central.skills,
             listingSnapshotHash: job.listing_snapshot_hash,
+            contentHash: contentHash(job.description.replace(/<[^>]*>/g, ' ').trim()),
           },
         };
 
@@ -272,6 +274,7 @@ export async function runProactiveMatching(
             job_id: job.id,
             analysis: parsed.data,
             eligibility: storedEligibility,
+            eligibility_origin: 'server',
             provider: 'central-job-intelligence',
             model: 'deterministic-profile-match-v1',
             profile_updated_at: profileUpdatedAt,

@@ -73,7 +73,8 @@ export async function analyzeMatch(form: FormData) {
 
   // This is a shared job-level extraction. It receives no user profile data and
   // is cached by job id + description hash for reuse by every user.
-  const central = await ensureCentralJobIntelligence(adminClient(), {
+  const serverDb = adminClient();
+  const central = await ensureCentralJobIntelligence(serverDb, {
     id: job.data.id,
     title: job.data.title,
     company: job.data.company,
@@ -157,6 +158,7 @@ export async function analyzeMatch(form: FormData) {
       provider: central.provider,
       model: central.model,
       contentHash: central.contentHash,
+      listingSnapshotHash: job.data.listing_snapshot_hash,
     },
   };
 
@@ -172,12 +174,15 @@ export async function analyzeMatch(form: FormData) {
   const parsed = matchResultSchema.safeParse(result);
   if (!parsed.success) redirect(`${back}?error=Match%20analysis%20could%20not%20be%20validated`);
 
-  const { error } = await db.from('job_matches').upsert(
+  // Persist personal assessments through the server-only client. Direct
+  // authenticated writes are revoked so clients cannot forge fit scores.
+  const { error } = await serverDb.from('job_matches').upsert(
     {
       user_id: user.id,
       job_id: id.data,
       analysis: parsed.data,
       eligibility,
+      eligibility_origin: 'server',
       provider: 'central-job-intelligence',
       model: 'deterministic-profile-match-v1',
       profile_updated_at: profile.data.updated_at,

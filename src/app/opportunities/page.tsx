@@ -16,16 +16,12 @@ import { requireUser } from '@/lib/auth';
 import { adminClient } from '@/lib/supabase/admin';
 import { Shell } from '@/components/Shell';
 import { saveJob } from '@/app/actions';
-import { assessEligibility, ELIGIBILITY_LABELS, type Eligibility, type EligibilityResult } from '@/lib/jobs/eligibility';
-import { buildCandidateEvidence } from '@/lib/jobs/match';
-import { buildFeedProfileEvidence } from '@/lib/jobs/feed-profile';
-import { readCentralJobIntelligence, toEligibilityRequirements, type CentralJobIntelligence } from '@/lib/jobs/central-job-intelligence';
-import {
-  primaryCategory,
-  applicationFeedRole,
-  FEED_CATEGORY_META,
-  type FeedCategory,
-} from '@/lib/jobs/feed-consistency';
+import { ELIGIBILITY_LABELS, type Eligibility, type EligibilityResult } from '@/lib/jobs/eligibility';
+import { readCentralJobIntelligence, type CentralJobIntelligence } from '@/lib/jobs/central-job-intelligence';
+import { contentHash } from '@/lib/jobs/enrichment';
+import { parsePersistedEligibility } from '@/lib/jobs/persisted-eligibility';
+import { opportunityListingStatusLabel } from '@/lib/jobs/opportunity-lifecycle-presentation';
+import { FEED_CATEGORY_META, type FeedCategory } from '@/lib/jobs/feed-consistency';
 
 type EligibilityStatus = Eligibility;
 type PersonalEligibility = EligibilityResult & {
@@ -53,9 +49,11 @@ interface FeedCard {
   listing_url: string;
   published_at: string | null;
   last_verified_at: string | null;
+  status: string;
   description: string;
   match_created_at: string;
   saved: boolean;
+  applied: boolean;
   eligibility: PersonalEligibility | null;
   centralIntelligence: CentralJobIntelligence | null;
 }
@@ -231,6 +229,9 @@ function FeedCardView({ card }: { card: FeedCard }) {
             {card.company} · {card.source}
             {card.location ? <> · <MapPin size={13} /> {card.location}</> : null}
           </div>
+          <div className="feed-discovery" aria-label="Listing availability status">
+            {opportunityListingStatusLabel(card.status)}
+          </div>
         </div>
         <StatusBadge status={hasPersonalScore ? card.eligibility?.eligibility ?? null : null} />
       </div>
@@ -255,7 +256,11 @@ function FeedCardView({ card }: { card: FeedCard }) {
       <div className="feed-card-foot">
         <span className="feed-discovery">
           Discovered {new Date(card.match_created_at).toLocaleDateString()}
-          {card.last_verified_at ? ` · source verified ${new Date(card.last_verified_at).toLocaleDateString()}` : ''}
+          {card.status === 'ACTIVE_VERIFIED' && card.last_verified_at
+            ? ` · open status confirmed ${new Date(card.last_verified_at).toLocaleDateString()}`
+            : card.status === 'STALE' && card.last_verified_at
+              ? ` · last verified ${new Date(card.last_verified_at).toLocaleDateString()}`
+              : ''}
         </span>
         {card.centralIntelligence && (
           <span className="feed-discovery">Shared job analysis · {Math.round(card.centralIntelligence.jobCoverageConfidence * 100)}% extraction confidence</span>
@@ -268,7 +273,7 @@ function FeedCardView({ card }: { card: FeedCard }) {
         <a href={card.listing_url} target="_blank" rel="noopener noreferrer" className="button button-small button-ghost">
           Original listing <ArrowUpRight size={14} />
         </a>
-        {!card.saved && (
+        {!card.saved && !card.applied && (
           <form action={saveJob}>
             <input type="hidden" name="job_id" value={card.job_id} />
             <button className="button button-small button-ghost" aria-label={`Save ${card.title}`}>
@@ -279,13 +284,6 @@ function FeedCardView({ card }: { card: FeedCard }) {
       </div>
     </article>
   );
-}
-
-function uniqueValues(cards: FeedCard[], getValue: (item: CentralJobIntelligence) => string): string[] {
-  return [...new Set(cards
-    .map((card) => card.centralIntelligence ? getValue(card.centralIntelligence).trim() : '')
-    .filter((value) => value && value.toLowerCase() !== 'unknown'))]
-    .sort((a, b) => a.localeCompare(b));
 }
 
 export default async function Opportunities({
@@ -320,7 +318,8 @@ export default async function Opportunities({
   const validCategories: FeedCategory[] = ['all', 'best', 'needs_review', 'not_qualified', 'recent', 'saved', 'applied'];
   const requestedCategory = (p.category ?? 'all') as FeedCategory;
   const category = validCategories.includes(requestedCategory) ? requestedCategory : 'all';
-  const page = Math.max(1, Number.parseInt(p.page ?? '1', 10) || 1);
+  const requestedPage = Number.parseInt(p.page ?? '1', 10);
+  const page = Number.isFinite(requestedPage) ? Math.min(Math.max(1, requestedPage), 100000) : 1;
   const size = 12;
   const filters = {
     role: (p.role ?? '').slice(0, 120),
@@ -339,254 +338,160 @@ export default async function Opportunities({
     source: (p.source ?? '').slice(0, 80),
   };
 
-  // Load the complete active opportunity inventory in stable, bounded pages.
-  // Search, AI facets, category counts and fit ranking all operate on this same
-  // complete set rather than a newest-250 preview.
-  const loadAllActiveJobs = async (): Promise<unknown[]> => {
-    const all: unknown[] = [];
-    const batchSize = 500;
-    let offset = 0;
-    while (true) {
-      const { data, error } = await db.from('jobs')
-        .select('id,title,company,location,source,listing_url,published_at,last_verified_at,description,active')
-        .eq('active', true)
-        .order('published_at', { ascending: false, nullsFirst: false })
-        .order('id', { ascending: true })
-        .range(offset, offset + batchSize - 1);
-      if (error) throw new Error('Could not load the complete opportunity inventory.');
-      const batch = data ?? [];
-      all.push(...batch);
-      if (batch.length < batchSize) break;
-      offset += batchSize;
-    }
-    return all;
-  };
-  const allActiveJobsPromise = loadAllActiveJobs();
+  // Postgres applies search, filters, category precedence, counts and sorting
+  // against the complete active inventory. Only this bounded page is returned.
+  const feedResult = await db.rpc('get_opportunity_feed_page', {
+    p_category: category,
+    p_sort: sort,
+    p_page: page,
+    p_page_size: size,
+    p_query: q || null,
+    p_location: filters.location || null,
+    p_company: filters.company || null,
+    p_source: filters.source || null,
+    p_role: filters.role || null,
+    p_seniority: filters.seniority || null,
+    p_workplace: filters.workplace || null,
+    p_employment: filters.employment || null,
+    p_skill: filters.skill || null,
+    p_industry: filters.industry || null,
+    p_min_fit: filters.min_fit ? Number(filters.min_fit) : null,
+    p_max_fit: filters.max_fit ? Number(filters.max_fit) : null,
+    p_requirement_category: filters.requirement_category || null,
+    p_requirement: filters.requirement || null,
+    p_requirement_kind: filters.requirement_kind || null,
+  });
 
-  const profileQuery = db.from('profiles')
-    .select('headline,location,summary,skills,desired_roles,work_preferences,languages,licenses,certifications,work_authorization,employment_preferences,salary_expectations,career_goals,additional_qualifications')
-    .eq('user_id', user.id)
-    .maybeSingle();
-
-  const [matches, applications, jobs, profileResult, entriesResult, profileSourcesResult] = await Promise.all([
-    db.from('job_matches')
-      .select('job_id,created_at,jobs(id,title,company,location,source,listing_url,published_at,last_verified_at,description,active)')
-      .eq('user_id', user.id)
-      .order('created_at', { ascending: false })
-      .limit(250),
-    db.from('applications')
-      .select('job_id,status,created_at,jobs(id,title,company,location,source,listing_url,published_at,last_verified_at,description,active)')
-      .eq('user_id', user.id)
-      .order('created_at', { ascending: false })
-      .limit(250),
-    allActiveJobsPromise,
-    profileQuery,
-    db.from('career_entries')
-      .select('kind,title,organization,start_date,end_date,description,review_state,verification_level')
-      .eq('user_id', user.id)
-      .order('start_date', { ascending: false, nullsFirst: false })
-      .limit(51),
-    db.from('profile_field_sources')
-      .select('field,review_state,verification_level')
-      .eq('user_id', user.id),
-  ]);
-
-  const savedIds = new Set(
-    (applications.data ?? [])
-      .filter((item) => applicationFeedRole((item as { status?: string }).status) === 'saved')
-      .map((item) => item.job_id),
-  );
-  const appliedIds = new Set(
-    (applications.data ?? [])
-      .filter((item) => applicationFeedRole((item as { status?: string }).status) === 'applied')
-      .map((item) => item.job_id),
-  );
-
-  const cardsById = new Map<string, FeedCard>();
-  const addJob = (rawJob: unknown, timestamp: string | null, saved = false) => {
-    const job = Array.isArray(rawJob) ? rawJob[0] : rawJob;
-    if (!job || typeof job !== 'object') return;
-    const value = job as Record<string, unknown>;
-    if (typeof value.id !== 'string' || value.active === false) return;
-    const id = value.id;
-    const existing = cardsById.get(id);
-    cardsById.set(id, {
-      id,
-      job_id: id,
-      title: String(value.title ?? ''),
-      company: String(value.company ?? ''),
-      location: String(value.location ?? ''),
-      source: String(value.source ?? ''),
-      listing_url: String(value.listing_url ?? ''),
-      published_at: typeof value.published_at === 'string' ? value.published_at : null,
-      last_verified_at: typeof value.last_verified_at === 'string' ? value.last_verified_at : null,
-      description: String(value.description ?? ''),
-      match_created_at: existing?.match_created_at ?? timestamp ?? String(value.published_at ?? new Date().toISOString()),
-      saved: existing?.saved ?? saved,
-      eligibility: null,
-      centralIntelligence: null,
-    });
-  };
-
-  for (const match of matches.data ?? []) addJob(match.jobs, match.created_at, savedIds.has(match.job_id));
-  for (const application of applications.data ?? []) addJob(application.jobs, application.created_at, savedIds.has(application.job_id));
-  for (const job of jobs) {
-    const value = job as Record<string, unknown>;
-    addJob(job, typeof value.published_at === 'string' ? value.published_at : null, savedIds.has(String(value.id ?? '')));
+  if (feedResult.error) {
+    throw new Error('Could not load the requested opportunity page.');
   }
 
-  const cards = [...cardsById.values()].map((card) => ({
-    ...card,
-    saved: savedIds.has(card.job_id),
-  }));
-
-  const descriptions = new Map(cards.map((card) => [card.job_id, card.description]));
-  // Central job intelligence is platform-level data shared by every user.
-  // Read it through the server-only admin client so a session/RLS mismatch
-  // cannot silently turn all evaluated jobs into "pending" cards.
-  const centralAdmin = adminClient();
-  const centralByJob = await readCentralJobIntelligence(centralAdmin, cards.map((card) => card.job_id), descriptions);
-
-  // Feed rendering is read-only. Shared job intelligence is populated by the
-  // scheduled ingestion worker, never by ordinary page views. This keeps
-  // provider cost and latency out of the user's browse request.
-
-  // Only candidate-confirmed profile fields and career entries may affect a
-  // personal score. If provenance lookup fails, the builder fails closed.
-  const { candidateEvidence, candidateProfile } = buildFeedProfileEvidence(
-    (profileResult.data ?? null) as Record<string, unknown> | null,
-    profileSourcesResult.data ?? [],
-    entriesResult.data ?? [],
-  );
-
-  const personalizedCards = cards.map((card): FeedCard => {
-    const centralIntelligence = centralByJob.get(card.job_id) ?? null;
-    if (!centralIntelligence) {
-      return { ...card, centralIntelligence, eligibility: null };
-    }
-    const requirements = toEligibilityRequirements(centralIntelligence);
-    const personal = assessEligibility({
-      description: card.description.replace(/<[^>]*>/g, ' '),
-      candidateEvidence,
-      profile: candidateProfile,
-      requirements,
-      centralExtractionConfidence: centralIntelligence.jobCoverageConfidence,
-      job: {
-        location: card.location,
-        workplace_type: centralIntelligence.workplace_arrangement,
-        employment_type: centralIntelligence.employment_type,
-      },
-    });
-    return {
-      ...card,
-      centralIntelligence,
-      eligibility: {
-        ...personal,
-        scoringMethod: 'central_ai_personal_v1',
-        centralJobEvaluation: {
-          status: 'ready',
-          requirementCount: centralIntelligence.requirements.length,
-          confidence: centralIntelligence.jobCoverageConfidence,
-          jobFamily: centralIntelligence.job_family,
-          industryTags: centralIntelligence.industry_tags,
-          seniority: centralIntelligence.seniority,
-          workplaceArrangement: centralIntelligence.workplace_arrangement,
-          employmentType: centralIntelligence.employment_type,
-          skills: centralIntelligence.skills,
-        },
-      },
-    };
-  });
-
-  const withCategory = personalizedCards.map((card) => ({
-    card,
-    category: primaryCategory(
-      card.eligibility?.eligibility ?? null,
-      card.saved,
-      appliedIds.has(card.job_id),
-      Boolean(card.centralIntelligence &&
-        card.centralIntelligence.requirements.length > 0 &&
-        card.centralIntelligence.jobCoverageConfidence >= 0.85),
-    ),
-  }));
-
-  const matchesFilters = (card: FeedCard) => {
-    const intelligence = card.centralIntelligence;
-    const searchable = [
-      card.title, card.company, card.location, card.source,
-      intelligence?.job_family ?? '',
-      ...(intelligence?.industry_tags ?? []),
-      ...(intelligence?.skills ?? []),
-      ...(intelligence?.requirements.flatMap((item) => [item.text, item.context, item.quote]) ?? []),
-    ].concat(card.description.replace(/<[^>]*>/g, ' ')).join(' ').toLowerCase();
-    if (q && !searchable.includes(q.toLowerCase())) return false;
-    if (filters.location && !card.location.toLowerCase().includes(filters.location.toLowerCase())) return false;
-    if (filters.company && !card.company.toLowerCase().includes(filters.company.toLowerCase())) return false;
-    if (filters.source && !card.source.toLowerCase().includes(filters.source.toLowerCase())) return false;
-    if (filters.role && intelligence?.job_family.toLowerCase() !== filters.role.toLowerCase()) return false;
-    if (filters.seniority && intelligence?.seniority !== filters.seniority) return false;
-    if (filters.workplace && intelligence?.workplace_arrangement !== filters.workplace) return false;
-    if (filters.employment && intelligence?.employment_type !== filters.employment) return false;
-    if (filters.industry && !intelligence?.industry_tags.some((item) => item.toLowerCase() === filters.industry.toLowerCase())) return false;
-    if (filters.requirement_category && !intelligence?.requirements.some((item) => item.category === filters.requirement_category)) return false;
-    if (filters.requirement) {
-      const requirementSearch = (intelligence?.requirements ?? [])
-        .map((item) => [item.text, item.context, item.quote].join(' '))
-        .join(' ')
-        .toLowerCase();
-      if (!requirementSearch.includes(filters.requirement.toLowerCase())) return false;
-    }
-    if (filters.requirement_kind && !intelligence?.requirements.some((item) =>
-      filters.requirement_kind === 'mandatory' ? item.mandatory : !item.mandatory)) return false;
-    if (filters.skill) {
-      const haystack = [
-        ...(intelligence?.skills ?? []),
-        ...(intelligence?.requirements.map((item) => item.text) ?? []),
-      ].join(' ').toLowerCase();
-      if (!haystack.includes(filters.skill.toLowerCase())) return false;
-    }
-    if (filters.min_fit) {
-      if (!card.eligibility || card.eligibility.requirements.length === 0 ||
-          card.eligibility.fitScore < Number(filters.min_fit)) return false;
-    }
-    if (filters.max_fit) {
-      if (!card.eligibility || card.eligibility.requirements.length === 0 ||
-          card.eligibility.fitScore > Number(filters.max_fit)) return false;
-    }
-    return true;
+  type FeedRpcRow = {
+    job_id: string | null;
+    match_created_at: string | null;
+    is_saved: boolean | null;
+    is_applied: boolean | null;
+    eligibility: unknown;
+    total_count: number | string;
+    category_counts: unknown;
   };
 
-  const filtered = withCategory.filter((entry) =>
-    (category === 'all' || entry.category === category) && matchesFilters(entry.card),
-  );
-  const sorted = [...filtered].sort((a, b) => {
-    if (sort === 'date') {
-      return new Date(b.card.match_created_at).getTime() - new Date(a.card.match_created_at).getTime();
-    }
-    return (b.card.eligibility?.fitScore ?? -1) - (a.card.eligibility?.fitScore ?? -1);
-  });
-  const pageCards = sorted.slice((page - 1) * size, page * size);
-  const totalCount = sorted.length;
-  const morePages = totalCount > page * size;
-
-  const filterCounts = (candidate: FeedCard) => matchesFilters(candidate);
+  const rpcRows = (feedResult.data ?? []) as FeedRpcRow[];
+  const feedMeta = rpcRows[0];
+  const totalCountValue = Number(feedMeta?.total_count ?? 0);
+  const totalCount = Number.isFinite(totalCountValue) ? Math.max(0, totalCountValue) : 0;
+  const rawCounts = feedMeta?.category_counts;
+  const countRecord = rawCounts && typeof rawCounts === 'object'
+    ? rawCounts as Record<string, unknown>
+    : {};
+  const countFor = (key: FeedCategory) => {
+    const value = Number(countRecord[key] ?? 0);
+    return Number.isFinite(value) ? Math.max(0, value) : 0;
+  };
   const categoryCounts: Array<[FeedCategory, number]> = [
-    ['all', personalizedCards.filter(filterCounts).length],
-    ['best', withCategory.filter((entry) => entry.category === 'best' && filterCounts(entry.card)).length],
-    ['needs_review', withCategory.filter((entry) => entry.category === 'needs_review' && filterCounts(entry.card)).length],
-    ['not_qualified', withCategory.filter((entry) => entry.category === 'not_qualified' && filterCounts(entry.card)).length],
-    ['recent', withCategory.filter((entry) => entry.category === 'recent' && filterCounts(entry.card)).length],
-    ['saved', withCategory.filter((entry) => entry.category === 'saved' && filterCounts(entry.card)).length],
-    ['applied', withCategory.filter((entry) => entry.category === 'applied' && filterCounts(entry.card)).length],
+    ['all', countFor('all')],
+    ['best', countFor('best')],
+    ['needs_review', countFor('needs_review')],
+    ['not_qualified', countFor('not_qualified')],
+    ['recent', countFor('recent')],
+    ['saved', countFor('saved')],
+    ['applied', countFor('applied')],
   ];
 
-  const roleOptions = uniqueValues(personalizedCards, (item) => item.job_family);
-  const seniorityOptions = uniqueValues(personalizedCards, (item) => item.seniority);
-  const workplaceOptions = uniqueValues(personalizedCards, (item) => item.workplace_arrangement);
-  const employmentOptions = uniqueValues(personalizedCards, (item) => item.employment_type);
-  const industryOptions = [...new Set(personalizedCards.flatMap((card) => card.centralIntelligence?.industry_tags ?? []))]
-    .sort((a, b) => a.localeCompare(b));
+  const feedRows = rpcRows.filter(
+    (item): item is FeedRpcRow & { job_id: string } => typeof item.job_id === 'string',
+  );
+  const jobIds = feedRows.map((item) => item.job_id);
+
+  let jobs: Array<{
+    id: string;
+    title: string;
+    company: string;
+    location: string;
+    source: string;
+    listing_url: string;
+    published_at: string | null;
+    discovered_at: string | null;
+    last_verified_at: string | null;
+    status: string;
+    description: string;
+    active: boolean;
+  }> = [];
+
+  if (jobIds.length > 0) {
+    const jobsResult = await db
+      .from('jobs')
+      .select('id,title,company,location,source,listing_url,published_at,discovered_at,last_verified_at,status,description,active')
+      .in('id', jobIds)
+      .eq('active', true);
+    if (jobsResult.error) throw new Error('Could not load the jobs for this opportunity page.');
+    jobs = jobsResult.data ?? [];
+  }
+
+  const jobById = new Map(jobs.map((job) => [job.id, job]));
+  const descriptions = new Map(jobs.map((job) => [job.id, job.description]));
+
+  // Shared job intelligence is platform-level data. Read it only for the 12
+  // jobs on this page, with the admin reader validating each description hash.
+  const centralByJob = await readCentralJobIntelligence(
+    adminClient(),
+    jobIds,
+    descriptions,
+  );
+
+  const cards: FeedCard[] = feedRows.flatMap((row): FeedCard[] => {
+    const job = jobById.get(row.job_id);
+    if (!job || !job.active) return [];
+
+    const centralIntelligence = centralByJob.get(job.id) ?? null;
+    const expectedHash = contentHash(job.description.replace(/<[^>]*>/g, ' ').trim());
+    const parsedEligibility = centralIntelligence
+      ? parsePersistedEligibility(row.eligibility, expectedHash)
+      : null;
+
+    const eligibility: PersonalEligibility | null = parsedEligibility && centralIntelligence
+      ? {
+          ...parsedEligibility,
+          scoringMethod: 'central_ai_personal_v1',
+          centralJobEvaluation: {
+            status: 'ready',
+            requirementCount: centralIntelligence.requirements.length,
+            confidence: centralIntelligence.jobCoverageConfidence,
+            jobFamily: centralIntelligence.job_family,
+            industryTags: centralIntelligence.industry_tags,
+            seniority: centralIntelligence.seniority,
+            workplaceArrangement: centralIntelligence.workplace_arrangement,
+            employmentType: centralIntelligence.employment_type,
+            skills: centralIntelligence.skills,
+          },
+        }
+      : null;
+
+    return [{
+      id: job.id,
+      job_id: job.id,
+      title: job.title,
+      company: job.company,
+      location: job.location,
+      source: job.source,
+      listing_url: job.listing_url,
+      published_at: job.published_at,
+      last_verified_at: job.last_verified_at,
+      status: job.status,
+      description: job.description,
+      match_created_at: row.match_created_at ?? job.published_at ?? job.discovered_at ?? new Date().toISOString(),
+      saved: Boolean(row.is_saved) && !Boolean(row.is_applied),
+      applied: Boolean(row.is_applied),
+      eligibility,
+      centralIntelligence,
+    }];
+  });
+
+  const pageCards = cards.map((card) => ({ card }));
+  const morePages = totalCount > page * size;
   const currentHrefOptions = { q, sort, category, ...filters };
+
+
 
   return (
     <Shell active="/opportunities" email={user.email || ''}>
@@ -595,14 +500,14 @@ export default async function Opportunities({
         <div className="eyebrow"><span className="eyebrow-dot" /> THE OPPORTUNITIES AHEAD</div>
         <h1>Your personalized <span>feed.</span></h1>
         <p>
-          Every opportunity is evaluated once at job level. Your personal fit is then calculated
-          against that shared evaluation and your own profile.
+          Meridian shares one job-level analysis across candidates and shows your personal fit only
+          when a current assessment matches your confirmed profile and the latest listing.
         </p>
       </div>
 
       <form className="feed-controls" action="/opportunities" method="get">
         <input type="hidden" name="category" value={category} />
-        <div className="feed-filter-heading">Search the complete active job inventory</div>
+        <div className="feed-filter-heading">Search opportunities</div>
         <div className="feed-search">
           <Search size={16} />
           <input name="q" maxLength={100} defaultValue={q} placeholder="Search role, company, skill or industry" />
@@ -610,26 +515,11 @@ export default async function Opportunities({
         <input name="location" maxLength={100} defaultValue={filters.location} placeholder="Location" aria-label="Location" />
         <input name="company" maxLength={100} defaultValue={filters.company} placeholder="Company" aria-label="Company" />
         <input name="source" maxLength={80} defaultValue={filters.source} placeholder="Job source" aria-label="Job source" />
-        <select name="role" defaultValue={filters.role} aria-label="AI job family">
-          <option value="">All role families</option>
-          {roleOptions.map((item) => <option value={item} key={item}>{item}</option>)}
-        </select>
-        <select name="seniority" defaultValue={filters.seniority} aria-label="Seniority">
-          <option value="">Any seniority</option>
-          {seniorityOptions.map((item) => <option value={item} key={item}>{item.replaceAll('_', ' ')}</option>)}
-        </select>
-        <select name="workplace" defaultValue={filters.workplace} aria-label="Work arrangement">
-          <option value="">Any work arrangement</option>
-          {workplaceOptions.map((item) => <option value={item} key={item}>{item.replaceAll('_', ' ')}</option>)}
-        </select>
-        <select name="employment" defaultValue={filters.employment} aria-label="Employment type">
-          <option value="">Any employment type</option>
-          {employmentOptions.map((item) => <option value={item} key={item}>{item.replaceAll('_', ' ')}</option>)}
-        </select>
-        <select name="industry" defaultValue={filters.industry} aria-label="Industry">
-          <option value="">Any industry</option>
-          {industryOptions.map((item) => <option value={item} key={item}>{item}</option>)}
-        </select>
+        <input name="role" maxLength={120} defaultValue={filters.role} placeholder="AI job family" aria-label="AI job family" />
+        <input name="seniority" maxLength={40} defaultValue={filters.seniority} placeholder="Seniority" aria-label="Seniority" />
+        <input name="workplace" maxLength={40} defaultValue={filters.workplace} placeholder="Work arrangement" aria-label="Work arrangement" />
+        <input name="employment" maxLength={40} defaultValue={filters.employment} placeholder="Employment type" aria-label="Employment type" />
+        <input name="industry" maxLength={80} defaultValue={filters.industry} placeholder="Industry" aria-label="Industry" />
         <input name="skill" maxLength={100} defaultValue={filters.skill} placeholder="Skill or technology" aria-label="Skill or technology" />
         <select name="requirement_category" defaultValue={filters.requirement_category} aria-label="AI requirement category">
           <option value="">Any requirement category</option>
@@ -701,7 +591,7 @@ export default async function Opportunities({
           <span className="overline">{FEED_CATEGORY_META[category].overline}</span>
           <h2>{totalCount.toLocaleString()} opportunities</h2>
         </div>
-        <span className="results-note">Search and filters cover all active listings. Every result shows its personal fit score or an explicit evaluation status.</span>
+        <span className="results-note">Search and filters run against the full active inventory. Only current, server-generated assessments are shown as personal fit scores; other listings remain unassessed.</span>
       </div>
 
       {pageCards.length ? (
