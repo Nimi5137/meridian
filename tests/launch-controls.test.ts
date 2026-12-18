@@ -14,7 +14,7 @@ function completeLaunchEnv(): Record<string, string> {
     SUPABASE_SERVICE_ROLE_KEY: 'service-role-test',
     CV_SCANNER_URL: 'https://scanner.example.run.app',
     CV_SCANNER_TOKEN: 's'.repeat(64),
-    CV_PARSER_HOST: 'parser.internal',
+    CV_PARSER_HOST: 'cv-parser.railway.internal',
     CV_PARSER_PORT: '8081',
     CV_PARSER_TOKEN: 'p'.repeat(64),
     GROQ_API_KEY: 'gsk_test',
