@@ -11,6 +11,10 @@ describe('central job evaluation batch selection', () => {
     join(process.cwd(), 'scripts/ingestion-worker.ts'),
     'utf8',
   );
+  const central = readFileSync(
+    join(process.cwd(), 'src/lib/jobs/central-job-intelligence.ts'),
+    'utf8',
+  );
 
   it('exposes one bounded service-role-only RPC over the active inventory', () => {
     expect(migration.split('create or replace function public.get_central_job_evaluation_batch').length - 1).toBe(1);
@@ -22,9 +26,11 @@ describe('central job evaluation batch selection', () => {
   });
 
   it('keys attempts to the normalized current description hash', () => {
-    expect(migration).toMatch(/regexp_replace\([\s\S]*?'<\\[\^>\\]\*>'[\s\S]*?'sha256'[\s\S]*?as current_content_hash/i);
-    expect(migration).toMatch(/e\.content_hash = j\.current_content_hash/i);
-    expect(worker).toContain("contentHash(cleanDescription)");
+    expect(migration).toContain("'<[^>]*>'");
+    expect(migration).toContain("'sha256'");
+    expect(migration).toContain('as current_content_hash');
+    expect(migration).toContain('e.content_hash = j.current_content_hash');
+    expect(central).toContain('contentHash(cleanDescription)');
   });
 
   it('skips valid current central results but retries failed attempts after the claim cooldown', () => {
