@@ -89,6 +89,13 @@ describe('Supabase Before User Created route', () => {
     expect((await response.json()).error.http_code).toBe(403);
   });
 
+  it('rejects requests when the signing secret is missing', async () => {
+    delete process.env.SUPABASE_BEFORE_USER_CREATED_HOOK_SECRET;
+    const body = JSON.stringify({ user: { id: '00000000-0000-4000-8000-000000000001' } });
+    const response = await POST(requestFor(body));
+    expect(response.status).toBe(403);
+  });
+
   it('rejects invalid signatures', async () => {
     configureReadyLaunch();
     const body = JSON.stringify({ user: { id: '00000000-0000-4000-8000-000000000001' } });
