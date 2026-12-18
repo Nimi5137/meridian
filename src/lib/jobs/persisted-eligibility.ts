@@ -73,7 +73,7 @@ export function parsePersistedEligibility(
   }
 
   const result = eligibilityResultSchema.safeParse(value);
-  if (!result.success || result.data.requirements.length !== envelope.data.centralJobEvaluation.requirementCount) {
+  if (!result.success || result.data.requirements.length < envelope.data.centralJobEvaluation.requirementCount) {
     return null;
   }
 
