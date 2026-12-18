@@ -814,7 +814,39 @@ describe('Mission007 job detail UI', () => {
       fitScore: 60,
       confidenceScore: 95,
       components: [],
-      requirements: [],
+      requirements: [
+        {
+          text: 'Python experience', quote: 'Python experience', kind: 'mandatory',
+          category: 'experience', context: 'Required experience', importance: 5,
+          state: 'SATISFIED', profileFacts: ['Candidate-confirmed Python work'],
+          missing: [], uncertain: [], contradictions: [], rationale: 'Directly supported by confirmed experience.',
+        },
+        {
+          text: 'AWS certification', quote: 'AWS certification', kind: 'mandatory',
+          category: 'certification', context: 'Required certification', importance: 5,
+          state: 'CONFLICTED', profileFacts: [], missing: [], uncertain: [],
+          contradictions: ['Candidate stated they do not hold this certification.'],
+          rationale: 'The current profile contains an explicit contradiction.',
+        },
+        {
+          text: 'Kubernetes experience', quote: 'Kubernetes experience', kind: 'mandatory',
+          category: 'experience', context: 'Required experience', importance: 4,
+          state: 'UNKNOWN', profileFacts: [], missing: [], uncertain: ['No confirmed evidence was found.'],
+          contradictions: [], rationale: 'The profile does not contain enough evidence.',
+        },
+        {
+          text: 'Team leadership', quote: 'Team leadership', kind: 'preferred',
+          category: 'skill', context: 'Preferred capability', importance: 2,
+          state: 'SATISFIED', profileFacts: ['Candidate-confirmed team coordination'],
+          missing: [], uncertain: [], contradictions: [], rationale: 'Evidence supports this preference.',
+        },
+        {
+          text: '5 years of AWS experience', quote: '5 years of AWS experience', kind: 'mandatory',
+          category: 'experience', context: 'Requirements section', importance: 4,
+          state: 'UNASSESSED', profileFacts: [], missing: [], uncertain: [], contradictions: [],
+          rationale: 'The extraction did not assess this statement; no status has been inferred.',
+        },
+      ],
       evidence: { supported: ['Python'], missing: [], uncertain: [], contradicted: [] },
       recommendation: { attractive: ['Relevant experience'], disadvantages: [], uncertainties: [], improvements: [] },
       extractionComplete: false,
@@ -870,13 +902,14 @@ describe('Mission007 job detail UI', () => {
     expect(html).not.toContain('AI commentary (non-authoritative)');
   });
 
-  it('renders each deterministic status label for its requirement', async () => {
+  it('renders each central evidence state label for its requirement', async () => {
     const html = await renderPage();
     expect(html).toContain('Qualification assessment');
-    expect(html).toContain('Supported');
-    expect(html).toContain('Contradicted');
-    expect(html).toContain('Unverified');
-    expect(html).toContain('Equivalent');
+    expect(html).toContain('Met');
+    expect(html).toContain('Conflicting evidence');
+    expect(html).toContain('Partially met / unknown');
+    expect(html).toContain('Not assessed');
+    expect(html).toContain('Preferred');
   });
 
   it('renders the requirement text and the preferred-requirement marker', async () => {
@@ -884,7 +917,8 @@ describe('Mission007 job detail UI', () => {
     expect(html).toContain('Python experience');
     expect(html).toContain('AWS certification');
     expect(html).toContain('Kubernetes experience');
-    expect(html).toContain('Preferred requirement');
+    expect(html).toContain('Team leadership');
+    expect(html).toContain('Preferred');
   });
 
   it('renders the deterministic-only disclaimer and does not fabricate a score over 100', async () => {
@@ -893,32 +927,27 @@ describe('Mission007 job detail UI', () => {
     expect(html).toContain('Deterministic status');
   });
 
-  it('renders the authoritative deterministic summary and incomplete-coverage warning', async () => {
+  it('renders the fit disclaimer and incomplete-coverage warning for central assessments', async () => {
     const html = await renderPage();
-    expect(html).toContain('Deterministic assessment (authoritative)');
+    expect(html).toContain('Deterministic status');
     expect(html).toContain('Coverage is incomplete');
-    expect(html).toContain('contradicted by your profile');
+    expect(html).toContain('unassessed statements are not treated as satisfied');
   });
 
-  it('labels the incomplete-coverage warning so the score is unambiguously based on an incomplete assessment', async () => {
+  it('labels incomplete coverage and explains that unassessed claims are not satisfied', async () => {
     const html = await renderPage();
     expect(html).toContain(
-      'The score shown is based only on requirements assessed by the qualification engine.',
+      'The fit score includes only job requirements assessed with candidate evidence;',
     );
-    expect(html).toContain(
-      'It does not account for the unassessed statements listed below.',
-    );
-    // The score is still rendered (never hidden), and the old misleading wording is gone.
+    expect(html).toContain('unassessed statements are not treated as satisfied');
     expect(html).toContain('/ 100');
-    expect(html).not.toContain('The score below does not reflect every requirement');
   });
 
   it('renders unassessed requirement statements as not assessed, with no invented status', async () => {
     const html = await renderPage();
-    expect(html).toContain('Coverage audit');
-    expect(html).toContain('Not assessed');
     expect(html).toContain('5 years of AWS experience');
-    expect(html).toContain('did not extract this statement');
+    expect(html).toContain('Not assessed');
+    expect(html).toContain('The extraction did not assess this statement');
   });
 
   it('renders AI commentary separately and labels it non-authoritative', async () => {
