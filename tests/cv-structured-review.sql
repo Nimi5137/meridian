@@ -46,9 +46,32 @@ insert into public.profile_imports(
 );
 
 set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-4000-8000-000000000021';
+
+do $
+begin
+  begin
+    insert into public.profile_imports(
+      id, user_id, original_cv_id, proposed, provider, model
+    ) values (
+      '00000000-0000-4000-8000-000000000025',
+      '00000000-0000-4000-8000-000000000021',
+      '00000000-0000-4000-8000-000000000023',
+      '{}'::jsonb,
+      'forged',
+      'forged'
+    );
+    raise exception 'Authenticated users can still manufacture CV import proposals';
+  exception
+    when insufficient_privilege then
+      null;
+  end;
+end;
+$;
+
 set local request.jwt.claim.sub = '00000000-0000-4000-8000-000000000022';
 
-do $$
+do $
 begin
   if public.apply_profile_import_with_entries(
     '00000000-0000-4000-8000-000000000024',
