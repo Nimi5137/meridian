@@ -8,6 +8,16 @@ describe('database opportunity feed pagination migration', () => {
     'utf8',
   );
 
+  it('contains one complete RPC body and one permission grant', () => {
+    expect(sql.match(/create or replace function public\\.get_opportunity_feed_page/g)).toHaveLength(1);
+    expect(sql.match(/with profile_version as/g)).toHaveLength(1);
+    expect(sql.match(/inventory as \\(/g)).toHaveLength(1);
+    expect(sql.match(/categorized as \\(/g)).toHaveLength(1);
+    expect(sql.match(/end as fresh_eligibility/g)).toHaveLength(1);
+    expect(sql.match(/grant execute on function public\\.get_opportunity_feed_page/g)).toHaveLength(1);
+    expect(sql.trimEnd().endsWith('to authenticated;')).toBe(true);
+  });
+
   it('defines an authenticated, security-invoker, bounded-page RPC', () => {
     expect(sql).toMatch(/create or replace function public\.get_opportunity_feed_page/i);
     expect(sql).toMatch(/security invoker/i);
