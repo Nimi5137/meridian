@@ -81,27 +81,49 @@ function envProvider(raw: string | undefined, fallback: Provider): Provider {
 export function providerChain(task: UsageTask, env: Record<string, string | undefined> = process.env): ProviderConfig[] {
   const defaultProvider = envProvider(env.AI_DEFAULT_PROVIDER, 'groq');
   const defaultModel = env.AI_DEFAULT_MODEL?.trim();
+  const taskPrefix = 'AI_' + task.toUpperCase();
+  const taskProviderValue = env[taskPrefix + '_PROVIDER']?.trim();
+  const taskProvider = taskProviderValue
+    ? envProvider(taskProviderValue, defaultProvider)
+    : defaultProvider;
+  const taskModel = env[taskPrefix + '_MODEL']?.trim();
+  const tierOrder: Array<'high' | 'mid' | 'budget'> = ['high', 'mid', 'budget'];
+  const candidates = tierOrder.map((tier) => ({
+    tier,
+    provider: envProvider(env[tierEnvKeys[tier]], defaultProvider),
+  }));
+
+  // An explicit task provider/model is the preferred provider for that task.
+  // Keep the remaining configured tiers as fallbacks in their original order.
+  if (taskProviderValue || taskModel) {
+    const selectedIndex = candidates.findIndex((candidate) => candidate.provider === taskProvider);
+    if (selectedIndex >= 0) {
+      const [selected] = candidates.splice(selectedIndex, 1);
+      candidates.unshift(selected);
+    } else {
+      candidates.unshift({ tier: 'high', provider: taskProvider });
+    }
+  }
+
   const modelFor = (provider: Provider): string | undefined => {
-    const prefix = `AI_${task.toUpperCase()}`;
-    const override = env[`${prefix}_MODEL`];
-    if (override) return override;
+    // A task-specific model belongs only to that task's selected provider.
+    // Applying it to every tier can send one provider's model name to another
+    // provider and make an otherwise healthy fallback unusable.
+    if (provider === taskProvider && taskModel) return taskModel;
     const named = env[provider.toUpperCase() + '_MODEL'];
     if (named) return named;
     if (provider === defaultProvider && defaultModel) return defaultModel;
     return undefined;
   };
 
-  const tierOrder: Array<'high' | 'mid' | 'budget'> = ['high', 'mid', 'budget'];
   const chain: ProviderConfig[] = [];
-  for (const tier of tierOrder) {
-    const provider = envProvider(env[tierEnvKeys[tier]], defaultProvider);
-    // Never repeat the same provider+model in the chain.
+  for (const { tier, provider } of candidates) {
     const model = modelFor(provider);
     if (!model || !/^[A-Za-z0-9._:/-]{1,160}$/.test(model)) continue;
     const key = env[provider.toUpperCase() + '_API_KEY']?.trim();
     if (!key) continue;
-    const sig = `${provider}/${model}`;
-    if (chain.some((c) => `${c.provider}/${c.model}` === sig)) continue;
+    const sig = provider + '/' + model;
+    if (chain.some((candidate) => candidate.provider + '/' + candidate.model === sig)) continue;
     chain.push({ provider, model, key, tier });
     if (chain.length >= 3) break;
   }

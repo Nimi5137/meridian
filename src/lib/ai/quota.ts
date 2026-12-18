@@ -66,47 +66,71 @@ export async function getQuotaStatus(
   return { spentUsd: spent, capUsd: cap, ratio, exceeded: ratio >= 1, warned: ratio >= DEFAULT_WARN_RATIO };
 }
 
-let alertedKey = '';
+let alertedMonth = '';
+const alertedThresholds = new Set<string>();
 
 /**
  * Check a user's AI spend and emit an alert when they cross the warn or cap
- * threshold. Alerts are deduplicated per user+month so a burst of calls does
- * not spam notifications. A ledger failure is propagated so generation fails closed.
+ * threshold. Warning and cap alerts are deduplicated independently per user
+ * and UTC month within this process. Below-threshold checks are never marked as alerted.
+ * A ledger or notification failure is propagated so generation fails closed.
  */
 export async function checkAndAlertQuota(
   db: SupabaseClient,
   userId: string,
 ): Promise<QuotaStatus> {
   const status = await getQuotaStatus(db, userId);
-  const month = `${new Date().getFullYear()}-${new Date().getMonth()}`;
-  const key = `${userId}:${month}`;
-  if (key === alertedKey) return status;
-  alertedKey = key;
+  if (!status.warned) return status;
 
-  if (status.exceeded) {
-    await log.warn(db, 'ai.quota', 'AI spend cap exceeded', {
-      userId,
-      spentUsd: Number(status.spentUsd.toFixed(4)),
-      capUsd: status.capUsd,
-    });
-    await notifyUser(db, {
-      userId,
-      type: 'system',
-      title: 'AI usage cap reached',
-      message: `Your monthly AI usage has reached its ${status.capUsd.toFixed(2)} USD cap. Additional AI features will be limited until next month.`,
-    });
-  } else if (status.warned) {
-    await log.info(db, 'ai.quota', 'AI spend warning threshold', {
-      userId,
-      spentUsd: Number(status.spentUsd.toFixed(4)),
-      capUsd: status.capUsd,
-    });
-    await notifyUser(db, {
-      userId,
-      type: 'system',
-      title: 'AI usage approaching cap',
-      message: `You have used ${Math.round(status.ratio * 100)}% of your monthly AI allowance (${status.spentUsd.toFixed(2)} / ${status.capUsd.toFixed(2)} USD).`,
-    });
+  const now = new Date();
+  const month = String(now.getUTCFullYear()) + '-' + String(now.getUTCMonth());
+  if (month !== alertedMonth) {
+    alertedMonth = month;
+    alertedThresholds.clear();
   }
+
+  const threshold = status.exceeded ? 'cap' : 'warning';
+  const key = userId + ':' + threshold;
+  if (alertedThresholds.has(key)) return status;
+
+  // Mark synchronously before awaiting so concurrent requests in this process
+  // do not send duplicate notices. The notifier returns delivery status rather
+  // than throwing; clear the key when no channel accepted the notification.
+  alertedThresholds.add(key);
+  try {
+    if (status.exceeded) {
+      await log.warn(db, 'ai.quota', 'AI spend cap exceeded', {
+        userId,
+        spentUsd: Number(status.spentUsd.toFixed(4)),
+        capUsd: status.capUsd,
+      });
+      const delivery = await notifyUser(db, {
+        userId,
+        type: 'system',
+        title: 'AI usage cap reached',
+        dedupKey: 'ai-quota:' + month + ':' + threshold,
+        message: 'Your monthly AI usage has reached its ' + status.capUsd.toFixed(2) + ' USD cap. Additional AI features will be limited until next month.',
+      });
+      if (!delivery.inApp && !delivery.email) alertedThresholds.delete(key);
+    } else {
+      await log.info(db, 'ai.quota', 'AI spend warning threshold', {
+        userId,
+        spentUsd: Number(status.spentUsd.toFixed(4)),
+        capUsd: status.capUsd,
+      });
+      const delivery = await notifyUser(db, {
+        userId,
+        type: 'system',
+        title: 'AI usage approaching cap',
+        dedupKey: 'ai-quota:' + month + ':' + threshold,
+        message: 'You have used ' + Math.round(status.ratio * 100) + '% of your monthly AI allowance (' + status.spentUsd.toFixed(2) + ' / ' + status.capUsd.toFixed(2) + ' USD).',
+      });
+      if (!delivery.inApp && !delivery.email) alertedThresholds.delete(key);
+    }
+  } catch (error) {
+    alertedThresholds.delete(key);
+    throw error;
+  }
+
   return status;
 }
