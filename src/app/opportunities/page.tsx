@@ -489,6 +489,7 @@ export default async function Opportunities({
 
   const pageCards = cards.map((card) => ({ card }));
   const morePages = totalCount > page * size;
+  const currentHrefOptions = { q, sort, category, ...filters };
 
 
 
