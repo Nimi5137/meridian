@@ -134,7 +134,9 @@ begin
           and jm.profile_updated_at = pv.updated_at
           and jm.job_snapshot_hash is not null
           and jm.job_snapshot_hash = j.listing_snapshot_hash
-          and (j.last_verified_at is null or jm.job_verified_at = j.last_verified_at)
+          and j.status = 'ACTIVE_VERIFIED'
+          and j.last_verified_at is not null
+          and jm.job_verified_at = j.last_verified_at
           and jm.eligibility_origin = 'server'
           and jsonb_typeof(jm.eligibility) = 'object'
           and jm.eligibility->>'scoringMethod' = 'central_ai_personal_v1'
