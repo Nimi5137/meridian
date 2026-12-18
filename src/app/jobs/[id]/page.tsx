@@ -188,6 +188,8 @@ export default async function JobDetail({ params, searchParams }: { params: Prom
   );
   const stale = !!match.data && !isMatchSnapshotFresh({
     profile_updated_at: match.data.profile_updated_at,
+    eligibility_origin: match.data.eligibility_origin,
+    eligibility: match.data.eligibility,
     job_verified_at: match.data.job_verified_at,
     job_snapshot_hash: match.data.job_snapshot_hash,
     jobs: job.data,
@@ -248,7 +250,7 @@ export default async function JobDetail({ params, searchParams }: { params: Prom
             <div className="match-analysis">
               {stale ? (
                 <div className="alert">
-                  Your profile or the job listing changed after this assessment was saved. Its score and evidence are hidden until you re-analyze.
+                  Your profile, listing verification, or analysis version no longer matches this saved assessment. Its score and evidence are hidden until you re-analyze.
                 </div>
               ) : (
                 <>
