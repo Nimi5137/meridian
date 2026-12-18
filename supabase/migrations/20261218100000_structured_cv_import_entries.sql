@@ -1,4 +1,11 @@
 -- Candidate-approved structured career entries from CV imports.
+-- The original authenticated INSERT policy allowed an owner to manufacture
+-- a profile_imports.proposed payload and then label it cv_import evidence.
+-- Only the server-side extraction action may create proposal rows. Owners
+-- retain SELECT access; the SECURITY DEFINER review RPC performs status writes.
+drop policy if exists profile_import_insert on public.profile_imports;
+revoke insert, update on public.profile_imports from authenticated;
+
 -- This migration adds a version-guarded review RPC; it is not applied to any database here.
 
 create or replace function public.cv_import_date_is_valid(p_value text)
