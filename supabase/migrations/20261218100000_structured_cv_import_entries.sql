@@ -145,9 +145,11 @@ begin
   end if;
 
   entries := coalesce(imp.proposed->'career_entries', '[]'::jsonb);
-  if jsonb_typeof(entries) is distinct from 'array'
-    or jsonb_array_length(entries) > 50
-  then
+  if jsonb_typeof(entries) is distinct from 'array' then
+    return 'invalid';
+  end if;
+
+  if jsonb_array_length(entries) > 50 then
     return 'invalid';
   end if;
 
