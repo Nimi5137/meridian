@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { requireUser } from '@/lib/auth';
+import { adminClient } from '@/lib/supabase/admin';
 import { extractionFields, extractionInstruction, extractionSchema, storedExtractionSchema } from '@/lib/cv/schemas';
 import { partitionSupportedCareerEntries } from '@/lib/cv/evidence';
 import { runAiStructuredTask, AiSpendCapError } from '@/lib/ai/task-runner';
@@ -91,7 +92,11 @@ export async function extractProfile(form: FormData) {
     evidence_rejected_count: evidence.unsupported.length,
   });
 
-  const { data: record, error: saveError } = await db
+  // Extraction output is trusted only because it was produced server-side
+  // from an owner-scoped, malware-scanned and isolated-parsed document.
+  // Persist it with the server-only client; authenticated clients must not be
+  // able to manufacture cv_import provenance by inserting their own payload.
+  const { data: record, error: saveError } = await adminClient()
     .from('profile_imports')
     .insert({
       user_id: user.id,
