@@ -25,6 +25,7 @@ describe('database opportunity feed pagination migration', () => {
     expect(sql).toMatch(/jm\.profile_updated_at = pv\.updated_at/i);
     expect(sql).toMatch(/jm\.job_snapshot_hash = j\.listing_snapshot_hash/i);
     expect(sql).toMatch(/jm\.job_verified_at = j\.last_verified_at/i);
+    expect(sql).toMatch(/j\.status = 'ACTIVE_VERIFIED'[\s\S]*?j\.last_verified_at is not null/i);
     expect(sql).toMatch(/jm\.eligibility_origin = 'server'/i);
     expect(sql).toMatch(/jm\.eligibility->>'scoringMethod' = 'central_ai_personal_v1'/i);
     expect(sql).toMatch(/jm\.eligibility->'centralJobEvaluation'->>'contentHash' = ci\.content_hash/i);
