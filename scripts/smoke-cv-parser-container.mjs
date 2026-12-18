@@ -61,7 +61,7 @@ const smokeCode = [
   "      const header = Buffer.alloc(5);",
   "      header[0] = type;",
   "      header.writeUInt32BE(payload.byteLength, 1);",
-  "      socket.end(Buffer.concat([tokenLength, tokenBytes, header, payload]));",
+  "      socket.write(Buffer.concat([tokenLength, tokenBytes, header, payload]));",
   "    });",
   "    socket.on('data', chunk => {",
   "      response = Buffer.concat([response, chunk]);",
