@@ -96,6 +96,12 @@ describe('Supabase Before User Created route', () => {
     expect(response.status).toBe(403);
   });
 
+  it('bounds the hook request body before signature verification', async () => {
+    const body = 'a'.repeat(64 * 1024 + 1);
+    const response = await POST(requestFor(body));
+    expect(response.status).toBe(413);
+  });
+
   it('rejects invalid signatures', async () => {
     configureReadyLaunch();
     const body = JSON.stringify({ user: { id: '00000000-0000-4000-8000-000000000001' } });
