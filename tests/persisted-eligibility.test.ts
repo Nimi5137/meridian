@@ -56,6 +56,11 @@ describe('persisted personal eligibility validation', () => {
 
     expect(parsePersistedEligibility({
       ...validSnapshot,
+      centralJobEvaluation: { ...validSnapshot.centralJobEvaluation, requirementCount: 2 },
+    }, hash)).toBeNull();
+
+    expect(parsePersistedEligibility({
+      ...validSnapshot,
       centralJobEvaluation: { contentHash: hash, requirementCount: 1 },
     }, hash)).toBeNull();
   });
