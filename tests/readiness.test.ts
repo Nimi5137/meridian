@@ -14,3 +14,28 @@ describe('CV scanner readiness configuration', () => {
     expect(readiness({ ...scanner, CV_SCANNER_TOKEN: 'short' }).find((item) => item.name === 'CV malware scanner')?.missing).toContain('CV_SCANNER_TOKEN');
   });
 });
+
+
+describe('CV parser readiness configuration', () => {
+  const parser = {
+    CV_PARSER_HOST: 'cv-parser.railway.internal',
+    CV_PARSER_PORT: '8081',
+    CV_PARSER_TOKEN: 'p'.repeat(64),
+  };
+
+  it('accepts a valid private parser host, TCP port and shared token as configured but unverified', () => {
+    expect(readiness(parser).find((item) => item.name === 'CV parser service')?.state)
+      .toBe('configured; unverified');
+  });
+
+  it('rejects malformed hosts, out-of-range ports and weak parser tokens', () => {
+    expect(readiness({ ...parser, CV_PARSER_HOST: 'parser host with spaces' })
+      .find((item) => item.name === 'CV parser service')?.missing).toContain('CV_PARSER_HOST');
+    expect(readiness({ ...parser, CV_PARSER_PORT: '70000' })
+      .find((item) => item.name === 'CV parser service')?.missing).toContain('CV_PARSER_PORT');
+    expect(readiness({ ...parser, CV_PARSER_PORT: '8081abc' })
+      .find((item) => item.name === 'CV parser service')?.missing).toContain('CV_PARSER_PORT');
+    expect(readiness({ ...parser, CV_PARSER_TOKEN: 'short' })
+      .find((item) => item.name === 'CV parser service')?.missing).toContain('CV_PARSER_TOKEN');
+  });
+});

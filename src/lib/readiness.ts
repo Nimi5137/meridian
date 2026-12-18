@@ -1,4 +1,7 @@
+import { isIP } from 'node:net';
 import { validAiModelName } from './ai/config';
+
+const PARSER_HOSTNAME = /^(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:\.(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))*$/;
 
 export type IntegrationStatus = {
   name: string;
@@ -82,6 +85,26 @@ export function readiness(env: Record<string, string | undefined> = process.env)
       const tokenBytes = Buffer.byteLength(env.CV_SCANNER_TOKEN || '', 'utf8');
       if ((tokenBytes < 32 || tokenBytes > 256) && !missing.includes('CV_SCANNER_TOKEN')) {
         missing.push('CV_SCANNER_TOKEN');
+      }
+    }
+
+    if (name === 'CV parser service') {
+      const host = env.CV_PARSER_HOST?.trim() || '';
+      const validHost = host.length <= 253 && (isIP(host) !== 0 || PARSER_HOSTNAME.test(host));
+      if (!validHost && !missing.includes('CV_PARSER_HOST')) {
+        missing.push('CV_PARSER_HOST');
+      }
+
+      const rawPort = env.CV_PARSER_PORT?.trim() || '';
+      const port = Number(rawPort);
+      if ((!/^\d+$/.test(rawPort) || !Number.isInteger(port) || port < 1 || port > 65535)
+        && !missing.includes('CV_PARSER_PORT')) {
+        missing.push('CV_PARSER_PORT');
+      }
+
+      const tokenBytes = Buffer.byteLength(env.CV_PARSER_TOKEN || '', 'utf8');
+      if ((tokenBytes < 32 || tokenBytes > 256) && !missing.includes('CV_PARSER_TOKEN')) {
+        missing.push('CV_PARSER_TOKEN');
       }
     }
 

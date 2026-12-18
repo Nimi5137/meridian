@@ -77,6 +77,8 @@ The parser image runs as the unprivileged `node` user and does not receive appli
 
 These are application-level limits, not proof of container isolation. Before beta, configure and verify the platform's CPU, memory, process and restart limits for the parser. Keep its filesystem ephemeral, do not mount user files or application data, and do not give it a database credential. Confirm whether outbound egress restrictions are available; the parser does not require external network access at runtime.
 
+The repository CI now runs the built parser image using a restricted Docker profile: non-root node user, no network, read-only root filesystem, a bounded writable /tmp tmpfs, all Linux capabilities dropped, no-new-privileges, a 64-process limit, 512 MiB memory and one vCPU. It verifies those container settings, checks the effective UID and capability flags, confirms /tmp remains writable while the root filesystem does not, parses a synthetic DOCX through the real TCP protocol, rejects a wrong token and rejects an invalid file type. This is a repeatable image-level regression check; it does not prove that Railway staging uses the same restrictions. The staging service must still be configured and inspected independently.
+
 ## Verification checklist before enabling uploads
 
 - [ ] Cloud Run gateway and ClamAV sidecar deploy in `europe-west1`; both containers become healthy.
