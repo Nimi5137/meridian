@@ -11,10 +11,11 @@ export async function extractIsolated(
  token=process.env.CV_PARSER_TOKEN,
  timeoutMs=30000,
 ):Promise<string>{
+ const parserHost=typeof host==='string'?host.trim():'';
  const tokenBytes=typeof token==='string'?Buffer.from(token,'utf8'):Buffer.alloc(0);
- if(!host||!isPrivateParserHost(host)||!Number.isInteger(port)||port<1||port>65535||tokenBytes.length<32||tokenBytes.length>256||!['pdf','docx'].includes(extension)||!bytes.byteLength||bytes.byteLength>MAX_BYTES||!Number.isFinite(timeoutMs)||timeoutMs<=0)throw new Error('Isolated parser unavailable');
+ if(!parserHost||!isPrivateParserHost(parserHost)||!Number.isInteger(port)||port<1||port>65535||tokenBytes.length<32||tokenBytes.length>256||!['pdf','docx'].includes(extension)||!bytes.byteLength||bytes.byteLength>MAX_BYTES||!Number.isFinite(timeoutMs)||timeoutMs<=0)throw new Error('Isolated parser unavailable');
  return new Promise((resolve,reject)=>{
-  let settled=false;let reply=Buffer.alloc(0);const socket=createConnection({host,port});const timer=setTimeout(()=>finish(),timeoutMs);
+  let settled=false;let reply=Buffer.alloc(0);const socket=createConnection({host:parserHost,port});const timer=setTimeout(()=>finish(),timeoutMs);
   function finish(text?:string){if(settled)return;settled=true;clearTimeout(timer);socket.destroy();if(text===undefined)reject(new Error('Isolated parser unavailable or rejected document'));else resolve(text);}
   socket.once('error',()=>finish());socket.once('close',()=>finish());
   socket.once('connect',()=>{const tokenLength=Buffer.alloc(2);tokenLength.writeUInt16BE(tokenBytes.byteLength);const header=Buffer.alloc(5);header[0]=extension==='pdf'?1:2;header.writeUInt32BE(bytes.byteLength,1);socket.write(Buffer.concat([tokenLength,tokenBytes,header,Buffer.from(bytes)]));});
