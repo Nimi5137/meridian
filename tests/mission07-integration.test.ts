@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { contentHash } from '../src/lib/jobs/enrichment';
 
 // ---------------------------------------------------------------------------
 // Shared mocks for the production action and the UI page.
@@ -806,11 +807,36 @@ describe('Mission007 job detail UI', () => {
     savedJobVerifiedAt: string | null = '2026-11-20T09:00:00Z',
     savedSnapshotHash: string | null = 'snapshot-v1',
   ) {
+    const description = 'x';
+    const currentDescriptionHash = contentHash(description);
+    const eligibility = {
+      eligibility: 'QUALIFIED',
+      fitScore: 60,
+      confidenceScore: 95,
+      components: [],
+      requirements: [],
+      evidence: { supported: ['Python'], missing: [], uncertain: [], contradicted: [] },
+      recommendation: { attractive: ['Relevant experience'], disadvantages: [], uncertainties: [], improvements: [] },
+      extractionComplete: false,
+      experienceMonths: 36,
+      scoringMethod: 'central_ai_personal_v1',
+      centralJobEvaluation: { contentHash: currentDescriptionHash },
+    };
     tables['jobs'] = {
-      data: { id: JOB_ID, source: 'linkedin', title: 'SRE', company: 'Acme', location: 'BUD', description: 'x', listing_url: 'https://example.org', last_verified_at: jobLastVerifiedAt, listing_snapshot_hash: currentSnapshotHash, published_at: null, discovered_at: null, active: true },
+      data: {
+        id: JOB_ID, source: 'linkedin', title: 'SRE', company: 'Acme', location: 'BUD',
+        description, listing_url: 'https://example.org', status: jobLastVerifiedAt ? 'ACTIVE_VERIFIED' : 'ACTIVE_UNVERIFIED',
+        last_verified_at: jobLastVerifiedAt, listing_snapshot_hash: currentSnapshotHash,
+        published_at: null, discovered_at: null, active: true,
+      },
       error: null,
     };
-    tables['job_matches'] = { data: { id: 'm1', user_id: USER_ID, job_id: JOB_ID, analysis: analysisWithQualifications(), provider: 'deterministic', model: 'deterministic', profile_updated_at: '2026-11-20T10:00:00Z', job_verified_at: savedJobVerifiedAt, job_snapshot_hash: savedSnapshotHash, created_at: '2026-11-20T10:00:00Z' }, error: null };
+    tables['job_matches'] = { data: {
+      id: 'm1', user_id: USER_ID, job_id: JOB_ID, analysis: analysisWithQualifications(),
+      eligibility, eligibility_origin: 'server', provider: 'deterministic', model: 'deterministic',
+      profile_updated_at: '2026-11-20T10:00:00Z', job_verified_at: savedJobVerifiedAt,
+      job_snapshot_hash: savedSnapshotHash, created_at: '2026-11-20T10:00:00Z',
+    }, error: null };
     tables['profiles'] = { data: { updated_at: '2026-11-20T10:00:00Z' }, error: null };
     return renderToStaticMarkup(
       await JobDetail({
@@ -820,23 +846,23 @@ describe('Mission007 job detail UI', () => {
     );
   }
 
-  it('renders a fresh assessment using the listing snapshot hash when the source has no verification timestamp', async () => {
+  it('hides fit assessments when the source has no verification timestamp', async () => {
     const html = await renderPage(null, 'snapshot-v1', null, 'snapshot-v1');
-    expect(html).toContain('Qualification assessment');
-    expect(html).toContain('/ 100');
-    expect(html).not.toContain('changed after this assessment was saved');
+    expect(html).toContain('no longer matches this saved assessment');
+    expect(html).not.toContain('Qualification assessment');
+    expect(html).not.toContain('/ 100');
   });
 
   it('hides saved assessments when a source without timestamps changes its listing snapshot', async () => {
     const html = await renderPage(null, 'snapshot-v2', null, 'snapshot-v1');
-    expect(html).toContain('changed after this assessment was saved');
+    expect(html).toContain('no longer matches this saved assessment');
     expect(html).not.toContain('Qualification assessment');
     expect(html).not.toContain('/ 100');
   });
 
   it('hides saved scores, evidence and commentary when the job has changed since analysis', async () => {
     const html = await renderPage('2026-11-21T09:00:00Z', 'snapshot-v1', '2026-11-20T09:00:00Z', 'snapshot-v1');
-    expect(html).toContain('changed after this assessment was saved');
+    expect(html).toContain('no longer matches this saved assessment');
     expect(html).toContain('Re-analyze');
     expect(html).not.toContain('Qualification assessment');
     expect(html).not.toContain('Python experience');
