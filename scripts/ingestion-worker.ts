@@ -26,7 +26,8 @@ import { SupabaseRecordStore, type SupabaseLike } from '../src/lib/jobs/store-su
 import { buildRegistry, globalProviderRegistrations, type SourceRegistration } from '../src/lib/jobs/source-registry';
 import { getAdapter, resolveAdapterFetch } from '../src/lib/jobs/sources';
 import { aiForTask, type Adapter, type Task } from '../src/lib/ai/service';
-import { ensureCentralJobIntelligence, readCentralJobIntelligence } from '../src/lib/jobs/central-job-intelligence';
+import { ensureCentralJobIntelligence } from '../src/lib/jobs/central-job-intelligence';
+import { AI_ENRICHMENT_BLOCKED_SOURCES } from '../src/lib/jobs/ai-policy';
 import { resolveProactiveMatchingFlags, runProactiveMatching } from '../src/lib/jobs/proactive-matching';
 
 /**
@@ -74,60 +75,27 @@ export async function evaluateRecentlyDiscoveredJobs(
   options: { limit?: number; concurrency?: number; since?: string; includeAll?: boolean } = {},
 ): Promise<{ checked: number; ready: number; pending: number; failed: number; blocked: number }> {
   const cutoff = options.since ?? (options.includeAll ? null : new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString());
-  let jobsQuery = db
-    .from('jobs')
-    .select('id,title,company,location,source,description,discovered_at')
-    .eq('active', true);
-  if (cutoff) jobsQuery = jobsQuery.gte('discovered_at', cutoff);
-  const { data, error } = await jobsQuery
-    .order('discovered_at', { ascending: false, nullsFirst: false })
-    .limit(500);
+  const batchLimit = Math.max(1, Math.min(options.limit ?? 15, 50));
+
+  // Database selection spans the complete active inventory. Successfully
+  // evaluated current-content rows are excluded, so each scheduled pass
+  // advances through older listings instead of revisiting a fixed 500-row
+  // window. Failed/in-progress rows re-enter after the same two-minute
+  // cooldown enforced by ensureCentralJobIntelligence().
+  const { data, error } = await db.rpc('get_central_job_evaluation_batch', {
+    p_limit: batchLimit,
+    p_cutoff: cutoff,
+    p_excluded_sources: Array.from(AI_ENRICHMENT_BLOCKED_SOURCES),
+  });
 
   if (error || !Array.isArray(data)) {
-    console.warn('Central job evaluation could not load active jobs');
+    console.warn('Central job evaluation could not load the next inventory batch', {
+      code: error?.code ?? 'invalid_result',
+    });
     return { checked: 0, ready: 0, pending: 0, failed: 1, blocked: 0 };
   }
 
-  const jobs = data as Array<Record<string, unknown>>;
-  const descriptions = new Map(jobs.map((job) => [
-    String(job.id),
-    String(job.description ?? ''),
-  ]));
-  const completed = await readCentralJobIntelligence(
-    db,
-    jobs.map((job) => String(job.id)),
-    descriptions,
-  );
-
-  // Prefer jobs never attempted for the current inventory, then retry older
-  // failures. Small passes therefore advance through the catalogue.
-  const { data: attemptRows } = await db
-    .from('job_enrichments')
-    .select('job_id,enriched_at')
-    .in('job_id', jobs.map((job) => String(job.id)))
-    .order('enriched_at', { ascending: false });
-  const latestAttempt = new Map<string, number>();
-  for (const row of (attemptRows ?? []) as Array<Record<string, unknown>>) {
-    const id = String(row.job_id);
-    if (!latestAttempt.has(id)) latestAttempt.set(id, new Date(String(row.enriched_at)).getTime());
-  }
-
-  const batchLimit = Math.max(1, Math.min(options.limit ?? 15, 50));
-  const pendingJobs = jobs
-    .filter((job) => {
-      const id = String(job.id);
-      return !completed.has(id) && String(job.description ?? '').trim().length >= 40;
-    })
-    .sort((a, b) => {
-      const aAttempt = latestAttempt.get(String(a.id));
-      const bAttempt = latestAttempt.get(String(b.id));
-      if (aAttempt === undefined && bAttempt !== undefined) return -1;
-      if (aAttempt !== undefined && bAttempt === undefined) return 1;
-      if (aAttempt !== undefined && bAttempt !== undefined && aAttempt !== bAttempt) return aAttempt - bAttempt;
-      return new Date(String(b.discovered_at ?? 0)).getTime() - new Date(String(a.discovered_at ?? 0)).getTime();
-    })
-    .slice(0, batchLimit);
-
+  const pendingJobs = data as Array<Record<string, unknown>>;
   let ready = 0;
   let pending = 0;
   let failed = 0;
