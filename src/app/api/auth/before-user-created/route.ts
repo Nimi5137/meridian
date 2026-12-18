@@ -1,0 +1,70 @@
+import { billingConfigured } from '@/lib/billing/config';
+import { verifySupabaseAuthHookSignature } from '@/lib/auth/supabase-hook';
+import { getLaunchBlockers, resolveLaunchControls } from '@/lib/launch/controls';
+
+export const runtime = 'nodejs';
+
+const MAX_HOOK_BODY_BYTES = 64 * 1024;
+
+function hookError(status: number, message: string): Response {
+  return Response.json(
+    { error: { http_code: status, message } },
+    { status, headers: { 'Cache-Control': 'no-store' } },
+  );
+}
+
+/**
+ * Supabase Auth -> Hooks -> Before User Created.
+ *
+ * This endpoint is the server-side signup boundary. It applies to direct
+ * Supabase Auth requests and OAuth-created accounts, not just Meridian's form.
+ */
+export async function POST(request: Request): Promise<Response> {
+  const secret = process.env.SUPABASE_BEFORE_USER_CREATED_HOOK_SECRET;
+  if (!secret) {
+    return hookError(503, 'Account creation is not available.');
+  }
+
+  const declaredLength = Number(request.headers.get('content-length') ?? 0);
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_HOOK_BODY_BYTES) {
+    return hookError(413, 'Invalid authentication hook request.');
+  }
+
+  let body: string;
+  try {
+    body = await request.text();
+  } catch {
+    return hookError(400, 'Invalid authentication hook request.');
+  }
+  if (Buffer.byteLength(body, 'utf8') > MAX_HOOK_BODY_BYTES) {
+    return hookError(413, 'Invalid authentication hook request.');
+  }
+
+  if (!verifySupabaseAuthHookSignature(body, request.headers, secret)) {
+    return hookError(401, 'Invalid authentication hook signature.');
+  }
+
+  let payload: unknown;
+  try {
+    payload = JSON.parse(body);
+  } catch {
+    return hookError(400, 'Invalid authentication hook payload.');
+  }
+
+  if (!payload || typeof payload !== 'object'
+    || !('user' in payload) || !payload.user || typeof payload.user !== 'object') {
+    return hookError(400, 'Invalid authentication hook payload.');
+  }
+
+  const controls = resolveLaunchControls(process.env);
+  if (!controls.publicSignupsEnabled) {
+    return hookError(403, 'New account creation is currently disabled.');
+  }
+
+  const blockers = getLaunchBlockers(controls, billingConfigured(), process.env);
+  if (blockers.length > 0) {
+    return hookError(403, 'New account creation is currently disabled.');
+  }
+
+  return Response.json({}, { headers: { 'Cache-Control': 'no-store' } });
+}
