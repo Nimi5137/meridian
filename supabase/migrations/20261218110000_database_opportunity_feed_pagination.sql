@@ -14,6 +14,7 @@ alter table public.job_matches
 drop policy if exists job_match_insert on public.job_matches;
 drop policy if exists job_match_update on public.job_matches;
 revoke insert, update on public.job_matches from authenticated;
+grant select, insert, update on public.job_matches to service_role;
 
 -- Keep the common inventory ordering index aligned with the feed's date sort.
 create index if not exists jobs_active_opportunity_published_idx
@@ -302,14 +303,187 @@ begin
         where coalesce(r.value->>'mandatory','false') =
           case when p_requirement_kind = 'mandatory' then 'true' else 'false' end
       ))
-      and (p_min_fit is null or (
-        (i.fresh_eligibility->>'fitScore') ~ '^(100|[0-9]{1,2})$'
-        and (i.fresh_eligibility->>'fitScore')::integer >= p_min_fit
-      ))
-      and (p_max_fit is null or (
-        (i.fresh_eligibility->>'fitScore') ~ '^(100|[0-9]{1,2})$'
-        and (i.fresh_eligibility->>'fitScore')::integer <= p_max_fit
-      ))
+      and (p_min_fit is null or case
+        when (i.fresh_eligibility->>'fitScore') ~ '^(100|[0-9]{1,2})
+  ),
+  categorized as (
+    select
+      f.*,
+      case
+        -- A submitted application takes precedence over a saved bookmark or
+        -- an eligibility bucket, matching the feed's established semantics.
+        when f.applied then 'applied'
+        when f.saved then 'saved'
+        when (case
+          when jsonb_typeof(f.central_intelligence->'requirements') = 'array'
+          then jsonb_array_length(f.central_intelligence->'requirements') > 0
+          else false
+        end)
+          and case
+            when jsonb_typeof(f.central_intelligence->'jobCoverageConfidence') = 'number'
+            then (f.central_intelligence->>'jobCoverageConfidence')::numeric >= 0.85
+            else false
+          end
+        then case f.fresh_eligibility->>'eligibility'
+          when 'QUALIFIED' then 'best'
+          when 'NEEDS_REVIEW' then 'needs_review'
+          when 'NOT_QUALIFIED' then 'not_qualified'
+          else 'recent'
+        end
+        else 'recent'
+      end as feed_category
+    from filtered f
+  ),
+  counted as (
+    select
+      count(*) filter (
+        where coalesce(p_category, 'all') = 'all' or feed_category = p_category
+      ) as total_count,
+      jsonb_build_object(
+        'all', count(*),
+        'best', count(*) filter (where feed_category = 'best'),
+        'needs_review', count(*) filter (where feed_category = 'needs_review'),
+        'not_qualified', count(*) filter (where feed_category = 'not_qualified'),
+        'recent', count(*) filter (where feed_category = 'recent'),
+        'saved', count(*) filter (where feed_category = 'saved'),
+        'applied', count(*) filter (where feed_category = 'applied')
+      ) as category_counts
+    from categorized
+  ),
+  page_rows as (
+    select *
+    from categorized
+    where coalesce(p_category, 'all') = 'all' or feed_category = p_category
+    order by
+      case
+        when p_sort = 'fit' and (fresh_eligibility->>'fitScore') ~ '^(100|[0-9]{1,2})$'
+        then (fresh_eligibility->>'fitScore')::numeric
+      end desc nulls last,
+      feed_created_at desc nulls last,
+      id asc
+    limit page_size
+    offset ((page_number::bigint - 1) * page_size)
+  )
+  select
+    page_rows.id,
+    page_rows.feed_created_at,
+    coalesce(page_rows.saved, false),
+    coalesce(page_rows.applied, false),
+    page_rows.fresh_eligibility,
+    counted.total_count,
+    counted.category_counts
+  from counted
+  left join page_rows on true
+  order by
+    case
+      when p_sort = 'fit' and (page_rows.fresh_eligibility->>'fitScore') ~ '^(100|[0-9]{1,2})$'
+      then (page_rows.fresh_eligibility->>'fitScore')::numeric
+    end desc nulls last,
+    page_rows.feed_created_at desc nulls last,
+    page_rows.id asc;
+end;
+$$;
+
+revoke all on function public.get_opportunity_feed_page(
+  text,text,integer,integer,text,text,text,text,text,text,text,text,text,text,integer,integer,text,text,text
+) from public, anon;
+
+grant execute on function public.get_opportunity_feed_page(
+  text,text,integer,integer,text,text,text,text,text,text,text,text,text,text,integer,integer,text,text,text
+) to authenticated;
+
+        then (i.fresh_eligibility->>'fitScore')::integer >= p_min_fit
+        else false
+      end)
+      and (p_max_fit is null or case
+        when (i.fresh_eligibility->>'fitScore') ~ '^(100|[0-9]{1,2})
+  ),
+  categorized as (
+    select
+      f.*,
+      case
+        -- A submitted application takes precedence over a saved bookmark or
+        -- an eligibility bucket, matching the feed's established semantics.
+        when f.applied then 'applied'
+        when f.saved then 'saved'
+        when case
+          when jsonb_typeof(f.central_intelligence->'requirements') = 'array'
+          then jsonb_array_length(f.central_intelligence->'requirements') > 0
+          else false
+        end
+          and jsonb_typeof(f.central_intelligence->'jobCoverageConfidence') = 'number'
+          and (f.central_intelligence->>'jobCoverageConfidence')::numeric >= 0.85
+        then case f.fresh_eligibility->>'eligibility'
+          when 'QUALIFIED' then 'best'
+          when 'NEEDS_REVIEW' then 'needs_review'
+          when 'NOT_QUALIFIED' then 'not_qualified'
+          else 'recent'
+        end
+        else 'recent'
+      end as feed_category
+    from filtered f
+  ),
+  counted as (
+    select
+      count(*) filter (
+        where coalesce(p_category, 'all') = 'all' or feed_category = p_category
+      ) as total_count,
+      jsonb_build_object(
+        'all', count(*),
+        'best', count(*) filter (where feed_category = 'best'),
+        'needs_review', count(*) filter (where feed_category = 'needs_review'),
+        'not_qualified', count(*) filter (where feed_category = 'not_qualified'),
+        'recent', count(*) filter (where feed_category = 'recent'),
+        'saved', count(*) filter (where feed_category = 'saved'),
+        'applied', count(*) filter (where feed_category = 'applied')
+      ) as category_counts
+    from categorized
+  ),
+  page_rows as (
+    select *
+    from categorized
+    where coalesce(p_category, 'all') = 'all' or feed_category = p_category
+    order by
+      case
+        when p_sort = 'fit' and (fresh_eligibility->>'fitScore') ~ '^(100|[0-9]{1,2})$'
+        then (fresh_eligibility->>'fitScore')::numeric
+      end desc nulls last,
+      feed_created_at desc nulls last,
+      id asc
+    limit page_size
+    offset ((page_number::bigint - 1) * page_size)
+  )
+  select
+    page_rows.id,
+    page_rows.feed_created_at,
+    coalesce(page_rows.saved, false),
+    coalesce(page_rows.applied, false),
+    page_rows.fresh_eligibility,
+    counted.total_count,
+    counted.category_counts
+  from counted
+  left join page_rows on true
+  order by
+    case
+      when p_sort = 'fit' and (page_rows.fresh_eligibility->>'fitScore') ~ '^(100|[0-9]{1,2})$'
+      then (page_rows.fresh_eligibility->>'fitScore')::numeric
+    end desc nulls last,
+    page_rows.feed_created_at desc nulls last,
+    page_rows.id asc;
+end;
+$$;
+
+revoke all on function public.get_opportunity_feed_page(
+  text,text,integer,integer,text,text,text,text,text,text,text,text,text,text,integer,integer,text,text,text
+) from public, anon;
+
+grant execute on function public.get_opportunity_feed_page(
+  text,text,integer,integer,text,text,text,text,text,text,text,text,text,text,integer,integer,text,text,text
+) to authenticated;
+
+        then (i.fresh_eligibility->>'fitScore')::integer <= p_max_fit
+        else false
+      end)
   ),
   categorized as (
     select
