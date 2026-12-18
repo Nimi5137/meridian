@@ -8,6 +8,18 @@ describe('database opportunity feed pagination migration', () => {
     'utf8',
   );
 
+  it('contains one complete RPC body and one permission grant', () => {
+    const occurrences = (value: string) => sql.split(value).length - 1;
+
+    expect(occurrences('create or replace function public.get_opportunity_feed_page')).toBe(1);
+    expect(occurrences('with profile_version as')).toBe(1);
+    expect(occurrences('inventory as (')).toBe(1);
+    expect(occurrences('categorized as (')).toBe(1);
+    expect(occurrences('end as fresh_eligibility')).toBe(1);
+    expect(occurrences('grant execute on function public.get_opportunity_feed_page')).toBe(1);
+    expect(sql.trimEnd().endsWith('to authenticated;')).toBe(true);
+  });
+
   it('defines an authenticated, security-invoker, bounded-page RPC', () => {
     expect(sql).toMatch(/create or replace function public\.get_opportunity_feed_page/i);
     expect(sql).toMatch(/security invoker/i);
@@ -29,6 +41,16 @@ describe('database opportunity feed pagination migration', () => {
     expect(sql).toMatch(/jm\.eligibility_origin = 'server'/i);
     expect(sql).toMatch(/jm\.eligibility->>'scoringMethod' = 'central_ai_personal_v1'/i);
     expect(sql).toMatch(/jm\.eligibility->'centralJobEvaluation'->>'contentHash' = ci\.content_hash/i);
+    expect(sql).toContain("when jsonb_typeof(ci.value->'requirements') = 'array'");
+    expect(sql).toContain("then jsonb_array_length(ci.value->'requirements') > 0");
+    expect(sql).toContain("then (jm.eligibility->'centralJobEvaluation'->>'requirementCount')::integer =");
+    expect(sql).toContain("jsonb_array_length(ci.value->'requirements')");
+    expect(sql).toContain("then (jm.eligibility->'centralJobEvaluation'->>'confidence')::numeric >= 0.85");
+    expect(sql).toContain("(ci.value->>'jobCoverageConfidence')::numeric");
+    expect(sql).toMatch(/jsonb_typeof\(ci\.value->'requirements'\) = 'array'[\s\S]*?jsonb_array_length\(ci\.value->'requirements'\) > 0/i);
+    expect(sql).toMatch(/jsonb_typeof\(ci\.value->'jobCoverageConfidence'\) = 'number'[\s\S]*?\)::numeric >= 0\.85/i);
+    expect(sql).toContain("->>'requirementCount' ~ '^[1-8]$'");
+    expect(sql).toMatch(/centralJobEvaluation'->>'confidence'[\s\S]*?jobCoverageConfidence'[\s\S]*?=\s*\(ci\.value->>'jobCoverageConfidence'\)::numeric/i);
   });
 
   it('keeps saved and applied states distinct from fit categories', () => {

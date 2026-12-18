@@ -141,6 +141,31 @@ begin
           and jsonb_typeof(jm.eligibility) = 'object'
           and jm.eligibility->>'scoringMethod' = 'central_ai_personal_v1'
           and jm.eligibility->'centralJobEvaluation'->>'contentHash' = ci.content_hash
+          and (case
+            when jsonb_typeof(ci.value->'requirements') = 'array'
+            then jsonb_array_length(ci.value->'requirements') > 0
+            else false
+          end)
+          and (case
+            when jsonb_typeof(ci.value->'jobCoverageConfidence') = 'number'
+            then (ci.value->>'jobCoverageConfidence')::numeric >= 0.85
+            else false
+          end)
+          and (case
+            when jm.eligibility->'centralJobEvaluation'->>'requirementCount' ~ '^[1-8]$'
+              and jsonb_typeof(ci.value->'requirements') = 'array'
+            then (jm.eligibility->'centralJobEvaluation'->>'requirementCount')::integer =
+                 jsonb_array_length(ci.value->'requirements')
+            else false
+          end)
+          and (case
+            when jm.eligibility->'centralJobEvaluation'->>'confidence' ~ '^(0\.[0-9]+|1(\.0+)?)$'
+              and jsonb_typeof(ci.value->'jobCoverageConfidence') = 'number'
+            then (jm.eligibility->'centralJobEvaluation'->>'confidence')::numeric >= 0.85
+              and (jm.eligibility->'centralJobEvaluation'->>'confidence')::numeric =
+                  (ci.value->>'jobCoverageConfidence')::numeric
+            else false
+          end)
         then jm.eligibility
         else null
       end as fresh_eligibility,

@@ -30,12 +30,39 @@ const validSnapshot = {
   extractionComplete: true,
   experienceMonths: 48,
   scoringMethod: 'central_ai_personal_v1',
-  centralJobEvaluation: { contentHash: hash },
+  centralJobEvaluation: { contentHash: hash, requirementCount: 1, confidence: 0.95 },
 };
 
 describe('persisted personal eligibility validation', () => {
   it('accepts a complete server assessment tied to the current central extraction', () => {
     expect(parsePersistedEligibility(validSnapshot, hash)?.fitScore).toBe(86);
+  });
+
+  it('rejects personal scores without assessable central requirements or sufficient coverage', () => {
+    expect(parsePersistedEligibility({
+      ...validSnapshot,
+      requirements: [],
+    }, hash)).toBeNull();
+
+    expect(parsePersistedEligibility({
+      ...validSnapshot,
+      centralJobEvaluation: { ...validSnapshot.centralJobEvaluation, requirementCount: 0 },
+    }, hash)).toBeNull();
+
+    expect(parsePersistedEligibility({
+      ...validSnapshot,
+      centralJobEvaluation: { ...validSnapshot.centralJobEvaluation, confidence: 0.84 },
+    }, hash)).toBeNull();
+
+    expect(parsePersistedEligibility({
+      ...validSnapshot,
+      centralJobEvaluation: { ...validSnapshot.centralJobEvaluation, requirementCount: 2 },
+    }, hash)).toBeNull();
+
+    expect(parsePersistedEligibility({
+      ...validSnapshot,
+      centralJobEvaluation: { contentHash: hash, requirementCount: 1 },
+    }, hash)).toBeNull();
   });
 
   it('rejects legacy, untagged and user-authored score payloads', () => {
