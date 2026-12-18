@@ -487,6 +487,7 @@ export default async function Opportunities({
     }];
   });
 
+  const pageCards = cards.map((card) => ({ card }));
   const morePages = totalCount > page * size;
 
 
@@ -498,8 +499,8 @@ export default async function Opportunities({
         <div className="eyebrow"><span className="eyebrow-dot" /> THE OPPORTUNITIES AHEAD</div>
         <h1>Your personalized <span>feed.</span></h1>
         <p>
-          Every opportunity is evaluated once at job level. Your personal fit is then calculated
-          against that shared evaluation and your own profile.
+          Meridian shares one job-level analysis across candidates and shows your personal fit only
+          when a current assessment matches your confirmed profile and the latest listing.
         </p>
       </div>
 
