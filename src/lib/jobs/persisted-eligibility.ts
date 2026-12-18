@@ -29,7 +29,7 @@ const eligibilityResultSchema = z.object({
     weight: z.number().min(0).max(1),
     note: z.string().max(2000),
   })).max(10),
-  requirements: z.array(requirementEvidenceSchema).max(100),
+  requirements: z.array(requirementEvidenceSchema).min(1).max(100),
   evidence: z.object({
     supported: strings,
     missing: strings,
@@ -48,6 +48,8 @@ const eligibilityResultSchema = z.object({
 
 const assessmentMetadataSchema = z.object({
   contentHash: z.string().min(1).max(128),
+  requirementCount: z.number().int().min(1).max(8),
+  confidence: z.number().min(0.85).max(1),
 });
 
 const personalAssessmentEnvelopeSchema = z.object({
