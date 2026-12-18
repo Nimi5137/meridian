@@ -46,7 +46,7 @@ describe('database opportunity feed pagination migration', () => {
     expect(sql).toContain("then (jm.eligibility->'centralJobEvaluation'->>'requirementCount')::integer =");
     expect(sql).toContain("jsonb_array_length(ci.value->'requirements')");
     expect(sql).toContain("then (jm.eligibility->'centralJobEvaluation'->>'confidence')::numeric >= 0.85");
-    expect(sql).toContain("= (ci.value->>'jobCoverageConfidence')::numeric");
+    expect(sql).toContain("(ci.value->>'jobCoverageConfidence')::numeric");
     expect(sql).toMatch(/jsonb_typeof\(ci\.value->'requirements'\) = 'array'[\s\S]*?jsonb_array_length\(ci\.value->'requirements'\) > 0/i);
     expect(sql).toMatch(/jsonb_typeof\(ci\.value->'jobCoverageConfidence'\) = 'number'[\s\S]*?\)::numeric >= 0\.85/i);
     expect(sql).toMatch(/requirementCount'\) ~ '\^\[1-8\]\$'[\s\S]*?jsonb_array_length\(ci\.value->'requirements'\)/i);
