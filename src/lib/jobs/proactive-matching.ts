@@ -249,6 +249,7 @@ export async function runProactiveMatching(
             employmentType: central.employment_type,
             skills: central.skills,
             listingSnapshotHash: job.listing_snapshot_hash,
+            contentHash: central.contentHash,
           },
         };
 
@@ -272,6 +273,7 @@ export async function runProactiveMatching(
             job_id: job.id,
             analysis: parsed.data,
             eligibility: storedEligibility,
+            eligibility_origin: 'server',
             provider: 'central-job-intelligence',
             model: 'deterministic-profile-match-v1',
             profile_updated_at: profileUpdatedAt,
