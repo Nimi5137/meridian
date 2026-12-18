@@ -149,7 +149,8 @@ Work:
 - Enable only sources whose API/terms/commercial permissions are explicitly approved.
 - Add source freshness and provenance to every job; deduplicate cross-source listings and preserve canonical employer/apply URL.
 - Validate job status, expiry, location, employment type, salary currency/period, work authorisation and application method.
-- Backfill central intelligence through workers, not user page views.
+- [x] Backfill central intelligence through a worker batch selector over the complete active inventory; remove the fixed newest-500 limit. Successful current-description analyses are skipped, failed/in-progress attempts retry after the worker's two-minute claim cooldown, and AI-prohibited sources are excluded.
+- [ ] Apply the central-evaluation batch selector migration on isolated staging and verify batch advancement, concurrent workers, retry cooldown, source-policy exclusions and query plans at realistic inventory volumes. This migration has not been applied.
 - [x] Move opportunity filters, sort, category counts and pagination to a database RPC; the application now fetches only the requested 12-card page and shared job intelligence for those IDs.
 - [ ] Apply the pagination/match-integrity migration on isolated staging, validate RPC performance with realistic inventory volumes, RLS behaviour and the manual/proactive match write paths. This migration has not been applied.
 - Persist user-job matches and explainability snapshots; version scoring rules and profile revision.
@@ -539,3 +540,12 @@ A follow-up hardening branch, `fix/central-fit-coverage-gate-2026-12-18`, closes
 The database feed uses explicit `CASE` guards before JSON array lengths and numeric conversions, and checks that the current job-enrichment requirement count and confidence exactly match the server-stored personal assessment metadata. The shared runtime validator applies the same threshold to the Career Agent, Job Detail and feed application code. Regression tests cover empty requirements, inadequate confidence, mismatched source metadata and incomplete requirement evidence.
 
 Code only. No hosted database changes or migrations have been applied. The original opportunity-feed migration remains pending isolated-staging execution and live RPC/RLS/performance verification.
+
+
+## Full-inventory central job evaluation batches — 18 December 2026
+
+A dedicated code branch, `feature/central-job-evaluation-batches-2026-12-18`, removes the fixed 500-active-job selection window from the scheduled central AI evaluator. The worker now asks a service-role-only database function for the next bounded batch across the complete active inventory.
+
+The selector computes the same normalized HTML-stripped description SHA-256 hash used by the central evaluator, skips healthy current-content central results, and defers failed/in-progress attempts until the same two-minute stale-claim threshold enforced by the evaluator. Never-attempted work sorts ahead of retries; retries sort by oldest attempt first, allowing successful batches to advance through older catalogue entries. The current server-side AI source policy is passed into the query so sources prohibited from generative AI processing are excluded before the worker receives them. The worker retains its existing sequential processing and 40-second inter-call delay.
+
+Regression tests assert the RPC privilege boundary, full-inventory selection, canonical content hash, healthy-result exclusion, retry cooldown, retry ordering, dynamic source-policy exclusions and removal of the fixed 500-row cap. Code only: no database migration or worker deployment has been performed. Isolated-staging verification, concurrency/race testing and realistic-volume query-plan review remain outstanding.
