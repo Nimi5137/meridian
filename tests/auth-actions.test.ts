@@ -6,7 +6,7 @@ vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({ auth: { signInWithPassword: m.signIn, signUp: m.signUp, resetPasswordForEmail: m.reset } }),
 }));
-vi.mock('@/lib/auth', () => ({ requireUser: async () => ({ db: { auth: { updateUser: m.update } }) }));
+vi.mock('@/lib/auth', () => ({\n  requireUser: async () => ({ db: { auth: { updateUser: m.update } } }),\n}));
 vi.mock('@/lib/billing/access', () => ({ hasAiAccess: vi.fn() }));
 
 import { authAction, changePassword } from '../src/app/actions';
