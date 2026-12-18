@@ -87,7 +87,15 @@ describe('Supabase Before User Created route', () => {
   });
 
   it('rejects direct Auth signup while the launch switches are closed', async () => {
-    const body = JSON.stringify({ user: { id: '00000000-0000-4000-8000-000000000001' } });
+    const body = JSON.stringify({
+      metadata: {
+        uuid: '00000000-0000-4000-8000-000000000002',
+        time: new Date().toISOString(),
+        name: 'before-user-created',
+        ip_address: '127.0.0.1',
+      },
+      user: { id: '00000000-0000-4000-8000-000000000001' },
+    });
     const response = await POST(requestFor(body));
     expect(response.status).toBe(403);
     expect((await response.json()).error.http_code).toBe(403);
@@ -95,27 +103,57 @@ describe('Supabase Before User Created route', () => {
 
   it('rejects requests when the signing secret is missing', async () => {
     delete process.env.SUPABASE_BEFORE_USER_CREATED_HOOK_SECRET;
-    const body = JSON.stringify({ user: { id: '00000000-0000-4000-8000-000000000001' } });
+    const body = JSON.stringify({
+      metadata: {
+        uuid: '00000000-0000-4000-8000-000000000002',
+        time: new Date().toISOString(),
+        name: 'before-user-created',
+        ip_address: '127.0.0.1',
+      },
+      user: { id: '00000000-0000-4000-8000-000000000001' },
+    });
     const response = await POST(requestFor(body));
     expect(response.status).toBe(403);
   });
 
   it('bounds the hook request body before signature verification', async () => {
-    const body = 'a'.repeat(64 * 1024 + 1);
+    const body = 'a'.repeat(20 * 1024 + 1);
     const response = await POST(requestFor(body));
     expect(response.status).toBe(413);
   });
 
+  it('rejects payloads missing required Supabase hook metadata', async () => {
+    const body = JSON.stringify({ user: { id: '00000000-0000-4000-8000-000000000001' } });
+    const response = await POST(requestFor(body));
+    expect(response.status).toBe(400);
+  });
+
   it('rejects invalid signatures', async () => {
     configureReadyLaunch();
-    const body = JSON.stringify({ user: { id: '00000000-0000-4000-8000-000000000001' } });
+    const body = JSON.stringify({
+      metadata: {
+        uuid: '00000000-0000-4000-8000-000000000002',
+        time: new Date().toISOString(),
+        name: 'before-user-created',
+        ip_address: '127.0.0.1',
+      },
+      user: { id: '00000000-0000-4000-8000-000000000001' },
+    });
     const response = await POST(requestFor(body, true));
     expect(response.status).toBe(401);
   });
 
   it('allows a verified request only when every launch gate passes', async () => {
     configureReadyLaunch();
-    const body = JSON.stringify({ user: { id: '00000000-0000-4000-8000-000000000001' } });
+    const body = JSON.stringify({
+      metadata: {
+        uuid: '00000000-0000-4000-8000-000000000002',
+        time: new Date().toISOString(),
+        name: 'before-user-created',
+        ip_address: '127.0.0.1',
+      },
+      user: { id: '00000000-0000-4000-8000-000000000001' },
+    });
     const response = await POST(requestFor(body));
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({});
@@ -124,7 +162,15 @@ describe('Supabase Before User Created route', () => {
   it('rejects requests when the operator verification is missing', async () => {
     configureReadyLaunch();
     delete process.env.PUBLIC_LAUNCH_OPERATIONAL_CHECKS_VERIFIED;
-    const body = JSON.stringify({ user: { id: '00000000-0000-4000-8000-000000000001' } });
+    const body = JSON.stringify({
+      metadata: {
+        uuid: '00000000-0000-4000-8000-000000000002',
+        time: new Date().toISOString(),
+        name: 'before-user-created',
+        ip_address: '127.0.0.1',
+      },
+      user: { id: '00000000-0000-4000-8000-000000000001' },
+    });
     const response = await POST(requestFor(body));
     expect(response.status).toBe(403);
   });
