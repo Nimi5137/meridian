@@ -39,3 +39,19 @@ describe('CV parser readiness configuration', () => {
       .find((item) => item.name === 'CV parser service')?.missing).toContain('CV_PARSER_TOKEN');
   });
 });
+
+
+describe('private parser host policy', () => {
+  const parser = {
+    CV_PARSER_HOST: 'cv-parser.railway.internal',
+    CV_PARSER_PORT: '8081',
+    CV_PARSER_TOKEN: 'p'.repeat(64),
+  };
+
+  it('refuses public DNS names and public IP addresses in readiness', () => {
+    expect(readiness({ ...parser, CV_PARSER_HOST: 'parser.example.com' })
+      .find((item) => item.name === 'CV parser service')?.missing).toContain('CV_PARSER_HOST');
+    expect(readiness({ ...parser, CV_PARSER_HOST: '8.8.8.8' })
+      .find((item) => item.name === 'CV parser service')?.missing).toContain('CV_PARSER_HOST');
+  });
+});

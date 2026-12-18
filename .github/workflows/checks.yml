@@ -28,6 +28,8 @@ jobs:
       - run: npm run typecheck
       - name: Check Cloud Run scanner smoke-test script syntax
         run: node --check scripts/verify-clamav-gateway.mjs
+      - name: Check private CV parser verifier syntax
+        run: node --check scripts/verify-cv-parser.mjs
       - name: Parse Cloud Run PowerShell deployment script
         shell: pwsh
         run: |
