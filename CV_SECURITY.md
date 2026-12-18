@@ -40,6 +40,8 @@ Set only in the Railway staging service's secret/configuration manager:
 - `CV_PARSER_PORT=8081`
 - `CV_PARSER_TOKEN=<unique random secret, 32–256 UTF-8 bytes>`
 
+The web parser client rejects public DNS names and public IP addresses before opening a socket. Use Railway's private service DNS name; local development may use a loopback or private IP. This is a privacy boundary because the parser receives unredacted CV bytes.
+
 The web service also needs its ordinary staging Supabase URL, publishable key, service-role key and application origin. Do not commit any values. The scanner client enforces HTTPS and rejects redirects, weak tokens, non-JSON responses, unknown verdicts, non-success HTTP responses and timeouts.
 
 ### Cloud Run gateway service
