@@ -18,7 +18,17 @@ function currentSnapshot() {
       fitScore: 86,
       confidenceScore: 92,
       components: [],
-      requirements: [],
+      requirements: [{
+        text: 'Software engineering experience',
+        quote: 'Software engineering experience',
+        kind: 'mandatory',
+        state: 'SATISFIED',
+        profileFacts: ['Candidate-confirmed work history'],
+        missing: [],
+        uncertain: [],
+        contradictions: [],
+        rationale: 'Supported by the candidate profile.',
+      }],
       evidence: {
         supported: ['Software engineering'],
         missing: [],
@@ -34,7 +44,7 @@ function currentSnapshot() {
       extractionComplete: true,
       experienceMonths: 48,
       scoringMethod: 'central_ai_personal_v1',
-      centralJobEvaluation: { contentHash: DESCRIPTION_HASH },
+      centralJobEvaluation: { contentHash: DESCRIPTION_HASH, requirementCount: 1, confidence: 0.95 },
     },
     jobs: {
       status: 'ACTIVE_VERIFIED',
