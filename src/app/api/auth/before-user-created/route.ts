@@ -22,7 +22,7 @@ function hookError(status: number, message: string): Response {
 export async function POST(request: Request): Promise<Response> {
   const secret = process.env.SUPABASE_BEFORE_USER_CREATED_HOOK_SECRET;
   if (!secret) {
-    return hookError(503, 'Account creation is not available.');
+    return hookError(403, 'Account creation is not available.');
   }
 
   const declaredLength = Number(request.headers.get('content-length') ?? 0);
