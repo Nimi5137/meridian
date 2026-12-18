@@ -49,6 +49,10 @@ describe('database opportunity feed pagination migration', () => {
   it('guards JSON arrays and score casts before processing untrusted stored values', () => {
     expect(sql).toMatch(/case\s+when jsonb_typeof\(i\.central_intelligence->'skills'\) = 'array'[\s\S]*?else '\[\]'::jsonb[\s\S]*?end/i);
     expect(sql).toMatch(/case\s+when jsonb_typeof\(f\.central_intelligence->'requirements'\) = 'array'[\s\S]*?then jsonb_array_length/i);
-    expect(sql).toMatch(/fresh_eligibility->>'fitScore'\) ~ '\^\(100\|\[0-9\]\{1,2\}\)\$'/i);
+    expect(sql).toContain("when (i.fresh_eligibility->>'fitScore') ~ '^(100|[0-9]{1,2})$'");
+    expect(sql).toContain("then (i.fresh_eligibility->>'fitScore')::integer >= p_min_fit");
+    expect(sql).toContain("then (i.fresh_eligibility->>'fitScore')::integer <= p_max_fit");
+    expect(sql).toContain("when jsonb_typeof(f.central_intelligence->'jobCoverageConfidence') = 'number'");
+    expect(sql).toContain("then (f.central_intelligence->>'jobCoverageConfidence')::numeric >= 0.85");
   });
 });
