@@ -5,6 +5,8 @@ const mocks = vi.hoisted(() => ({
   revalidatePath: vi.fn(),
 }));
 
+vi.mock('server-only', () => ({}));
+
 vi.mock('next/navigation', () => ({
   redirect: (url: string) => {
     throw new Error('REDIRECT:' + url);
@@ -21,6 +23,14 @@ vi.mock('@/lib/auth', () => ({
     db: { rpc: mocks.rpc },
   }),
 }));
+
+vi.mock('@/lib/ai/task-runner', () => ({
+  runAiStructuredTask: vi.fn(),
+  AiSpendCapError: class AiSpendCapError extends Error {},
+}));
+
+vi.mock('@/lib/cv/malware-scan', () => ({ scanCv: vi.fn() }));
+vi.mock('@/lib/cv/isolated-parser', () => ({ extractIsolated: vi.fn() }));
 
 import { reviewProfileImport } from '../src/app/profile/import-actions';
 
