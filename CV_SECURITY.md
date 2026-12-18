@@ -79,6 +79,18 @@ These are application-level limits, not proof of container isolation. Before bet
 
 The repository CI now runs the built parser image using a restricted Docker profile: non-root node user, no network, read-only root filesystem, a bounded writable /tmp tmpfs, all Linux capabilities dropped, no-new-privileges, a 64-process limit, 512 MiB memory and one vCPU. It verifies those container settings, checks the effective UID and capability flags, confirms /tmp remains writable while the root filesystem does not, parses a synthetic DOCX through the real TCP protocol, rejects a wrong token and rejects an invalid file type. This is a repeatable image-level regression check; it does not prove that Railway staging uses the same restrictions. The staging service must still be configured and inspected independently.
 
+## Verify the private parser from staging
+
+Run the following command **inside the Meridian staging web container**, where the Railway private DNS name resolves and the staging environment variables are already loaded:
+
+```bash
+npm run verify:cv-parser
+```
+
+The verifier accepts only a `.railway.internal` hostname or a loopback/private IP address. It requires `CV_PARSER_HOST`, `CV_PARSER_PORT`, and a 32–256 byte `CV_PARSER_TOKEN`. It generates a synthetic DOCX in memory, asks the private parser to extract it, then verifies that a wrong token is rejected and an unsupported file type is rejected. It never writes a file, uses Supabase, stores an upload, sends email, or calls an AI provider. Its output does not contain the configured host or shared token.
+
+Do not run this against production. A successful result verifies parser reachability and protocol behavior from that staging web container only; it does not replace the restricted-image CI test or the complete upload → malware scan → private storage → extraction check.
+
 ## Verification checklist before enabling uploads
 
 - [ ] Cloud Run gateway and ClamAV sidecar deploy in `europe-west1`; both containers become healthy.
