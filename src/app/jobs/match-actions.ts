@@ -158,6 +158,7 @@ export async function analyzeMatch(form: FormData) {
       provider: central.provider,
       model: central.model,
       contentHash: central.contentHash,
+      listingSnapshotHash: job.data.listing_snapshot_hash,
     },
   };
 
@@ -181,6 +182,7 @@ export async function analyzeMatch(form: FormData) {
       job_id: id.data,
       analysis: parsed.data,
       eligibility,
+      eligibility_origin: 'server',
       provider: 'central-job-intelligence',
       model: 'deterministic-profile-match-v1',
       profile_updated_at: profile.data.updated_at,
