@@ -319,8 +319,11 @@ begin
         -- an eligibility bucket, matching the feed's established semantics.
         when f.applied then 'applied'
         when f.saved then 'saved'
-        when jsonb_typeof(f.central_intelligence->'requirements') = 'array'
-          and jsonb_array_length(f.central_intelligence->'requirements') > 0
+        when case
+          when jsonb_typeof(f.central_intelligence->'requirements') = 'array'
+          then jsonb_array_length(f.central_intelligence->'requirements') > 0
+          else false
+        end
           and jsonb_typeof(f.central_intelligence->'jobCoverageConfidence') = 'number'
           and (f.central_intelligence->>'jobCoverageConfidence')::numeric >= 0.85
         then case f.fresh_eligibility->>'eligibility'
