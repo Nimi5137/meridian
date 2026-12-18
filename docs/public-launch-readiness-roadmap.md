@@ -150,7 +150,8 @@ Work:
 - Add source freshness and provenance to every job; deduplicate cross-source listings and preserve canonical employer/apply URL.
 - Validate job status, expiry, location, employment type, salary currency/period, work authorisation and application method.
 - Backfill central intelligence through workers, not user page views.
-- Move opportunity filters, sort and pagination to indexed database queries; never load the whole active catalogue to render a page.
+- [x] Move opportunity filters, sort, category counts and pagination to a database RPC; the application now fetches only the requested 12-card page and shared job intelligence for those IDs.
+- [ ] Apply the pagination/match-integrity migration on isolated staging, validate RPC performance with realistic inventory volumes, RLS behaviour and the manual/proactive match write paths. This migration has not been applied.
 - Persist user-job matches and explainability snapshots; version scoring rules and profile revision.
 - Trigger incremental re-scoring when profile facts or job facts change.
 - Separate hard eligibility gates from weighted preferences. Show satisfied, missing, uncertain and contradicted evidence.
@@ -520,3 +521,12 @@ A focused implementation branch, `feature/structured-cv-entry-review-2026-12-18`
 The new version-guarded `apply_profile_import_with_entries` RPC uses indices into the server-stored import payload rather than accepting candidate-submitted career-entry values. It inserts only owner-scoped entries, preserves existing duplicate facts, records `cv_import` provenance and the source excerpt, and labels acceptance as user-confirmed rather than independently verified. Scalar selections and structured entries use one transaction. Regression coverage includes evidence filtering, date/length bounds, legacy scalar-only import compatibility, selection validation and an isolated rollback-only SQL staging test for ownership, version conflicts and provenance.
 
 This is code-level implementation only. The migration is not applied to staging or production, and no live CVs or provider calls were used. The remaining Phase 2 work includes structured language and licence extraction/review, broader corpus precision/recall evaluation, and staging validation.
+
+
+## Database-paginated opportunity feed — 18 December 2026
+
+A dedicated code branch, `feature/db-paginated-opportunity-feed-2026-12-18`, replaces the opportunities page's full-inventory application-memory load and per-job in-request scoring with an authenticated PostgreSQL RPC. PostgreSQL applies the existing filters, fit/date sort, saved/applied/eligibility category precedence and all seven category counts in one call, then returns only the requested page. The application hydrates the selected job cards and shared central job intelligence for those IDs only.
+
+The same additive migration closes a match-integrity gap: authenticated users can no longer insert/update their own `job_matches` rows or manufacture fit assessments. Existing rows default to `legacy_unverified`; only server-side matching paths tag new rows as `server`. A fit score is exposed only when the assessment still matches the candidate profile revision, listing snapshot hash, source verification timestamp and current central job-analysis content hash. Runtime Zod validation rejects malformed or stale score payloads. Manual matching writes through the server-only client; the scheduled worker uses its service-role client. Saved and applied states remain distinct, and the feed explicitly labels source verification status.
+
+Regression coverage checks SQL permissions and freshness invariants, pagination, category counts/precedence, malformed assessment rejection, the page's bounded data access and opportunity lifecycle labels. This remains code-level work: the new SQL migration is **not applied to staging or production**, the full RPC has not yet been exercised against a live Supabase project, and realistic-volume query plans/performance remain to be verified.
