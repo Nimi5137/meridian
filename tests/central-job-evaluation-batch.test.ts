@@ -19,6 +19,8 @@ describe('central job evaluation batch selection', () => {
   it('exposes one bounded service-role-only RPC over the active inventory', () => {
     expect(migration.split('create or replace function public.get_central_job_evaluation_batch').length - 1).toBe(1);
     expect(migration).toMatch(/where j\.active = true/i);
+    expect(migration).toContain('p_excluded_sources text[] default array[]::text[]');
+    expect(migration).toContain("coalesce(j.source, '') = any(");
     expect(migration).toMatch(/limit least\(greatest\(coalesce\(p_limit, 15\), 1\), 50\)/i);
     expect(migration).toMatch(/security invoker/i);
     expect(migration).toMatch(/revoke all on function public\.get_central_job_evaluation_batch[\s\S]*?from public, anon, authenticated/i);
