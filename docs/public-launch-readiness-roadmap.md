@@ -411,7 +411,9 @@ Do not optimise only for number of jobs or generated documents. Optimise for rel
 - [x] Add version-guarded explicit confirmation for core and structured profile fields; preserve the original source while recording user acceptance.
 - [x] Connect the current Career Agent language proposal to a dedicated `conversation_proposal` acceptance RPC; existing non-empty unreviewed language sections cannot be silently promoted.
 - [ ] Apply the migration chain to staging only and test authenticated writes, provenance tampering, profile rendering and matching end-to-end.
-- [ ] Expand CV import from five scalar fields to structured career facts and per-item review.
+- [x] Implement structured CV career-entry proposals for experience, education, projects, certifications, volunteering, awards and publications; quoted evidence must be present in isolated-parser text, and each entry is separately approved before storage. Legacy scalar-only imports remain reviewable.
+- [ ] Extend CV extraction/review to structured languages and licences, beyond scalar skills and career-entry categories.
+- [ ] Apply the new structured-import migration on isolated staging and run the profile-import/RLS/provenance smoke test; the migration has not been applied.
 
 
 ### Additional Phase 1 work — 14 December 2026
@@ -509,3 +511,12 @@ These steps require an authorized Supabase/Vercel operator and are not performed
 6. Keep production hook configuration and production launch switches untouched until a separately approved release.
 
 References: [Supabase Before User Created Hook](https://supabase.com/docs/guides/auth/auth-hooks/before-user-created-hook) and [Supabase Auth Hooks](https://supabase.com/docs/guides/auth/auth-hooks).
+
+
+## Structured CV career-entry review — 18 December 2026
+
+A focused implementation branch, `feature/structured-cv-entry-review-2026-12-18`, extends CV extraction from five scalar fields to bounded structured career-entry proposals for work experience, education, projects, certifications, volunteering, awards and publications. Each proposed entry carries a verbatim evidence excerpt. The server checks that excerpt against the text produced by the isolated parser and excludes entries whose quotation is absent. The review page shows the current profile context, extracted entry details and supporting quotation; the candidate can select individual scalar fields and individual career entries.
+
+The new version-guarded `apply_profile_import_with_entries` RPC uses indices into the server-stored import payload rather than accepting candidate-submitted career-entry values. It inserts only owner-scoped entries, preserves existing duplicate facts, records `cv_import` provenance and the source excerpt, and labels acceptance as user-confirmed rather than independently verified. Scalar selections and structured entries use one transaction. Regression coverage includes evidence filtering, date/length bounds, legacy scalar-only import compatibility, selection validation and an isolated rollback-only SQL staging test for ownership, version conflicts and provenance.
+
+This is code-level implementation only. The migration is not applied to staging or production, and no live CVs or provider calls were used. The remaining Phase 2 work includes structured language and licence extraction/review, broader corpus precision/recall evaluation, and staging validation.
