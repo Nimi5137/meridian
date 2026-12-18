@@ -14,7 +14,6 @@ describe('isPrivateParserHost', () => {
       '100.64.0.4',
       '::1',
       'fd00::1',
-      'fe80::1',
     ]) {
       expect(isPrivateParserHost(host), host).toBe(true);
     }
@@ -29,6 +28,8 @@ describe('isPrivateParserHost', () => {
       '8.8.8.8',
       '1.1.1.1',
       '172.32.0.1',
+      '169.254.169.254',
+      'fe80::1',
       '2001:4860:4860::8888',
       'invalid host',
       'x'.repeat(254),

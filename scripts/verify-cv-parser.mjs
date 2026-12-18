@@ -14,7 +14,6 @@ function isPrivateIpv4(host) {
     a === 127 ||
     (a === 172 && b >= 16 && b <= 31) ||
     (a === 192 && b === 168) ||
-    (a === 169 && b === 254) ||
     (a === 100 && b >= 64 && b <= 127);
 }
 
@@ -22,8 +21,7 @@ function isPrivateIpv6(host) {
   const value = host.toLowerCase();
   return value === '::1' ||
     value.startsWith('fc') ||
-    value.startsWith('fd') ||
-    /^fe[89ab]/.test(value);
+    value.startsWith('fd');
 }
 
 function validateConfiguration(env = process.env) {
