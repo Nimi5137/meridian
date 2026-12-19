@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createWorkableAdapter } from '../src/lib/jobs/global-provider-adapters';
 import { BlockedSourceError } from '../src/lib/jobs/blocked-source';
+import { getAdapter } from '../src/lib/jobs/sources';
 
 function jsonResponse(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
@@ -12,6 +13,11 @@ function jsonResponse(data: unknown, status = 200): Response {
 const APPROVED = { WORKABLE_COMMERCIAL_USE_APPROVED: 'true' };
 
 describe('Workable public careers adapter', () => {
+  it('is registered in the ingestion source-adapter registry', () => {
+    expect(getAdapter('workable').id).toBe('workable');
+    expect(getAdapter('workable').kind).toBe('aggregator_api');
+  });
+
   it('blocks commercial collection before any request without explicit approval', async () => {
     const transport = vi.fn();
     const adapter = createWorkableAdapter();
@@ -131,6 +137,27 @@ describe('Workable public careers adapter', () => {
     expect(requested.searchParams.get('details')).toBe('true');
     expect(init?.method).toBeUndefined();
     expect(new Headers(init?.headers).get('accept')).toBe('application/json');
+  });
+
+  it('falls back from a blank shortcode to the provider job code', async () => {
+    const transport = vi.fn().mockResolvedValue(jsonResponse({
+      name: 'Acme',
+      jobs: [{
+        title: 'Engineer',
+        shortcode: '   ',
+        code: 'ENG-100',
+        url: 'https://acme.workable.com/jobs/ENG-100',
+      }],
+    }));
+    const result = await createWorkableAdapter().fetchDetailed!({
+      board: 'acme',
+      company: 'Acme',
+      env: APPROVED,
+      transport,
+    });
+
+    expect(result.listings).toHaveLength(1);
+    expect(result.listings[0].id).toBe('ENG-100');
   });
 
   it('returns an explicitly partial result when the record safety cap is reached', async () => {
