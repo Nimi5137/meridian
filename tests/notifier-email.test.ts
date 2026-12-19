@@ -12,13 +12,21 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('server-only', () => ({}));
 
 // Mock nodemailer so email delivery is controllable without a real SMTP server.
-const transport = vi.hoisted(() => ({ sendMail: vi.fn() }));
-vi.mock('nodemailer', () => ({
-  createTransport: () => ({ sendMail: transport.sendMail }),
-  default: {
-    createTransport: () => ({ sendMail: transport.sendMail }),
-  },
+const transport = vi.hoisted(() => ({
+  sendMail: vi.fn(),
+  close: vi.fn(),
+  options: [] as Array<Record<string, unknown>>,
 }));
+vi.mock('nodemailer', () => {
+  const createTransport = (options: Record<string, unknown>) => {
+    transport.options.push(options);
+    return { sendMail: transport.sendMail, close: transport.close };
+  };
+  return {
+    createTransport,
+    default: { createTransport },
+  };
+});
 
 import { notifyUser, getNotificationPreferences } from '../src/lib/notifications/notifier';
 
@@ -61,10 +69,13 @@ const SMTP_ENV = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  transport.options.length = 0;
   // Configure SMTP so sendEmail attempts delivery.
   process.env.SMTP_HOST = SMTP_ENV.SMTP_HOST;
   process.env.SMTP_FROM = SMTP_ENV.SMTP_FROM;
   process.env.SMTP_PORT = SMTP_ENV.SMTP_PORT;
+  delete process.env.SMTP_USER;
+  delete process.env.SMTP_PASSWORD;
 });
 
 describe('notifier — email recipient (Priority 10)', () => {
@@ -85,6 +96,92 @@ describe('notifier — email recipient (Priority 10)', () => {
     const mail = transport.sendMail.mock.calls[0][0];
     expect(mail.to).toBe(EMAIL);
     expect(mail.to).not.toBe(UID);
+    expect(transport.options[0]).toMatchObject({
+      host: SMTP_ENV.SMTP_HOST,
+      port: 587,
+      secure: false,
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 20_000,
+      tls: { minVersion: 'TLSv1.2' },
+    });
+    expect(transport.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses port 587 when SMTP_PORT is empty', async () => {
+    process.env.SMTP_PORT = '';
+    transport.sendMail.mockResolvedValue({ messageId: 'mid' });
+    const db = dbWith({ prefs: { match_alerts: true } });
+
+    const result = await notifyUser(db, {
+      userId: UID,
+      email: EMAIL,
+      type: 'match_alert',
+      title: 'Match',
+      message: 'Found a match',
+    });
+
+    expect(result.email).toBe(true);
+    expect(transport.options[0]?.port).toBe(587);
+  });
+
+  it('fails closed on partial SMTP authentication or unsafe transport values', async () => {
+    process.env.SMTP_USER = 'smtp-user';
+    process.env.SMTP_PASSWORD = '   ';
+    const db = dbWith({ prefs: { match_alerts: true } });
+    const authResult = await notifyUser(db, {
+      userId: UID,
+      email: EMAIL,
+      type: 'match_alert',
+      title: 'Match',
+      message: 'Found a match',
+    });
+    expect(authResult.email).toBe(false);
+    expect(transport.sendMail).not.toHaveBeenCalled();
+    expect(transport.options).toHaveLength(0);
+
+    process.env.SMTP_USER = '';
+    process.env.SMTP_PASSWORD = '';
+    process.env.SMTP_FROM = 'noreply@example.org' + String.fromCharCode(13, 10) + 'Bcc: attacker@example.org';
+    const senderResult = await notifyUser(db, {
+      userId: UID,
+      email: EMAIL,
+      type: 'match_alert',
+      title: 'Match',
+      message: 'Found a match',
+    });
+    expect(senderResult.email).toBe(false);
+    expect(transport.sendMail).not.toHaveBeenCalled();
+    expect(transport.options).toHaveLength(0);
+
+    process.env.SMTP_FROM = 'noreply@example.org';
+    process.env.SMTP_HOST = 'smtp example.org';
+    const hostResult = await notifyUser(db, {
+      userId: UID,
+      email: EMAIL,
+      type: 'match_alert',
+      title: 'Match',
+      message: 'Found a match',
+    });
+    expect(hostResult.email).toBe(false);
+    expect(transport.sendMail).not.toHaveBeenCalled();
+    expect(transport.options).toHaveLength(0);
+  });
+
+  it('closes the SMTP transport after a failed send', async () => {
+    transport.sendMail.mockRejectedValue(new Error('connection failed'));
+    const db = dbWith({ prefs: { match_alerts: true } });
+
+    const result = await notifyUser(db, {
+      userId: UID,
+      email: EMAIL,
+      type: 'match_alert',
+      title: 'Match',
+      message: 'Found a match',
+    });
+
+    expect(result.email).toBe(false);
+    expect(transport.close).toHaveBeenCalledTimes(1);
   });
 
   it('skips email when no address is provided, but still writes in-app', async () => {

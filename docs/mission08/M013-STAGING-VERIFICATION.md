@@ -90,6 +90,8 @@ Evidence: redacted Stripe test event IDs and resulting staging subscription stat
 
 ### 7. Notifications and scheduled work
 
+- [ ] Admin readiness reports SMTP configuration only as `configured; unverified`; configuration presence is not accepted as delivery evidence.
+- [ ] Staging SMTP host, sender, port and optional auth pair are valid; no production mail credentials are used.
 - [ ] A newly created test account has every email category disabled until the user explicitly opts in.
 - [ ] Each notification preference can be enabled, disabled and saved from Settings; choices persist after reload.
 - [ ] A missing preference row or a disabled category suppresses email delivery.
