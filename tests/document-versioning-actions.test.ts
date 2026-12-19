@@ -101,7 +101,7 @@ beforeEach(() => {
   m.loadProfileEvidence.mockResolvedValue({
     skills: ['Python', 'AWS'],
     licenses: [],
-    languages: ['en'],
+    languages: [{ code: 'en', level: 'C1' }],
     workAuthorizations: ['DE'],
   });
   m.parseDocumentClaims.mockImplementation((input: unknown) => input ?? {
@@ -125,7 +125,7 @@ describe('generateDocument — versioned document store wiring', () => {
     // Claims are derived from the loaded profile evidence.
     expect(call.claims).toBeDefined();
     expect(call.claims.skills).toEqual(['Python', 'AWS']);
-    expect(call.claims.languages).toEqual([{ code: 'en', level: 'unknown' }]);
+    expect(call.claims.languages).toEqual([{ code: 'en', level: 'C1' }]);
     expect(call.claims.authorizations).toEqual(['DE']);
   });
 
