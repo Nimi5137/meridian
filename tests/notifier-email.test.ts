@@ -137,7 +137,7 @@ describe('notifier — email recipient (Priority 10)', () => {
     expect(result.inApp).toBe(true);
     expect(result.email).toBe(true);
     expect(transport.sendMail).toHaveBeenCalledTimes(1);
-    expect((db.from as unknown as ReturnType<typeof vi.fn>)).toHaveBeenCalledWith('notifications');
+    expect(db.from).toHaveBeenCalledWith('notifications');
     expect(db.rpc).not.toHaveBeenCalled();
   });
 
