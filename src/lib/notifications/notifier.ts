@@ -74,13 +74,15 @@ export const EMAIL_PREFERENCE_BY_TYPE: Partial<Record<NotificationType, keyof No
 };
 
 const DEFAULT_PREFERENCES: NotificationPreferences = {
-  match_alerts: true,
-  subscription_reminders: true,
-  security_alerts: true,
-  application_updates: true,
+  // Email is a user-controlled, opt-in channel. Accounts without a saved
+  // preference record must never receive unsolicited notification email.
+  match_alerts: false,
+  subscription_reminders: false,
+  security_alerts: false,
+  application_updates: false,
 };
 
-/** Read a user's notification preferences (defaults on when unset). */
+/** Read a user's notification preferences (defaults off until explicitly enabled). */
 export async function getNotificationPreferences(
   db: SupabaseClient,
   userId: string,

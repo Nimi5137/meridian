@@ -114,6 +114,21 @@ describe('notifier — email recipient (Priority 10)', () => {
     expect(result.email).toBe(false);
     expect(transport.sendMail).not.toHaveBeenCalled();
   });
+
+  it('does not send email when the account has never saved a preference row', async () => {
+    transport.sendMail.mockResolvedValue({ messageId: 'mid' });
+    const db = dbWith({ prefs: null });
+    const result = await notifyUser(db, {
+      userId: UID,
+      email: EMAIL,
+      type: 'match_alert',
+      title: 'Match',
+      message: 'Found a match',
+    });
+    expect(result.inApp).toBe(true);
+    expect(result.email).toBe(false);
+    expect(transport.sendMail).not.toHaveBeenCalled();
+  });
 });
 
 describe('notifier — in-app delivery', () => {
@@ -150,10 +165,14 @@ describe('notifier — in-app delivery', () => {
 });
 
 describe('notifier — preferences', () => {
-  it('defaults to enabled when no preference row exists', async () => {
+  it('defaults every email category to disabled when no preference row exists', async () => {
     const db = dbWith({ prefs: null });
     const prefs = await getNotificationPreferences(db, UID);
-    expect(prefs.match_alerts).toBe(true);
-    expect(prefs.security_alerts).toBe(true);
+    expect(prefs).toEqual({
+      match_alerts: false,
+      subscription_reminders: false,
+      security_alerts: false,
+      application_updates: false,
+    });
   });
 });
