@@ -90,14 +90,17 @@ Evidence: redacted Stripe test event IDs and resulting staging subscription stat
 
 ### 7. Notifications and scheduled work
 
-- [ ] A test notification is persisted and delivered through the configured staging email provider.
-- [ ] User notification preferences are respected.
-- [ ] Duplicate event delivery does not send duplicate notifications.
+- [ ] A newly created test account has every email category disabled until the user explicitly opts in.
+- [ ] Each notification preference can be enabled, disabled and saved from Settings; choices persist after reload.
+- [ ] A missing preference row or a disabled category suppresses email delivery.
+- [ ] A test notification is persisted and delivered to an operator-controlled staging inbox only after explicit opt-in.
+- [ ] Proactive in-app match alerts respect the match-alert preference; other in-app notices follow their documented event policy.
+- [ ] Duplicate event delivery does not create duplicate in-app notifications or duplicate email sends.
 - [ ] Scheduled ingestion/agent jobs run with bounded scope and observable outcomes.
 - [ ] Failed jobs retry safely and alert the configured operator.
 - [ ] No background job can submit an employer application or send an unapproved external message.
 
-Evidence: redacted delivery IDs, scheduler run IDs, retry counts and alert receipt.
+Evidence: redacted delivery IDs, preference-state screenshots, scheduler run IDs, retry counts and alert receipt. Never use real candidate addresses or personal data for delivery tests.
 
 ### 8. Browser journeys and concurrency
 
