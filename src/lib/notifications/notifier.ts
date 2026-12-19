@@ -43,9 +43,10 @@ async function sendEmail(to: string, subject: string, body: string, env: Record<
 
   // Fail closed on malformed transport settings. Keep the port fallback here
   // identical to readiness so an empty environment value still means 587.
-  if (!host || host.length > 253 || /[\\s/\\\\]/.test(host)
-    || !from || /[\\r\\n]/.test(from)
-    || !/^\\d+$/.test(rawPort) || !Number.isInteger(port) || port < 1 || port > 65535
+  const invalidHost = /\s/.test(host || '') || Boolean(host && (host.includes('/') || host.includes('\\')));
+  if (!host || host.length > 253 || invalidHost
+    || !from || /[\r\n]/.test(from)
+    || !/^\d+$/.test(rawPort) || !Number.isInteger(port) || port < 1 || port > 65535
     || hasUser !== hasPassword) {
     return false;
   }
