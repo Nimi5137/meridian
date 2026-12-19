@@ -48,8 +48,6 @@ spec:
               value: "3310"
             - name: CLAMD_CONF_ConcurrentDatabaseReload
               value: "no"
-            - name: CLAMD_CONF_EnableVersionCommand
-              value: "yes"
             - name: CLAMD_CONF_StreamMaxLength
               value: "5M"
             - name: FRESHCLAM_CHECKS
@@ -64,9 +62,3 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 60
-          livenessProbe:
-            tcpSocket:
-              port: 3310
-            periodSeconds: 30
-            timeoutSeconds: 5
-            failureThreshold: 3
