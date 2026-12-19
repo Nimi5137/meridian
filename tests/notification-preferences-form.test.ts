@@ -7,6 +7,7 @@ describe('notification preference form parsing', () => {
     form.set('match_alerts', 'on');
     form.set('subscription_reminders', 'true');
     form.set('security_alerts', 'yes');
+    form.append('match_alerts', 'off');
 
     expect(notificationPreferencesFromFormData(form)).toEqual({
       match_alerts: true,
