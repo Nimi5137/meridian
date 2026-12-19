@@ -19,7 +19,7 @@ export async function getConfirmedNotificationEmail(
     if (error || !data.user?.email || !data.user.email_confirmed_at) return undefined;
 
     const email = data.user.email.trim();
-    if (!email || email.length > 254 || /[\\r\\n\\s]/.test(email)) return undefined;
+    if (!email || email.length > 254 || /[\r\n\s]/.test(email)) return undefined;
     return email;
   } catch {
     return undefined;
