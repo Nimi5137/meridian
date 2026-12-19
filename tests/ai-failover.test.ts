@@ -89,6 +89,30 @@ describe('AI provider chain resolution', () => {
     expect(chain[2]).toMatchObject({ provider: 'groq', model: 'groq-dev-fallback' });
   });
 
+  it('applies a task model override only to that task provider, preserving fallback provider models', () => {
+    const chain = providerChain('matching', {
+      AI_DEFAULT_PROVIDER: 'anthropic',
+      AI_DEFAULT_MODEL: 'claude-sonnet-4',
+      AI_MATCHING_PROVIDER: 'openai',
+      AI_MATCHING_MODEL: 'gpt-5-mini',
+      AI_HIGH_TIER: 'anthropic',
+      AI_MID_TIER: 'openai',
+      AI_BUDGET_TIER: 'groq',
+      ANTHROPIC_API_KEY: anthropicKey,
+      ANTHROPIC_MODEL: 'claude-sonnet-4',
+      OPENAI_API_KEY: openaiKey,
+      OPENAI_MODEL: 'gpt-5',
+      GROQ_API_KEY: groqKey,
+      GROQ_MODEL: 'groq-dev-fallback',
+    });
+
+    expect(chain.map(({ provider, model }) => ({ provider, model }))).toEqual([
+      { provider: 'openai', model: 'gpt-5-mini' },
+      { provider: 'anthropic', model: 'claude-sonnet-4' },
+      { provider: 'groq', model: 'groq-dev-fallback' },
+    ]);
+  });
+
   it('skips providers that are not configured (no key)', () => {
     const chain = providerChain(
       'matching',

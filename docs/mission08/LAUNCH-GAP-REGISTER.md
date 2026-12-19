@@ -9,9 +9,14 @@ risk** (user impact × likelihood × blast radius).
 
 ---
 
-## Verified status update — 2026-12-10
+## Verified status update — 2026-12-19
 
-This update supersedes any older status statements below where they conflict. The original gap descriptions remain useful as a record of what was identified, but they are not a current deployment report.
+This update supersedes older status statements below where they conflict. It records code changes only; it is not evidence of live staging verification or deployment.
+
+- **M011 / C3 — partial code progress:** A Nodemailer-backed SMTP sender already exists in `src/lib/notifications/notifier.ts`. Settings now exposes per-category notification controls and saves the user's complete preference set through the authenticated session client. Accounts with no preference row default to all email categories off; proactive in-app match alerts also require explicit opt-in. Automated tests cover preference parsing, preference persistence/merge, suppression without opt-in and deduplication.
+- **Still open:** No staging email delivery or mailbox receipt has been verified. Digest/reminder scheduling, quiet hours/timezone, delivery-state observability, and bounce/complaint handling remain incomplete. No real email was sent by this change.
+
+This update supersedes older status statements below where they conflict. The original gap descriptions remain useful as a record of what was identified, but they are not a current deployment report.
 
 ### Completed since the original gap audit
 
@@ -76,16 +81,25 @@ This update supersedes any older status statements below where they conflict. Th
 - **Verification:** A submission is attempted, its result verified, recorded and
   reported — with real evidence (not self-reported only).
 
-### C3. No notification / communication layer
-- **User impact:** Users are never notified of new opportunities, status changes,
-  reminders or follow-ups. The product cannot keep the user informed.
-- **Technical impact:** No email sender, no push, no notification preferences,
-  no reminder/follow-up scheduling.
-- **Dependencies:** An email/messaging provider, the agent layer (C1).
-- **Resolution:** Add a notification service (email first), preference controls,
-  and reminder/follow-up scheduling.
-- **Verification:** A user receives a notification for a new relevant
-  opportunity and can manage preferences; delivery is verified.
+### C3. Notification delivery and scheduling are not live-verified
+- **User impact:** Users cannot yet rely on timely opportunity alerts, status
+  changes, reminders or follow-ups.
+- **Technical impact:** The in-app notification RPC and Nodemailer SMTP sender
+  exist; Settings now exposes per-category opt-in controls. Proactive match
+  alerts require an explicit saved opt-in, resolve only a confirmed Supabase Auth
+  email, and gate email on creation of a new idempotent notification row. An
+  owner-scoped Activity center now lists the latest 50 notifications and supports
+  marking one or all of the signed-in user's items as read.
+  Live SMTP delivery, durable email-outbox/retry state, reminder/digest scheduling,
+  quiet hours/timezone, delivery-state observability, and bounce/complaint handling
+  are not verified or complete.
+- **Dependencies:** A staging email provider and test inbox, the agent layer
+  (C1), and an operational scheduler (H6).
+- **Resolution:** Complete controlled-inbox staging delivery tests, implement
+  the remaining scheduling and delivery controls, and add failure visibility.
+- **Verification:** A user receives a relevant notification only after opting
+  into the applicable channel; preferences and duplicates are handled correctly;
+  delivery and failure outcomes are evidenced in staging.
 
 ### C4. No ranked, personalized, continuously-updated opportunity feed
 - **User impact:** The "discover" surface shows a date-sorted list of whatever
@@ -205,13 +219,15 @@ This update supersedes any older status statements below where they conflict. Th
 - **Verification:** Completeness guidance is accurate; conversational edit
   persists correctly.
 
-### M2. No privacy/notification/agent/autopilot controls
-- **User impact:** Users cannot control notifications, privacy, agent
-  permissions, or future autopilot.
-- **Technical impact:** No notification preferences; no granular privacy
-  controls; no agent permission model.
-- **Resolution:** Build a settings/controls surface.
-- **Verification:** Controls are honored end to end.
+### M2. Privacy, agent and autopilot controls remain incomplete
+- **User impact:** Users can manage notification categories, but cannot yet
+  manage granular privacy, agent permissions or future autopilot controls.
+- **Technical impact:** Notification preference controls now exist in Settings;
+  broader privacy controls and a complete agent permission model do not.
+- **Resolution:** Extend Settings with explicit privacy and agent controls after
+  defining the permission model.
+- **Verification:** Each control is enforced end to end and covered by
+  cross-user and permission-boundary tests.
 
 ### M3. Document quality and ATS compatibility unverified
 - **User impact:** Generated CVs/cover letters may not be ATS-compatible or
