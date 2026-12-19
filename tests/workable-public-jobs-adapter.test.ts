@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createWorkableAdapter } from '../src/lib/jobs/global-provider-adapters';
 import { BlockedSourceError } from '../src/lib/jobs/blocked-source';
 import { getAdapter } from '../src/lib/jobs/sources';
+import { requestJson } from '../src/lib/jobs/provider-http';
 
 function jsonResponse(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
@@ -166,6 +167,31 @@ describe('Workable public careers adapter', () => {
     expect(transport).toHaveBeenCalledTimes(2);
     expect(transport.mock.calls[0][1]?.redirect).toBe('manual');
     expect(String(transport.mock.calls[1][0])).toBe(target);
+  });
+
+  it('strips standard credentials when an allowlisted redirect changes origin', async () => {
+    const target = 'https://apply.workable.com/api/v1/widget/accounts/acme?details=true';
+    const transport = vi.fn()
+      .mockResolvedValueOnce(new Response(null, {
+        status: 302,
+        headers: { location: target },
+      }))
+      .mockResolvedValueOnce(jsonResponse({ jobs: [] }));
+    await requestJson('workable', transport, 'https://www.workable.com/api/accounts/acme?details=true', {
+      headers: {
+        Authorization: 'Bearer sensitive-token',
+        Cookie: 'session=sensitive-cookie',
+        Accept: 'application/json',
+      },
+    }, {
+      allowedRedirectHosts: ['www.workable.com', 'apply.workable.com'],
+      maxAttempts: 1,
+    });
+
+    const redirectedHeaders = new Headers(transport.mock.calls[1][1]?.headers);
+    expect(redirectedHeaders.get('authorization')).toBeNull();
+    expect(redirectedHeaders.get('cookie')).toBeNull();
+    expect(redirectedHeaders.get('accept')).toBe('application/json');
   });
 
   it('rejects Workable redirects to hosts outside the explicit allowlist', async () => {
