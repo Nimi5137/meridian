@@ -40,6 +40,16 @@ export const sourceLabels: Record<SearchSource, string> = {
   workday: 'Workday',
 };
 
+/**
+ * Convert persisted provider IDs into consistent human-readable labels.
+ * Unknown source IDs remain visible with separators instead of being hidden.
+ */
+export function labelForSource(source: string): string {
+  return (sources as readonly string[]).includes(source)
+    ? sourceLabels[source as SearchSource]
+    : source.replaceAll('_', ' ');
+}
+
 export function firstParam(value: SearchParam): string {
   return typeof value === 'string'
     ? value
