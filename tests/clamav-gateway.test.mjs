@@ -82,7 +82,7 @@ describe('authenticated Cloud Run ClamAV gateway', () => {
   it('reports healthy only when the ClamAV daemon answers PING', async () => {
     const port = await startClamd('stream: OK', 'ClamAV 1.4.7/27780/' + currentClamavDate());
     const baseUrl = await startGateway(port);
-    const response = await fetch(baseUrl + '/healthz');
+    const response = await fetch(baseUrl + '/health');
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ status: 'ok' });
   });
@@ -195,7 +195,7 @@ describe('authenticated Cloud Run ClamAV gateway', () => {
 
   it('returns unavailable when the daemon cannot be reached', async () => {
     const baseUrl = await startGateway(1);
-    const health = await fetch(baseUrl + '/healthz');
+    const health = await fetch(baseUrl + '/health');
     expect(health.status).toBe(503);
   });
 });
