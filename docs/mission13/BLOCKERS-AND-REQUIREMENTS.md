@@ -4,13 +4,25 @@ Every test or verification that could not be performed, with the exact
 configuration/authorization needed to unblock it. **No secret values are
 included** — only environment-variable names and the required action.
 
-## Environment-level blockers (apply to all live external integrations)
+## Verified environment baseline — 2026-12-19
 
-| Blocker | Why it blocks | Exact human action to unblock |
-| --- | --- | --- |
-| **No `.env` / no credentials** | `readiness.ts` reports every integration `not configured`; app code fails closed. | Provide a configured staging `.env` (via a secret manager) with the required variables for the integrations to verify. |
-| **External network egress is blocked** | `api.groq.com` → SSL error (exit 35); `api.supabase.co` → DNS failure (exit 6). Sandbox allows egress only to GitHub/npm/PyPI hosts. | Run Mission013 live tests from a host with egress to the target provider APIs (or a staging environment with the required network access). |
-| **No hosted Supabase** | No auth, DB, storage, or OAuth-token storage to exercise. | Point the app at a staging Supabase project (URL + keys) and confirm schema/RLS match the migrations. |
+This section supersedes the older "no hosted Supabase" status below. It distinguishes existing staging infrastructure from integrations that are still unconfigured or unverified.
+
+- **Supabase staging:** the isolated `Meridian Staging` project (`wtvjlrjjwpzfcttkrizu`) exists. The launch-gap register records 64/64 canonical migrations applied, RLS enabled on all 48 public tables, and rollback-only staging checks for core isolation and storage ownership. This does not authorize applying further migrations or changing hosted schema.
+- **Application hosting:** a Vercel `meridian-staging` project exists, but its first deployment failed because the Vercel team did not have a GitHub App installation/namespace for this repository. A dedicated `staging` branch exists. The application is not yet demonstrated as deployed and browser-tested against the staging Supabase project.
+- **Google Cloud scanner infrastructure:** the user previously reported creating the Google Cloud project and Artifact Registry repository and enabling the required API. No ClamAV Cloud Run service or runtime instance had yet been deployed at the last verified checkpoint. The repository includes `scripts/deploy-clamav-gateway.ps1`; it expects the `meridian-services` Artifact Registry repository in `europe-west1` and a Secret Manager secret named `meridian-cv-scanner-token` with an enabled 64-character random token version. The script creates the dedicated runtime identity, grants access only to that secret, builds the gateway and deploys a bounded Cloud Run service. It also enables public platform invocation; the gateway still requires its bearer token. Deployment has not been executed by this coding session.
+- **CV parser:** the isolated parser container definition exists at `services/cv-parser/Dockerfile`. It must be deployed as a private service and configured with the staging application. No live parser connection has been verified.
+- **Credentials and egress:** no provider secrets are available to this repository automation context. Live provider verification must run from an authorized staging environment with the required egress and staging-only secrets. Never paste secrets into chat or commit them.
+
+## Remaining operator actions
+
+| Area | Exact action still required |
+| --- | --- |
+| Vercel staging | Install/authorize the GitHub App for the repository, connect the existing staging branch, verify the project points only to the staging Supabase project, and deploy the exact integration commit. |
+| Google Cloud scanner | Confirm the project and repository selected in `gcloud`, create the scanner token in Secret Manager, then run `scripts/deploy-clamav-gateway.ps1 -ProjectId <staging-project-id>` from an authorized workstation. |
+| Parser | Deploy the parser image as a private staging service and configure `CV_PARSER_URL` and `CV_PARSER_TOKEN` in the staging application secret store. |
+| Supabase Auth hook | Configure the staging Before User Created hook and matching secret; run the direct-signup rejection test before setting the verification attestation. |
+| Other providers | Configure staging-only AI, SMTP, Stripe test-mode and approved job-source credentials only when each corresponding test is ready. |
 
 ## Integration-specific blockers
 
