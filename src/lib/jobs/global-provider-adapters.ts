@@ -522,7 +522,7 @@ function mapWorkableJob(item: unknown, accountName: string): RawListing | null {
   if (text(salary?.salary_currency, 12)) meta.salary_currency = text(salary?.salary_currency, 12);
 
   const description = text(job.description, 12_000) ?? '';
-  const publishedAt = text(job.published_on ?? job.created_at, 100);
+  const publishedAt = text(job.published_on, 100) ?? text(job.created_at, 100);
 
   return {
     id,
