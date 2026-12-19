@@ -558,3 +558,10 @@ The admin readiness centre now reports SMTP email configuration without displayi
 The proactive matcher resolves delivery addresses only from Supabase Auth and only when `email_confirmed_at` is present; candidate-entered profile email is never used. A missing notification-preference row does not qualify as consent for proactive match alerts. The service-role worker persists notification rows through its server-side persistence path, preserving the existing unique `(user_id, dedup_key)` idempotency boundary. The notifier attempts email only after a new notification row is confirmed, so repeated event delivery cannot send a second email. Tests cover confirmed/unconfirmed/malformed email lookup, explicit consent, duplicate-key suppression, service-role persistence and failed persistence.
 
 This is code-only verification. No staging inbox was used and no email was sent. SMTP delivery remains best-effort: because there is no durable email outbox/delivery-state schema, a transient SMTP failure is not automatically retried. That retry/observability gap remains a launch blocker and requires a separately approved database change before treating email as production-grade.
+
+
+## In-app Activity center — 19 December 2026
+
+A signed-in Activity page now lists the latest 50 notification records, identifies each event category, displays read/unread state, and allows one or all of the signed-in user's unread items to be marked as read. The page explicitly filters reads by the authenticated user ID; individual and bulk mutations also include that owner ID in their update filters, in addition to the database's RLS policy. The desktop and mobile workspace navigation both include Activity. Unit tests cover the mutation filters, malformed IDs and database failures.
+
+This remains code-only evidence. The two-user browser acceptance check in the M013 runbook has not been performed on staging. It does not resolve missing scheduler activation, durable email outbox/retry, live SMTP delivery, quiet hours/timezone or bounce/complaint handling.
