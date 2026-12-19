@@ -214,7 +214,10 @@ export async function notifyUser(
     }
   }
 
-  if (prefKey && optedIn && input.email) {
+  // Email is sent only after the idempotent notification insert created
+  // a new row. A duplicate dedup key or failed persistence must never result
+  // in a second email for the same event.
+  if (prefKey && optedIn && input.email && result.inApp) {
     result.email = await sendEmail(input.email, title, message);
   }
   return result;
