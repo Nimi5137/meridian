@@ -91,7 +91,7 @@ export function validateClaimsAgainstEvidence(claims: DocumentClaims, evidence: 
     .replace(/\p{M}/gu, '')
     .trim()
     .toLowerCase()
-    .replace(/\s+/g, ' ');
+    .replace(/\s+/g, '');
 
   const skillSet = new Set(evidence.skills.map(norm));
   for (const skill of claims.skills) {
