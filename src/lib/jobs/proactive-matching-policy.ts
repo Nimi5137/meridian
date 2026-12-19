@@ -36,3 +36,14 @@ export function shouldNotifyForProactiveMatch(
     && result.fitScore >= minimumFitScore
     && result.confidenceScore >= minimumConfidence;
 }
+
+/**
+ * Proactive match alerts require a saved, explicit opt-in. A missing row or
+ * null field may still allow match calculation for the feed, but never sends
+ * an alert or email.
+ */
+export function hasMatchAlertOptIn(
+  preferences: { match_alerts?: boolean | null } | null | undefined,
+): boolean {
+  return preferences?.match_alerts === true;
+}

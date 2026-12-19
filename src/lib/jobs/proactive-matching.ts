@@ -47,7 +47,8 @@ export interface ProactiveMatchingSummary {
   dryRun: boolean;
 }
 
-import { resolveProactiveMatchingFlags, shouldNotifyForProactiveMatch } from './proactive-matching-policy';
+import { resolveProactiveMatchingFlags, shouldNotifyForProactiveMatch, hasMatchAlertOptIn } from './proactive-matching-policy';
+import { getConfirmedNotificationEmail } from './proactive-notification-email';
 export { resolveProactiveMatchingFlags, shouldNotifyForProactiveMatch } from './proactive-matching-policy';
 async function finishCursor(
   db: SupabaseClient,
@@ -111,6 +112,8 @@ export async function runProactiveMatching(
   summary.claimed = claimed.length;
 
   for (const cursor of claimed) {
+    let confirmedEmail: string | undefined;
+    let emailLookupComplete = false;
     try {
       const [profileResult, entriesResult, sourcesResult, preferenceResult] = await Promise.all([
         db.from('profiles')
@@ -288,14 +291,23 @@ export async function runProactiveMatching(
         summary.matched += 1;
         if (eligibility.eligibility === 'QUALIFIED') summary.qualified += 1;
 
-        if (shouldNotifyForProactiveMatch(eligibility, minimumFitScore, minimumConfidence)) {
+        if (
+          shouldNotifyForProactiveMatch(eligibility, minimumFitScore, minimumConfidence)
+          && hasMatchAlertOptIn(preferenceResult.data)
+        ) {
           if (!dryRun) {
+            if (!emailLookupComplete) {
+              emailLookupComplete = true;
+              confirmedEmail = await getConfirmedNotificationEmail(db, cursor.user_id);
+            }
             const template = notificationTemplates.matchAlert(job.title, job.company ?? '');
             const notification = await notifyUser(db, {
               userId: cursor.user_id,
+              email: confirmedEmail,
               ...template,
               dedupKey: `proactive-match:${job.id}:${profileUpdatedAt}:${job.listing_snapshot_hash}`,
               respectPreferenceForInApp: true,
+              useServiceRolePersistence: true,
             });
             if (notification.inApp) summary.notified += 1;
           } else {

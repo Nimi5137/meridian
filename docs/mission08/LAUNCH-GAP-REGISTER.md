@@ -85,9 +85,12 @@ This update supersedes older status statements below where they conflict. The or
 - **User impact:** Users cannot yet rely on timely opportunity alerts, status
   changes, reminders or follow-ups.
 - **Technical impact:** The in-app notification RPC and Nodemailer SMTP sender
-  exist; Settings now exposes per-category opt-in controls. Live SMTP delivery,
-  reminder/digest scheduling, quiet hours/timezone, delivery-state observability,
-  and bounce/complaint handling are not verified or complete.
+  exist; Settings now exposes per-category opt-in controls. Proactive match
+  alerts require an explicit saved opt-in, resolve only a confirmed Supabase Auth
+  email, and gate email on creation of a new idempotent notification row.
+  Live SMTP delivery, durable email-outbox/retry state, reminder/digest scheduling,
+  quiet hours/timezone, delivery-state observability, and bounce/complaint handling
+  are not verified or complete.
 - **Dependencies:** A staging email provider and test inbox, the agent layer
   (C1), and an operational scheduler (H6).
 - **Resolution:** Complete controlled-inbox staging delivery tests, implement

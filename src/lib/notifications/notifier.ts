@@ -25,6 +25,11 @@ export interface NotificationInput {
   dedupKey?: string;
   /** When true, the in-app notification also respects the matching preference. */
   respectPreferenceForInApp?: boolean;
+  /**
+   * Use a server-role table insert instead of the user-scoped RPC. Only
+   * background workers using the Supabase service-role client may set this.
+   */
+  useServiceRolePersistence?: boolean;
 }
 
 const VALID_TYPES: ReadonlySet<string> = new Set(['match_alert', 'subscription', 'security', 'system', 'application']);
@@ -201,20 +206,39 @@ export async function notifyUser(
   // alerts suppresses both in-app and email delivery.
   if (!input.respectPreferenceForInApp || optedIn) {
     try {
-      const { data, error } = await db.rpc('notify_user', {
-        p_user_id: input.userId,
-        p_type: input.type,
-        p_title: title,
-        p_message: message,
-        p_dedup_key: input.dedupKey ?? null,
-      });
-      result.inApp = !error && data !== null;
+      if (input.useServiceRolePersistence) {
+        // The scheduled worker runs with the service-role client, not a
+        // user JWT. Persist through the protected table API so notification
+        // delivery does not depend on execute grants intended for authenticated
+        // interactive callers. The unique (user_id, dedup_key) index remains
+        // the idempotency boundary; a conflict returns no row and sends no mail.
+        const { data, error } = await db.from('notifications').insert({
+          user_id: input.userId,
+          type: input.type,
+          title,
+          message,
+          dedup_key: input.dedupKey ?? null,
+        }).select('notif_id').maybeSingle();
+        result.inApp = !error && data !== null;
+      } else {
+        const { data, error } = await db.rpc('notify_user', {
+          p_user_id: input.userId,
+          p_type: input.type,
+          p_title: title,
+          p_message: message,
+          p_dedup_key: input.dedupKey ?? null,
+        });
+        result.inApp = !error && data !== null;
+      }
     } catch {
       result.inApp = false;
     }
   }
 
-  if (prefKey && optedIn && input.email) {
+  // Email is sent only after the idempotent notification insert created
+  // a new row. A duplicate dedup key or failed persistence must never result
+  // in a second email for the same event.
+  if (prefKey && optedIn && input.email && result.inApp) {
     result.email = await sendEmail(input.email, title, message);
   }
   return result;

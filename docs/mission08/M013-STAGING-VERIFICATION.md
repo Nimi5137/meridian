@@ -96,8 +96,12 @@ Evidence: redacted Stripe test event IDs and resulting staging subscription stat
 - [ ] Each notification preference can be enabled, disabled and saved from Settings; choices persist after reload.
 - [ ] A missing preference row or a disabled category suppresses email delivery.
 - [ ] A test notification is persisted and delivered to an operator-controlled staging inbox only after explicit opt-in.
+- [ ] Proactive match alerts require a saved `match_alerts=true` preference; a missing preference row is not consent.
+- [ ] Proactive email recipients are resolved from Supabase Auth and must have a confirmed email address; profile-entered email fields are not used.
+- [ ] The service-role worker persists notification rows through the service client, and a duplicate `dedup_key` is confirmed to return no new row.
+- [ ] Email is attempted only when a new idempotent notification row was created; repeated events do not produce duplicate emails.
 - [ ] Proactive in-app match alerts respect the match-alert preference; other in-app notices follow their documented event policy.
-- [ ] Duplicate event delivery does not create duplicate in-app notifications or duplicate email sends.
+- [ ] SMTP failure is visible and has a durable, idempotent retry path before launch; the current sender is best-effort and does not provide an email outbox.
 - [ ] Scheduled ingestion/agent jobs run with bounded scope and observable outcomes.
 - [ ] Failed jobs retry safely and alert the configured operator.
 - [ ] No background job can submit an employer application or send an unapproved external message.

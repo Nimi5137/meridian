@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  hasMatchAlertOptIn,
   resolveProactiveMatchingFlags,
   shouldNotifyForProactiveMatch,
 } from '../src/lib/jobs/proactive-matching-policy';
@@ -38,6 +39,23 @@ describe('proactive matching launch controls', () => {
     expect(shouldNotifyForProactiveMatch({ ...qualified, confidenceScore: 0.59 })).toBe(false);
     expect(shouldNotifyForProactiveMatch({ ...qualified, extractionComplete: false })).toBe(false);
     expect(shouldNotifyForProactiveMatch({ ...qualified, eligibility: 'NEEDS_REVIEW' })).toBe(false);
+  });
+});
+
+describe('proactive match alert preferences', () => {
+  it('requires an explicitly saved true preference for in-app or email alerts', () => {
+    expect(hasMatchAlertOptIn({ match_alerts: true })).toBe(true);
+    expect(hasMatchAlertOptIn({ match_alerts: false })).toBe(false);
+    expect(hasMatchAlertOptIn({ match_alerts: null })).toBe(false);
+    expect(hasMatchAlertOptIn(null)).toBe(false);
+    expect(hasMatchAlertOptIn(undefined)).toBe(false);
+  });
+
+  it('resolves confirmed account email and applies the explicit preference in the worker', () => {
+    const source = readFileSync(join(process.cwd(), 'src/lib/jobs/proactive-matching.ts'), 'utf8');
+    expect(source).toContain('hasMatchAlertOptIn(preferenceResult.data)');
+    expect(source).toContain('getConfirmedNotificationEmail(db, cursor.user_id)');
+    expect(source).toContain('email: confirmedEmail');
   });
 });
 
