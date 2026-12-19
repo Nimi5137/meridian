@@ -78,7 +78,7 @@ export function readiness(env: Record<string, string | undefined> = process.env)
       // SMTP authentication is optional, but credentials must be supplied
       // as a pair so a partial configuration is never treated as usable.
       const hasUser = Boolean(env.SMTP_USER?.trim());
-      const hasPassword = Boolean(env.SMTP_PASSWORD);
+      const hasPassword = Boolean(env.SMTP_PASSWORD?.trim());
       if (hasUser !== hasPassword) {
         missing.push(hasUser ? 'SMTP_PASSWORD' : 'SMTP_USER');
       }
