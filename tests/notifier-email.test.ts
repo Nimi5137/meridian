@@ -151,6 +151,19 @@ describe('notifier — email recipient (Priority 10)', () => {
     expect(senderResult.email).toBe(false);
     expect(transport.sendMail).not.toHaveBeenCalled();
     expect(transport.options).toHaveLength(0);
+
+    process.env.SMTP_FROM = 'noreply@example.org';
+    process.env.SMTP_HOST = 'smtp example.org';
+    const hostResult = await notifyUser(db, {
+      userId: UID,
+      email: EMAIL,
+      type: 'match_alert',
+      title: 'Match',
+      message: 'Found a match',
+    });
+    expect(hostResult.email).toBe(false);
+    expect(transport.sendMail).not.toHaveBeenCalled();
+    expect(transport.options).toHaveLength(0);
   });
 
   it('closes the SMTP transport after a failed send', async () => {
