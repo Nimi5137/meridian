@@ -139,6 +139,51 @@ describe('Workable public careers adapter', () => {
     expect(new Headers(init?.headers).get('accept')).toBe('application/json');
   });
 
+  it('follows Workable public-endpoint redirects only to approved Workable hosts', async () => {
+    const target = 'https://apply.workable.com/api/v1/widget/accounts/acme?details=true';
+    const transport = vi.fn()
+      .mockResolvedValueOnce(new Response(null, {
+        status: 302,
+        headers: { location: target },
+      }))
+      .mockResolvedValueOnce(jsonResponse({
+        name: 'Acme',
+        jobs: [{
+          title: 'Engineer',
+          shortcode: 'REDIRECT-1',
+          shortlink: 'https://apply.workable.com/j/REDIRECT-1',
+        }],
+      }));
+
+    const result = await createWorkableAdapter().fetchDetailed!({
+      board: 'acme',
+      company: 'Acme',
+      env: APPROVED,
+      transport,
+    });
+
+    expect(result.listings).toHaveLength(1);
+    expect(transport).toHaveBeenCalledTimes(2);
+    expect(transport.mock.calls[0][1]?.redirect).toBe('manual');
+    expect(String(transport.mock.calls[1][0])).toBe(target);
+  });
+
+  it('rejects Workable redirects to hosts outside the explicit allowlist', async () => {
+    const transport = vi.fn().mockResolvedValue(new Response(null, {
+      status: 302,
+      headers: { location: 'https://attacker.example.org/collect' },
+    }));
+
+    await expect(createWorkableAdapter().fetch({
+      board: 'acme',
+      company: 'Acme',
+      env: APPROVED,
+      transport,
+    })).rejects.toThrow('redirect destination is not allowlisted');
+
+    expect(transport).toHaveBeenCalledTimes(1);
+  });
+
   it('falls back from a blank shortcode to the provider job code', async () => {
     const transport = vi.fn().mockResolvedValue(jsonResponse({
       name: 'Acme',
