@@ -7,7 +7,6 @@ describe('notification preference form parsing', () => {
     form.set('match_alerts', 'on');
     form.set('subscription_reminders', 'true');
     form.set('security_alerts', 'yes');
-    form.append('match_alerts', 'off');
 
     expect(notificationPreferencesFromFormData(form)).toEqual({
       match_alerts: true,
@@ -15,6 +14,15 @@ describe('notification preference form parsing', () => {
       security_alerts: false,
       application_updates: false,
     });
+  });
+
+
+  it('treats a repeated checkbox field as disabled', () => {
+    const form = new FormData();
+    form.append('match_alerts', 'on');
+    form.append('match_alerts', 'off');
+
+    expect(notificationPreferencesFromFormData(form).match_alerts).toBe(false);
   });
 
   it('disables every category when the form contains no checked boxes', () => {
