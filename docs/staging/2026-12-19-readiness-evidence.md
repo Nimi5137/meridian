@@ -14,10 +14,10 @@ This snapshot supplements the historical Mission008/Mission013 audits. It does n
 - The JobTech `all` board is enabled on a 60-minute interval.
 - The staging database contains **1,001 JobTech listings marked `ACTIVE_VERIFIED`**, plus one `ACTIVE_UNVERIFIED` JobTech row. A further 45 `jobtech_stream` rows are `ACTIVE_UNVERIFIED`; do not present those as verified live listings.
 - The 1,001 verified JobTech rows inspected had non-empty descriptions, HTTPS listing URLs and verification timestamps. The checked `(source, source_id)` keyspace had no duplicates.
-- A completed JobTech ingestion task previously imported **952** records with no recorded error.
-- The newest retry of an interrupted task was reclaimed with attempt 2 and a fresh lease. At the time of this snapshot it was still `running`; do not count that retry as complete.
+- Four completed JobTech ingestion tasks previously imported **952** records each with no recorded error.
+- A later attempt-2 retry was reclaimed with a fresh lease, then interrupted by a Railway web/worker redeployment (SIGTERM) before it wrote a terminal task result. It remained `running` with an expiring lease when checked; do not count that retry as complete. Leave the durable task intact for the next worker cycle to reclaim.
 - The worker's explicit `AI_EXTRACTION_PROVIDER=disabled` setting is intentional cost control. PR #77 fixed central evaluation to skip cleanly rather than parse `disabled` as a provider. The current Railway worker log verifier passed: **0 lines matched** the former `Invalid option: expected one of` error over a 300-second window. A completed worker run logged “Central job evaluation skipped: AI_EXTRACTION_PROVIDER is disabled; no provider calls made.”
-- AI task-provider/model configuration and a live Groq completion were verified earlier in this staging cycle, with `openai/gpt-oss-20b` and the seeded price row $0.17/$0.36 per million input/output tokens. Re-run the live provider verifier after any provider-variable change.
+- AI task-provider/model configuration and a live Groq completion were verified earlier in this staging cycle, with `openai/gpt-oss-20b` and the seeded price row $0.17/$0.36 per million input/output tokens. A later short direct Groq probe on the latest web deployment returned HTTP 200 but no message content within its 12-token cap; that probe did not reconfirm a completed response. The previous successful live verifier remains historical evidence; a full authenticated profile-to-document generation is still required.
 
 ### CV parser
 
@@ -28,7 +28,7 @@ This snapshot supplements the historical Mission008/Mission013 audits. It does n
 
 - PR #76 fixed the export's `ai_rate_windows` permission failure by reading that table through the server-only service-role client with an explicit authenticated `user_id` filter.
 - Staging privileges confirm `service_role` can SELECT that table while `authenticated` cannot. No user-facing rate-limit-table grant was made.
-- A Railway synthetic-account export verifier passed on the preceding PR #76 staging web deployment: HTTP 200, account identity matched, `ai_rate_windows` was present, row ownership was checked, and OAuth secret/pending-authorization tables were absent. PR #77 did not modify the export path; nevertheless, rerun this verifier on the current deployment before treating current-head export as independently re-proven.
+- A Railway synthetic-account export verifier passed on the current staging web deployment: HTTP 200, account identity matched, `ai_rate_windows` was present, row ownership was checked, and OAuth secret/pending-authorization tables were absent.
 
 ### Database and privacy controls
 
@@ -53,7 +53,7 @@ This snapshot supplements the historical Mission008/Mission013 audits. It does n
 3. **Malware scanner and full CV upload:** the old ClamAV sidecar is offline and the scanner service has no usable deployment. The web service still lacks the new `CV_SCANNER_URL` and `CV_SCANNER_TOKEN` configuration. The authenticated Cloud Run gateway deployment script exists, but deploying it requires an authorized Google Cloud project, billing/IAM and authenticated `gcloud` access. Do not weaken the fail-closed upload behavior.
 4. **Account erasure browser journey:** `ACCOUNT_DELETION_ENABLED` is absent/disabled. Reauthentication, lease acquisition, real per-user Storage-object cleanup, Auth deletion and finalization have not been exercised end to end. Keep self-service deletion disabled until a disposable account and isolated Storage objects are used to verify this complete sequence.
 5. **Live Auth/email:** public signup remains disabled; SMTP delivery and controlled-inbox receipt have not been verified. The before-user-created hook secret is not configured in staging.
-6. **Billing and OAuth:** Stripe test-mode checkout/subscription/cancellation/refund reconciliation and Google/Microsoft OAuth token grant/revocation remain unverified live.
+6. **Billing and OAuth:** the staging Stripe secret was found to authenticate to a live-mode Stripe account. No checkout or payment was attempted. The live secret, webhook secret and price ID were cleared from the staging web service; the new deployment verified that the webhook returns HTTP 503 while credentials are absent. Keep staging billing disabled until an authorized Stripe owner supplies a separate sk_test key and test webhook secret. Google/Microsoft OAuth token grant/revocation remains unverified live.
 7. **Legal/privacy operations:** leaked-password protection is disabled; retention/deletion policy, provider data-processing review and legal notices require review. The SQL tests are not a GDPR compliance certification.
 8. **Core product acceptance:** the current deployed user journey remains a manual preparation + employer handoff flow. Continuous personalized discovery, preference learning, reliable proactive notifications and independent application-submission verification are not yet proven. Job imports alone do not satisfy the proactive-agent requirement.
 
@@ -73,3 +73,12 @@ Do not invite external beta users until all of these are evidenced on the curren
 - The JobTech retry task was still running when this snapshot was written; its final task result must be checked before declaring that retry successful.
 - JobTech verification does not imply a licence or commercial-use approval for every source. Keep connectors disabled where terms or permission are unresolved.
 - The current web and worker deployments are on `fdb32f46`; the parser is unchanged. No production service or production database was modified.
+
+## Post-snapshot staging updates (2026-12-19, after the initial evidence capture)
+
+- Current-head account export verifier: VERIFIED on web deployment f5d82ed9-f0b7-48d7-a6ca-1e6b51d776de.
+- Current-head auth/webhook guard verifier: VERIFIED; login returned HTTP 200, the unauthenticated Before User Created hook returned 403, and an unsigned Stripe webhook was rejected.
+- Stripe staging risk mitigation: the previous staging key resolved to a live-mode Stripe account in a read-only /v1/account check. The staging web service's Stripe secret, webhook secret and price ID were cleared and its replacement deployment ab1aeda7-3d67-4995-9dc0-cc6ca0fee4ce returned HTTP 503 for webhook requests as expected. No payment or checkout was made. Test-mode credentials are now a required owner handoff.
+- PDF/DOCX: the current private parser deployment passed synthetic PDF extraction, DOCX extraction and unauthenticated-request rejection. The earlier web-to-parser end-to-end verifier also passed. This does not bypass the missing ClamAV gateway.
+- Worker: the corrected worker's log verifier observed zero previous invalid-provider errors over 300 seconds. One JobTech reingestion task was terminated by a deployment while still leased; earlier completed 952-row imports and the 1,001 verified records remain the current reliable evidence.
+- The latest staging web variable inventory has no SMTP host/from, Google/Microsoft OAuth client secrets, Supabase Before User Created hook secret, or CV_SCANNER_URL/CV_SCANNER_TOKEN. Account deletion remains disabled by default.
