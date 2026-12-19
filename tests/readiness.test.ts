@@ -82,9 +82,10 @@ describe('SMTP email readiness configuration', () => {
   it('rejects invalid ports, incomplete credentials and sender header injection', () => {
     const item = readiness({
       SMTP_HOST: 'smtp.example.org',
-      SMTP_FROM: 'noreply@example.org\\r\\nBcc: attacker@example.org',
+      SMTP_FROM: 'noreply@example.org' + String.fromCharCode(13, 10) + 'Bcc: attacker@example.org',
       SMTP_PORT: '70000',
       SMTP_USER: 'smtp-user',
+      SMTP_PASSWORD: '   ',
     }).find((entry) => entry.name === 'SMTP email delivery');
 
     expect(item?.state).toBe('not configured');
