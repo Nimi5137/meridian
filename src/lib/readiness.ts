@@ -28,6 +28,8 @@ export function readiness(env: Record<string, string | undefined> = process.env)
     ['Google AI', 'AI text generation', false, ['GOOGLE_API_KEY', 'GOOGLE_MODEL'], true],
     ['Stripe', 'Subscriptions and billing', publicLaunch,
       ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'SUPABASE_SERVICE_ROLE_KEY', 'NEXT_PUBLIC_APP_URL'], true],
+    ['SMTP email delivery', 'Transactional email for account and Career Agent notifications', publicLaunch,
+      ['SMTP_HOST', 'SMTP_FROM'], true],
     ['Supabase Before User Created Hook', 'Rejects direct and OAuth account creation when public signups are closed', publicLaunch,
       ['SUPABASE_BEFORE_USER_CREATED_HOOK_SECRET'], true],
     ['Job ingestion worker', 'Scheduled imports from approved job sources', true,
@@ -61,6 +63,32 @@ export function readiness(env: Record<string, string | undefined> = process.env)
       }
       return !env[variable]?.trim();
     });
+
+    if (name === 'SMTP email delivery') {
+      // The sender defaults to port 587. If explicitly configured, the port
+      // must be a decimal TCP port; do not silently coerce invalid values.
+      const rawPort = env.SMTP_PORT?.trim();
+      if (rawPort) {
+        const port = Number(rawPort);
+        if (!/^\\d+$/.test(rawPort) || !Number.isInteger(port) || port < 1 || port > 65535) {
+          missing.push('SMTP_PORT');
+        }
+      }
+
+      // SMTP authentication is optional, but credentials must be supplied
+      // as a pair so a partial configuration is never treated as usable.
+      const hasUser = Boolean(env.SMTP_USER?.trim());
+      const hasPassword = Boolean(env.SMTP_PASSWORD);
+      if (hasUser !== hasPassword) {
+        missing.push(hasUser ? 'SMTP_PASSWORD' : 'SMTP_USER');
+      }
+
+      // Prevent header injection through the configured sender identity.
+      const from = env.SMTP_FROM || '';
+      if (/[\\r\\n]/.test(from) && !missing.includes('SMTP_FROM')) {
+        missing.push('SMTP_FROM');
+      }
+    }
 
     if (name === 'CV malware scanner') {
       try {
