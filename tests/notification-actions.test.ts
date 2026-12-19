@@ -17,7 +17,7 @@ import { markAllNotificationsRead, markNotificationRead } from '../src/app/notif
 const USER_ID = '11111111-1111-4111-8111-111111111111';
 const NOTIFICATION_ID = '22222222-2222-4222-8222-222222222222';
 
-function dbWith(error: unknown = null) {
+function dbWith() {
   const eq = vi.fn().mockReturnThis();
   const update = vi.fn().mockReturnValue({ eq });
   const db = { from: vi.fn(() => ({ update })) };
