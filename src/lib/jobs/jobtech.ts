@@ -105,7 +105,7 @@ function locationFromWorkplace(workplace: unknown): Record<string, unknown> {
   };
 }
 
-export function mapJobtechHit(hit: unknown, sourceId = 'jobtech'): RawListing | null {
+export function mapJobtechHit(hit: unknown, sourceId = 'jobtech', verifiedAt?: string): RawListing | null {
   if (!hit || typeof hit !== 'object' || Array.isArray(hit)) return null;
   const h = hit as Record<string, unknown>;
   const id = firstString(h.id ?? h.ad_id ?? h.adId);
@@ -143,7 +143,10 @@ export function mapJobtechHit(hit: unknown, sourceId = 'jobtech'): RawListing | 
     location,
     description: description ?? '',
     postedAt: firstString(h.publication_date ?? h.published_at ?? h.publishedAt),
-    last_verified_at: firstString(h.last_modified ?? h.updated_at ?? h.updatedAt),
+    // JobSearch /search returns currently published ads; the successful fetch
+    // is the verification event. Preserve provider modification time separately.
+    last_verified_at: verifiedAt,
+    updatedAt: firstString(h.last_modified ?? h.updated_at ?? h.updatedAt),
     source_id: sourceId,
   };
   // Preserve source-specific identifiers and metadata without inventing values.
@@ -196,6 +199,7 @@ export function createJobtechAdapter(options: JobtechAdapterOptions = {}): Sourc
     const employer = options.employer;
 
     const listings: RawListing[] = [];
+    const verifiedAt = new Date().toISOString();
     const seen = new Set<string>();
     let skipped = 0;
     let pages = 0;
@@ -254,7 +258,7 @@ export function createJobtechAdapter(options: JobtechAdapterOptions = {}): Sourc
           }
           break;
         }
-        const raw = mapJobtechHit(hit);
+        const raw = mapJobtechHit(hit, 'jobtech', verifiedAt);
         if (!raw) {
           skipped += 1;
           continue;
