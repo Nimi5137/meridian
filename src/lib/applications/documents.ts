@@ -67,7 +67,7 @@ export function parseDocumentClaims(input: unknown): DocumentClaims {
 export interface ProfileEvidence {
   skills: string[];
   licenses: string[];
-  languages: string[];
+  languages: Array<{ code: string; level: string }>;
   workAuthorizations: string[];
   experience?: Array<{ title: string; company?: string; years?: number }>;
   education?: Array<{ degree: string; institution?: string }>;
@@ -103,9 +103,19 @@ export function validateClaimsAgainstEvidence(claims: DocumentClaims, evidence: 
     if (!licenseSet.has(norm(license))) violations.push(`License not in profile evidence: ${license}`);
   }
 
-  const langSet = new Set(evidence.languages.map(norm));
+  const languageLevels = new Map(evidence.languages.map((language) => [norm(language.code), language.level.toUpperCase()]));
+  const cefrRank: Record<string, number> = { A1: 1, A2: 2, B1: 3, B2: 4, C1: 5, C2: 6 };
   for (const lang of claims.languages) {
-    if (!langSet.has(norm(lang.code))) violations.push(`Language not in profile evidence: ${lang.code}`);
+    const candidateLevel = languageLevels.get(norm(lang.code));
+    const claimedLevel = lang.level.toUpperCase();
+    if (!candidateLevel) {
+      violations.push(`Language not in profile evidence: ${lang.code}`);
+      continue;
+    }
+    if (claimedLevel !== 'UNKNOWN' &&
+      (cefrRank[claimedLevel] === undefined || cefrRank[candidateLevel] === undefined || cefrRank[claimedLevel] > cefrRank[candidateLevel])) {
+      violations.push(`Language level exceeds profile evidence: ${lang.code} (${lang.level})`);
+    }
   }
 
   const authSet = new Set(evidence.workAuthorizations.map(norm));
@@ -171,7 +181,7 @@ export async function loadProfileEvidence(db: SupabaseClient, userId: string): P
   const [skills, licenses, languages, auths, entries, fieldSources] = await Promise.all([
     db.from('profile_skills').select('skill').eq('user_id', userId),
     db.from('profile_licenses').select('name').eq('user_id', userId),
-    db.from('profile_languages').select('language').eq('user_id', userId),
+    db.from('profile_languages').select('language,cefr_level').eq('user_id', userId),
     db.from('profile_work_authorizations').select('country_code').eq('user_id', userId),
     db.from('career_entries').select('kind,title,organization,start_date,end_date,review_state,verification_level').eq('user_id', userId).limit(200),
     db.from('profile_field_sources').select('field,review_state,verification_level').eq('user_id', userId),
@@ -190,7 +200,10 @@ export async function loadProfileEvidence(db: SupabaseClient, userId: string): P
     evidence.licenses = licenses.data.map((r: { name?: string }) => r.name ?? '');
   }
   if (!fieldSources.error && confirmed('languages') && !languages.error && Array.isArray(languages.data)) {
-    evidence.languages = languages.data.map((r: { language?: string }) => r.language ?? '');
+    evidence.languages = languages.data.map((r: { language?: string; cefr_level?: string }) => ({
+      code: r.language ?? '',
+      level: r.cefr_level ?? 'A1',
+    }));
   }
   if (!fieldSources.error && confirmed('work_authorization') && !auths.error && Array.isArray(auths.data)) {
     evidence.workAuthorizations = auths.data.map((r: { country_code?: string }) => r.country_code ?? '');
