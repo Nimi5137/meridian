@@ -36,6 +36,7 @@ const EMAIL = 'candidate@example.org';
 function dbWith(opts: {
   notifyUserRpc?: (...args: unknown[]) => Promise<{ data: unknown; error: unknown }>;
   prefs?: Record<string, boolean> | null;
+  notificationInsertResult?: { data: unknown; error: unknown };
 }) {
   const rpc = vi.fn(async (name: string, args?: Record<string, unknown>) => {
     if (name === 'notify_user') {
@@ -46,6 +47,17 @@ function dbWith(opts: {
     return { data: null, error: null };
   });
   const from = vi.fn((table: string) => {
+    if (table === 'notifications') {
+      const builder = {
+        insert: vi.fn().mockReturnThis(),
+        select: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn().mockResolvedValue(
+          opts.notificationInsertResult ?? { data: { notif_id: 'n1' }, error: null },
+        ),
+      };
+      return builder;
+    }
+
     const builder = {
       select: vi.fn().mockReturnThis(),
       eq: vi.fn().mockReturnThis(),
@@ -106,6 +118,49 @@ describe('notifier — email recipient (Priority 10)', () => {
       tls: { minVersion: 'TLSv1.2' },
     });
     expect(transport.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses the service-role notification insert for background workers', async () => {
+    transport.sendMail.mockResolvedValue({ messageId: 'mid' });
+    const db = dbWith({ prefs: { match_alerts: true } });
+    const result = await notifyUser(db, {
+      userId: UID,
+      email: EMAIL,
+      type: 'match_alert',
+      title: 'Match',
+      message: 'Found a match',
+      dedupKey: 'proactive-match:job-3:profile-1:snapshot-3',
+      respectPreferenceForInApp: true,
+      useServiceRolePersistence: true,
+    });
+
+    expect(result.inApp).toBe(true);
+    expect(result.email).toBe(true);
+    expect(transport.sendMail).toHaveBeenCalledTimes(1);
+    expect((db.from as unknown as ReturnType<typeof vi.fn>)).toHaveBeenCalledWith('notifications');
+    expect(db.rpc).not.toHaveBeenCalled();
+  });
+
+  it('does not send email when a service-role insert hits a deduplication conflict', async () => {
+    const db = dbWith({
+      prefs: { match_alerts: true },
+      notificationInsertResult: { data: null, error: { code: '23505' } },
+    });
+
+    const result = await notifyUser(db, {
+      userId: UID,
+      email: EMAIL,
+      type: 'match_alert',
+      title: 'Match',
+      message: 'Found a match',
+      dedupKey: 'proactive-match:job-4:profile-1:snapshot-4',
+      respectPreferenceForInApp: true,
+      useServiceRolePersistence: true,
+    });
+
+    expect(result.inApp).toBe(false);
+    expect(result.email).toBe(false);
+    expect(transport.sendMail).not.toHaveBeenCalled();
   });
 
   it('does not send duplicate email when the notification deduplication key already exists', async () => {
