@@ -539,3 +539,10 @@ A follow-up hardening branch, `fix/central-fit-coverage-gate-2026-12-18`, closes
 The database feed uses explicit `CASE` guards before JSON array lengths and numeric conversions, and checks that the current job-enrichment requirement count and confidence exactly match the server-stored personal assessment metadata. The shared runtime validator applies the same threshold to the Career Agent, Job Detail and feed application code. Regression tests cover empty requirements, inadequate confidence, mismatched source metadata and incomplete requirement evidence.
 
 Code only. No hosted database changes or migrations have been applied. The original opportunity-feed migration remains pending isolated-staging execution and live RPC/RLS/performance verification.
+
+
+## Notification preference controls — 19 December 2026
+
+A code-only implementation on `feature/notification-preferences-controls-2026-12-19` adds a per-user notification-preference section to Settings. It saves the complete preference set through the authenticated session client, so unchecked checkboxes are persisted as disabled. Accounts without a preference row now default to no email categories enabled; this prevents an implicit email opt-in. The proactive in-app match alert continues to respect the explicit match-alert choice, while other in-app notices retain their existing event policy. Optional SMTP configuration is documented in `.env.example`, and the Mission013 blocker document now reflects that a Nodemailer sender already exists.
+
+This does **not** close M011 or the C3 launch gate. No staging email delivery has been verified, no scheduling/digest cadence or quiet hours/timezone controls are implemented, and delivery/bounce/complaint handling is not operationally verified. Email remains disabled unless an individual user explicitly enables a category, and no real email has been sent as part of this code change. The staging runbook now requires preference persistence, opt-out, missing-preference suppression, deduplication and controlled-inbox delivery checks.
