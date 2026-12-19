@@ -101,8 +101,15 @@ Mission012 path is opted into.
 
 - **Workday**: no documented, permitted public JSON route → `not_implemented`,
   throws `BlockedSourceError`. Not relied on as permission.
-- **Workable / Adzuna / Jooble**: researched, not implemented. Addable as
-  adapters without pipeline changes, subject to access-term review.
+- **Workable**: a bounded adapter for the vendor's public published-jobs
+  endpoint is implemented and fixture-tested. It reads only the public
+  `/api/accounts/{subdomain}?details=true` response, preserves original job
+  links and attribution, caps each response at 250 records, and is blocked
+  unless `WORKABLE_COMMERCIAL_USE_APPROVED=true`. No account is registered or
+  crawled by default; live use still requires written commercial permission,
+  an operator-managed source registration, and staging verification.
+- **Adzuna / Jooble**: adapters exist but remain disabled until credentials and
+  written commercial approval are supplied.
 
 ### 5. No real job-volume evidence
 

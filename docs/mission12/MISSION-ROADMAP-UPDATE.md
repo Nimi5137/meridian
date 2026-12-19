@@ -54,7 +54,10 @@ search consume. Correction round 2 connects the in-memory modules to Meridian's
    ones.
 2. **Live adapter verification** once network access and permitted credentials
    are available (Greenhouse/Lever/Ashby/SmartRecruiters first).
-3. **Workday / Workable / Adzuna / Jooble** adapters after access-term review.
+3. **Workday** requires an authorized, documented feed. **Workable** now has a
+   fixture-tested public-jobs adapter but remains commercially disabled until
+   written permission is approved. Adzuna and Jooble adapters exist but remain
+   disabled pending their keys and commercial terms review.
 4. **Scheduler/queue wiring** in the deployment environment: set
    `MISSION12_INGESTION=1` and supply `MISSION12_SOURCES_JSON` (documented in
    BLOCKERS-AND-REQUIREMENTS.md). The legacy `runIngestion` path remains the
@@ -78,3 +81,10 @@ worker, source registry, event-based observability). It does **not** deliver
 verified live external integrations, applied schema changes, live RPC execution,
 or evidence of real job volume. Every limitation is documented rather than
 papered over.
+
+
+## Provider coverage update — 19 December 2026
+
+A Workable public-careers adapter is now registered in the source-adapter layer. It uses only the vendor-documented public `/api/accounts/{subdomain}?details=true` endpoint, maps the public jobs array with original application/source links and employer metadata, enforces an 8 MiB response limit and a 250-listing cap, and reports a capped response as partial. Fixture tests cover permission gating, subdomain validation, mapping, safe HTTPS links, malformed records, response shape, registration and record-cap behavior.
+
+This is code-level adapter coverage, not live provider evidence. No Workable subdomain has been registered or queried. The `WORKABLE_COMMERCIAL_USE_APPROVED` flag is false by default and must remain false until written approval for Meridian's intended aggregation, retention, enrichment and display has been reviewed. See `docs/mission12/WORKABLE-SOURCE-ONBOARDING.md`. The current `MISSION12_SOURCES_JSON` setting replaces the default global registration list, so a Workable entry must be added to the complete operator-managed source array rather than replacing other sources.
