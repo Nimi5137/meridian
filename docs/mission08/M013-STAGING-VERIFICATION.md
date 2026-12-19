@@ -100,6 +100,9 @@ Evidence: redacted Stripe test event IDs and resulting staging subscription stat
 - [ ] Proactive email recipients are resolved from Supabase Auth and must have a confirmed email address; profile-entered email fields are not used.
 - [ ] The service-role worker persists notification rows through the service client, and a duplicate `dedup_key` is confirmed to return no new row.
 - [ ] Email is attempted only when a new idempotent notification row was created; repeated events do not produce duplicate emails.
+- [ ] The Activity center lists only the signed-in user's recent notifications and shows read/unread state.
+- [ ] A user can mark one notification or all of their unread notifications as read; the update is owner-scoped.
+- [ ] A two-user test proves one user cannot mark another user's notification as read, even when submitting a known notification UUID.
 - [ ] Proactive in-app match alerts respect the match-alert preference; other in-app notices follow their documented event policy.
 - [ ] SMTP failure is visible and has a durable, idempotent retry path before launch; the current sender is best-effort and does not provide an email outbox.
 - [ ] Scheduled ingestion/agent jobs run with bounded scope and observable outcomes.
