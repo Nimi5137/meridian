@@ -43,6 +43,29 @@ $ImageTag = Get-Date -Format "yyyyMMddHHmmss"
 $Image = "$($Region)-docker.pkg.dev/$($ProjectId)/meridian-services/clamav-gateway:$($ImageTag)"
 $ServiceAccount = "meridian-cv-scanner@$($ProjectId).iam.gserviceaccount.com"
 
+Write-Host "Checking the Artifact Registry Docker repository..."
+$RepositoryName = "meridian-services"
+$RepositoryFormatOutput = & gcloud artifacts repositories describe $RepositoryName --location $Region --project $ProjectId --format="value(format)" --quiet 2>$null
+$RepositoryDescribeExitCode = $LASTEXITCODE
+$RepositoryFormat = [string]($RepositoryFormatOutput | Select-Object -First 1)
+if ($RepositoryDescribeExitCode -ne 0) {
+  Write-Host "Artifact Registry repository '$RepositoryName' was not found in '$Region'; creating it..."
+  & gcloud artifacts repositories create $RepositoryName --repository-format=docker --location $Region --description="Meridian CV scanner container images" --project $ProjectId --quiet
+  if ($LASTEXITCODE -ne 0) {
+    throw "Could not create Artifact Registry repository '$RepositoryName' in '$Region'. Check billing and Artifact Registry permissions."
+  }
+  $RepositoryFormatOutput = & gcloud artifacts repositories describe $RepositoryName --location $Region --project $ProjectId --format="value(format)" --quiet 2>$null
+  if ($LASTEXITCODE -ne 0) {
+    throw "Artifact Registry repository '$RepositoryName' was created but could not be verified."
+  }
+  $RepositoryFormat = [string]($RepositoryFormatOutput | Select-Object -First 1)
+}
+if ($RepositoryFormat.Trim() -ne "DOCKER") {
+  throw "Artifact Registry repository '$RepositoryName' in '$Region' exists but is not a Docker repository."
+}
+
+$Image = "$($Region)-docker.pkg.dev/$($ProjectId)/$($RepositoryName)/clamav-gateway:$($ImageTag)"
+
 Write-Host "Checking the required scanner secret..."
 gcloud secrets describe $SecretName --project $ProjectId --quiet 2>$null | Out-Null
 if ($LASTEXITCODE -ne 0) {
