@@ -23,6 +23,8 @@ function completeLaunchEnv(): Record<string, string> {
     STRIPE_WEBHOOK_SECRET: 'whsec_test_placeholder',
     STRIPE_PRO_MONTHLY_PRICE_ID: 'price_test_placeholder',
     NEXT_PUBLIC_APP_URL: 'https://app.example.org',
+    SMTP_HOST: 'smtp.example.org',
+    SMTP_FROM: 'noreply@example.org',
   };
 }
 
@@ -53,6 +55,15 @@ describe('public launch controls', () => {
     const controls = resolveLaunchControls(env);
     expect(getLaunchBlockers(controls, true, env))
       .toContain('CV parser service is not fully configured.');
+  });
+
+  it('blocks public launch unless SMTP email delivery is configured', () => {
+    const env = completeLaunchEnv();
+    delete env.SMTP_HOST;
+    const controls = resolveLaunchControls(env);
+
+    expect(getLaunchBlockers(controls, true, env))
+      .toContain('SMTP email delivery is not fully configured.');
   });
 
   it('requires at least one configured AI provider and valid model', () => {
