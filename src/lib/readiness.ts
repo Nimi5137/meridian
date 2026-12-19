@@ -66,8 +66,8 @@ export function readiness(env: Record<string, string | undefined> = process.env)
 
     if (name === 'SMTP email delivery') {
       const host = env.SMTP_HOST?.trim() || '';
-      const invalidHost = host.length > 253 || /\\s/.test(host)
-        || host.includes('/') || host.includes('\\\\');
+      const invalidHost = host.length > 253 || /\s/.test(host)
+        || host.includes('/') || host.includes('\\');
       if (host && invalidHost && !missing.includes('SMTP_HOST')) {
         missing.push('SMTP_HOST');
       }
