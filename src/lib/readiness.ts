@@ -65,6 +65,13 @@ export function readiness(env: Record<string, string | undefined> = process.env)
     });
 
     if (name === 'SMTP email delivery') {
+      const host = env.SMTP_HOST?.trim() || '';
+      const invalidHost = host.length > 253 || /\\s/.test(host)
+        || host.includes('/') || host.includes('\\\\');
+      if (host && invalidHost && !missing.includes('SMTP_HOST')) {
+        missing.push('SMTP_HOST');
+      }
+
       // The sender defaults to port 587. If explicitly configured, the port
       // must be a decimal TCP port; do not silently coerce invalid values.
       const rawPort = env.SMTP_PORT?.trim();
