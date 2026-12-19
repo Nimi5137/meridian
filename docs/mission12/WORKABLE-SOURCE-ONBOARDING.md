@@ -41,7 +41,7 @@ Workable is an account-specific source, so no company subdomains are guessed or 
 ]
 ```
 
-Only register accounts whose public careers page and commercial reuse permission have been individually checked. The `board` field is the Workable subdomain, not a full URL. The worker's source registry must include the same registration that is present in the durable job-board queue.
+Only register accounts whose public careers page and commercial reuse permission have been individually checked. The `board` field is the Workable subdomain, not a full URL. Add this object to the complete `MISSION12_SOURCES_JSON` array alongside every other operator-managed registration you intend to run. The current worker treats that JSON as a replacement for the default global source catalogue; providing only the Workable object will therefore omit the defaults. The worker's source registry must include the same registration that is present in the durable job-board queue.
 
 ## Adapter guarantees
 
