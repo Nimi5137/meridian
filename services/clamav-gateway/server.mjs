@@ -68,7 +68,16 @@ async function pingClamd(port, timeoutMs = 1500) {
 
 async function scanWithClamd(bytes, port, timeoutMs = 20_000) {
   const version = await clamdCommand('zVERSION\0', port, Math.min(timeoutMs, 3000));
-  if (!databaseIsFresh(version)) return 'unavailable';
+  const databaseFresh = databaseIsFresh(version);
+  if (!databaseFresh) {
+    console.error(JSON.stringify({
+      component: 'clamav-gateway',
+      event: 'clamd_database_freshness_check_failed',
+      versionReply: typeof version === 'string' ? version : null,
+      responseReceived: typeof version === 'string',
+    }));
+    return 'unavailable';
+  }
 
   return new Promise((resolve) => {
     let settled = false;
@@ -113,6 +122,11 @@ async function scanWithClamd(bytes, port, timeoutMs = 20_000) {
       const reply = received.subarray(0, terminator).toString('utf8');
       if (reply === 'stream: OK') return finish('clean');
       if (/^stream: .+ FOUND$/.test(reply)) return finish('infected');
+      console.error(JSON.stringify({
+        component: 'clamav-gateway',
+        event: 'clamd_instream_unexpected_reply',
+        reply,
+      }));
       finish('unavailable');
     });
   });
