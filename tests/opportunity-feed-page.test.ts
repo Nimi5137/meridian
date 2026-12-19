@@ -24,6 +24,15 @@ describe('personalized opportunity feed page', () => {
     expect(page).toContain('applied: Boolean(row.is_applied)');
   });
 
+  it('uses the shared provider catalogue for filtering and source display', () => {
+    expect(page).toContain("import { labelForSource, sourceLabels, sources } from '@/lib/jobs/search'");
+    expect(page).toContain('{labelForSource(card.source)}');
+    expect(page).toContain('{sources.map((source) => (');
+    expect(page).toContain('sourceLabels[source]');
+    expect(page).toContain("name=\"source\"");
+    expect(page).toContain("sources as readonly string[]");
+  });
+
   it('preserves active filters and displays source-backed listing status', () => {
     expect(page).toContain('feedHref({ ...currentHrefOptions, category: key })');
     expect(page).toContain('feedHref({ ...currentHrefOptions, category, page: page + 1 })');
