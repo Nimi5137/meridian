@@ -114,6 +114,21 @@ describe('notifier — email recipient (Priority 10)', () => {
     expect(result.email).toBe(false);
     expect(transport.sendMail).not.toHaveBeenCalled();
   });
+
+  it('does not send email when the account has never saved a preference row', async () => {
+    transport.sendMail.mockResolvedValue({ messageId: 'mid' });
+    const db = dbWith({ prefs: null });
+    const result = await notifyUser(db, {
+      userId: UID,
+      email: EMAIL,
+      type: 'match_alert',
+      title: 'Match',
+      message: 'Found a match',
+    });
+    expect(result.inApp).toBe(true);
+    expect(result.email).toBe(false);
+    expect(transport.sendMail).not.toHaveBeenCalled();
+  });
 });
 
 describe('notifier — in-app delivery', () => {
