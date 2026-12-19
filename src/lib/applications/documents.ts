@@ -178,7 +178,7 @@ export function careerEntryDurationYears(
   if (!startDate) return undefined;
   const start = parseDateOnly(startDate);
   const end = endDate ? parseDateOnly(endDate) : now.getTime();
-  if (start === undefined || !Number.isFinite(end) || end < start) return undefined;
+  if (start === undefined || end === undefined || !Number.isFinite(end) || end < start) return undefined;
   return Math.max(0, (end - start) / (365.2425 * 24 * 60 * 60 * 1000));
 }
 
