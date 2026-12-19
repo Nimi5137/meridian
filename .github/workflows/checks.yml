@@ -26,6 +26,30 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run typecheck
+      - name: Check Cloud Run scanner smoke-test script syntax
+        run: node --check scripts/verify-clamav-gateway.mjs
+      - name: Check private CV parser verifier syntax
+        run: node --check scripts/verify-cv-parser.mjs
+      - name: Parse Cloud Run PowerShell deployment script
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            "$env:GITHUB_WORKSPACE/scripts/deploy-clamav-gateway.ps1",
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Error $_.Message }
+            exit 1
+          }
       - run: npm audit --audit-level=high
       - name: Build isolated CV parser container
         run: docker build --pull --file services/cv-parser/Dockerfile --tag meridian-cv-parser:test .
+      - name: Smoke-test parser container under a restricted runtime
+        run: node scripts/smoke-cv-parser-container.mjs meridian-cv-parser:test
+      - name: Build authenticated ClamAV gateway container
+        run: docker build --pull --file services/clamav-gateway/Dockerfile --tag meridian-clamav-gateway:test services/clamav-gateway
+      - name: Smoke-test gateway container with an isolated fake ClamAV sidecar
+        run: node scripts/smoke-clamav-gateway-container.mjs meridian-clamav-gateway:test

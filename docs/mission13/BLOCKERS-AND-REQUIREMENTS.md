@@ -41,11 +41,10 @@ included** — only environment-variable names and the required action.
   pricing/subscriptions or use real user data.
 
 ### 4. SMTP / email
-- **Status:** **NOT APPLICABLE — not implemented.** There is no email-sending
-  code in the repository.
-- **Human action (if email is required):** Implement an email-delivery
-  integration (this is a feature gap, not a Mission013 blocker to unblock).
-  Per Mission013 rules, no email integration was added.
+- **Code status:** Implemented. `src/lib/notifications/notifier.ts` sends notification email through Nodemailer when `SMTP_HOST` and `SMTP_FROM` are configured. Optional `SMTP_PORT`, `SMTP_USER` and `SMTP_PASSWORD` settings are documented in `.env.example`.
+- **Preference gate:** Email categories are disabled by default for accounts without a saved preference record. Users can opt in per category from Settings. The proactive in-app match alert also respects the match-alert preference.
+- **Live verification:** **NOT VERIFIED.** No staging SMTP delivery or mailbox receipt has been confirmed.
+- **Human action:** Configure SMTP only in the staging secret store, send a non-sensitive test to an operator-controlled test inbox, verify successful delivery and verify that disabled categories suppress email. Do not send test messages to real candidates.
 
 ### 5. Job-board connectors and ingestion
 - **Blocked check:** live read-only request against a public board endpoint;

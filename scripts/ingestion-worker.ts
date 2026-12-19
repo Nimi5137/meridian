@@ -27,6 +27,7 @@ import { buildRegistry, globalProviderRegistrations, type SourceRegistration } f
 import { getAdapter, resolveAdapterFetch } from '../src/lib/jobs/sources';
 import { aiForTask, type Adapter, type Task } from '../src/lib/ai/service';
 import { ensureCentralJobIntelligence, readCentralJobIntelligence } from '../src/lib/jobs/central-job-intelligence';
+import { resolveProactiveMatchingFlags, runProactiveMatching } from '../src/lib/jobs/proactive-matching';
 
 /**
  * CORRECTION ROUND 4 — production enrichment wiring.
@@ -166,6 +167,20 @@ export async function evaluateRecentlyDiscoveredJobs(
   return { checked: pendingJobs.length, ready, pending, failed, blocked };
 }
 
+async function runProactiveMatchingIfEnabled(db: SupabaseClient) {
+  const flags = resolveProactiveMatchingFlags(process.env);
+  if (!flags.enabled) return;
+  const result = await runProactiveMatching(db, {
+    dryRun: flags.dryRun,
+    limitUsers: 10,
+    limitJobsPerUser: 100,
+  });
+  console.log(
+    `Proactive matching ${flags.dryRun ? 'DRY RUN' : 'LIVE'}: ${result.claimed} claimed, ${result.matched} matched, ${result.qualified} qualified, ${flags.dryRun ? result.wouldNotify : result.notified} ${flags.dryRun ? 'would notify' : 'notified'}, ${result.failed} failed.`,
+  );
+}
+
+
 async function main() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -184,6 +199,7 @@ async function main() {
       limit: 15,
     });
     console.log(`Central job intelligence: ${central.ready}/${central.checked} ready, ${central.pending} pending, ${central.failed} failed, ${central.blocked} source-policy blocked`);
+    await runProactiveMatchingIfEnabled(db);
     return;
   }
 
@@ -192,6 +208,7 @@ async function main() {
     console.log(`Ingestion finished: ${result.processed} tasks, ${result.imported} records, ${result.failed} failed`);
     const central = await evaluateRecentlyDiscoveredJobs(db);
     console.log(`Central job intelligence: ${central.ready}/${central.checked} ready, ${central.pending} pending, ${central.failed} failed, ${central.blocked} source-policy blocked`);
+    await runProactiveMatchingIfEnabled(db);
     if (result.failed) process.exitCode = 1;
     return;
   }
@@ -329,6 +346,7 @@ async function main() {
   console.log(`Registry: ${accepted.length} accepted, ${rejected.length} rejected`);
   const central = await evaluateRecentlyDiscoveredJobs(db);
   console.log(`Central job intelligence: ${central.ready}/${central.checked} ready, ${central.pending} pending, ${central.failed} failed, ${central.blocked} source-policy blocked`);
+    await runProactiveMatchingIfEnabled(db);
   if (result.failed) process.exitCode = 1;
 }
 

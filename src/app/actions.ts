@@ -9,7 +9,8 @@ import {profileFields,type ProfileFormState} from '@/lib/cv/profile-form';
 import { z } from 'zod';
 import { hasAiAccess } from '@/lib/billing/access';
 import {passwordInput} from '@/lib/auth-credentials';
-import {appOrigin} from '@/lib/billing/config';
+import {appOrigin,billingConfigured} from '@/lib/billing/config';
+import {getLaunchBlockers,resolveLaunchControls} from '@/lib/launch/controls';
 import {scanCv} from '@/lib/cv/malware-scan';
 import {runAiTask,AiSpendCapError} from '@/lib/ai/task-runner';
 import {createDocumentVersion,loadProfileEvidence,parseDocumentClaims,EMPTY_CLAIMS,type DocumentClaims} from '@/lib/applications/documents';
@@ -19,6 +20,7 @@ const value = (f:FormData,k:string) => String(f.get(k) || '').trim();
 export async function authAction(form:FormData) {
  const mode=value(form,'mode'),email=value(form,'email');
  if(!['login','signup','forgot'].includes(mode))redirect('/login?error=Invalid%20request');
+ if(mode==='signup'){const launch=resolveLaunchControls(process.env);if(!launch.publicSignupsEnabled||getLaunchBlockers(launch,billingConfigured()).length>0)redirect('/signup?error=Public%20signups%20are%20currently%20closed');}
  if(!z.string().email().max(320).safeParse(email).success)redirect(`/${mode==='forgot'?'forgot':mode==='signup'?'signup':'login'}?error=Invalid%20email`);
  const db=await createClient();
  if(mode==='forgot'||mode==='signup'){
