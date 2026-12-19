@@ -1,17 +1,16 @@
 /**
  * Meridian AI spend quotas and alerts.
  *
- * Server-only. Tracks per-user AI spend against a configurable monthly cap
- * (default sized for the ~$5–15/user/month target) and emits alerts (log +
- * notification) when a user is approaching or exceeds the cap. Spend is read
- * from the config-stored cost estimates on `ai_usage_observations`.
+ * Server-only. Reads the database-managed spend policy and includes active
+ * reservations as well as completed provider usage. The database is the
+ * enforcement source of truth; this preflight is for UX and alerts.
  */
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { log } from '@/lib/logging';
 import { notifyUser } from '@/lib/notifications/notifier';
 
-/** Default monthly spend cap in USD. Tunable via AI_MONTHLY_SPEND_CAP_USD. */
+/** Default policy seed; the active cap is returned by the database. */
 export const DEFAULT_MONTHLY_CAP_USD = 15;
 
 /** Default alert threshold ratio (warn at 80% of cap). */
@@ -35,6 +34,7 @@ export interface QuotaStatus {
   warned: boolean;
 }
 
+/** Legacy environment parser retained for compatibility; it is not the enforced cap. */
 export function resolveMonthlyCapUsd(env: Record<string, string | undefined> = process.env): number {
   const raw = env.AI_MONTHLY_SPEND_CAP_USD;
   if (raw == null || raw.trim() === '') return DEFAULT_MONTHLY_CAP_USD;
@@ -47,18 +47,23 @@ export function resolveMonthlyCapUsd(env: Record<string, string | undefined> = p
 export async function getQuotaStatus(
   db: SupabaseClient,
   userId: string,
-  env: Record<string, string | undefined> = process.env,
 ): Promise<QuotaStatus> {
-  const cap = resolveMonthlyCapUsd(env);
-  const since = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString();
-  const { data, error } = await db.rpc('user_ai_spend_usd', { p_user_id: userId, p_since: since });
-  if (error || typeof data !== 'number' || !Number.isFinite(data) || data < 0) {
+  const now = new Date();
+  const since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
+  const { data, error } = await db.rpc('user_ai_quota_status', {
+    p_user_id: userId,
+    p_since: since,
+  });
+  if (error || !data || typeof data !== 'object') throw new AiQuotaUnavailableError();
+
+  const row = data as Record<string, unknown>;
+  const spent = Number(row.spent_usd);
+  const cap = Number(row.cap_usd);
+  if (!Number.isFinite(spent) || spent < 0 || !Number.isFinite(cap) || cap <= 0) {
     throw new AiQuotaUnavailableError();
   }
-  const spent = data;
-  const ratio = cap > 0 ? spent / cap : 0;
-  const warned = ratio >= DEFAULT_WARN_RATIO;
-  return { spentUsd: spent, capUsd: cap, ratio, exceeded: ratio >= 1, warned };
+  const ratio = spent / cap;
+  return { spentUsd: spent, capUsd: cap, ratio, exceeded: ratio >= 1, warned: ratio >= DEFAULT_WARN_RATIO };
 }
 
 let alertedKey = '';
@@ -71,9 +76,8 @@ let alertedKey = '';
 export async function checkAndAlertQuota(
   db: SupabaseClient,
   userId: string,
-  env: Record<string, string | undefined> = process.env,
 ): Promise<QuotaStatus> {
-  const status = await getQuotaStatus(db, userId, env);
+  const status = await getQuotaStatus(db, userId);
   const month = `${new Date().getFullYear()}-${new Date().getMonth()}`;
   const key = `${userId}:${month}`;
   if (key === alertedKey) return status;

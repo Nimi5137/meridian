@@ -83,6 +83,7 @@ describe('runAiTask (unstructured)', () => {
     expect(outcome.attempts).toBe(1);
     expect(m.generateWithFailover).toHaveBeenCalledWith(
       expect.anything(),
+      USER,
       'cv',
       { system: 's', prompt: 'p' },
       {},
@@ -121,7 +122,7 @@ describe('runAiTask (unstructured)', () => {
     expect(m.generateWithFailover).not.toHaveBeenCalled();
   });
 
-  it('does not throw on an access-check exception (failure-tolerant), but does not proceed', async () => {
+  it('fails closed on an access-check exception and does not proceed', async () => {
     m.hasAiAccess.mockRejectedValue(new Error('billing down'));
     await expect(runAiTask(dbWith(), USER, 'cv', { system: 's', prompt: 'p' })).rejects.toThrow(
       'AI access is not available',
@@ -186,6 +187,7 @@ describe('runAiStructuredTask', () => {
     expect(outcome.aiUsed).toBe(true);
     expect(m.generateStructuredWithFailover).toHaveBeenCalledWith(
       expect.anything(),
+      USER,
       'matching',
       { system: 's', prompt: 'p' },
       SCHEMA,

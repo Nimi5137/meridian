@@ -7,9 +7,8 @@
  * {@link runAiTask} instead of reaching for `aiForTask` + `trackedAdapter`
  * directly. This gives every task, uniformly:
  *
- *  - Access control: the billing AI-entitlement check runs first and is
- *    failure-tolerant (a broken billing check never blocks a deterministic
- *    fallback path).
+ *  - Access control: the billing AI-entitlement check runs before provider
+ *    work and fails closed if access cannot be verified.
  *  - Spend-cap enforcement: the user's monthly AI spend is checked against the
  *    configurable cap BEFORE the task runs, so over-cap users get a clear
  *    error rather than silently accruing cost.
@@ -92,7 +91,7 @@ export class AiSpendCapError extends Error {
 }
 
 export interface RunAiTaskOptions extends FailoverOptions {
-  /** Skip the spend-cap pre-check (e.g. for tasks that must always run). */
+  /** Skip only the preflight read; the database reservation still enforces the cap. */
   skipSpendCapCheck?: boolean;
   /** Skip the billing access check (for tasks gated elsewhere). */
   skipAccessCheck?: boolean;
@@ -167,7 +166,7 @@ export async function runAiTask(
   if (quota.exceeded) throw new AiSpendCapError(quota);
 
   if (!options.skipAccessCheck) {
-    // Failure-tolerant: a broken billing check never blocks the task.
+    // Fail closed: an unavailable entitlement check must not authorize provider work.
     let access = false;
     try {
       access = await hasAiAccess(db, userId);
@@ -184,7 +183,7 @@ export async function runAiTask(
   const taskId = await beginAiTaskLifecycle(db, task, request.prompt ?? '');
   let result: FailoverResult;
   try {
-    result = await generateWithFailover(db, task, request, options);
+    result = await generateWithFailover(db, userId, task, request, options);
   } catch (error) {
     await finishAiTaskLifecycle(db, taskId, false, null, null, null, error instanceof Error ? error.message : 'AI task failed.');
     if (error instanceof AiTaskError) throw error;
@@ -247,7 +246,7 @@ export async function runAiStructuredTask<T>(
   const taskId = await beginAiTaskLifecycle(db, task, request.prompt ?? '');
   let parsed: { value: T; result: FailoverResult };
   try {
-    parsed = await generateStructuredWithFailover(db, task, request, schema, options);
+    parsed = await generateStructuredWithFailover(db, userId, task, request, schema, options);
   } catch (error) {
     await finishAiTaskLifecycle(db, taskId, false, null, null, null, error instanceof Error ? error.message : 'AI structured task failed.');
     throw new AiTaskError(
