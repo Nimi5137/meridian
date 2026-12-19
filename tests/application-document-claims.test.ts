@@ -120,6 +120,13 @@ describe('confirmed career-entry duration', () => {
     expect(years).toBeCloseTo(1, 2);
   });
 
+  it('does not accept normalized invalid calendar dates or timestamp-shaped values', () => {
+    expect(careerEntryDurationYears('2024-02-31', '2025-02-28')).toBeUndefined();
+    expect(careerEntryDurationYears('2023-02-29', '2024-02-29')).toBeUndefined();
+    expect(careerEntryDurationYears('2024-01-01T12:00:00Z', '2025-01-01')).toBeUndefined();
+    expect(careerEntryDurationYears('2024-02-29', '2025-02-28')).toBeCloseTo(1, 2);
+  });
+
   it('does not manufacture a duration from invalid or reversed dates', () => {
     expect(careerEntryDurationYears(undefined, '2024-01-01')).toBeUndefined();
     expect(careerEntryDurationYears('not-a-date', '2024-01-01')).toBeUndefined();
