@@ -58,6 +58,7 @@ const DEFAULT_PRICING: Record<string, Pricing> = {
   'openai/gpt-5-mini': { inputUsdPerMillion: 0.4, outputUsdPerMillion: 2 },
   'google/gemini-2.5-flash': { inputUsdPerMillion: 0.3, outputUsdPerMillion: 2.5 },
   'groq/groq-dev-fallback': { inputUsdPerMillion: 0.5, outputUsdPerMillion: 3 },
+  'groq/openai/gpt-oss-20b': { inputUsdPerMillion: 0.17, outputUsdPerMillion: 0.36 },
 };
 
 const tierEnvKeys = {
