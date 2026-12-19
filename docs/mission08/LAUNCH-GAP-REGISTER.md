@@ -87,7 +87,9 @@ This update supersedes older status statements below where they conflict. The or
 - **Technical impact:** The in-app notification RPC and Nodemailer SMTP sender
   exist; Settings now exposes per-category opt-in controls. Proactive match
   alerts require an explicit saved opt-in, resolve only a confirmed Supabase Auth
-  email, and gate email on creation of a new idempotent notification row.
+  email, and gate email on creation of a new idempotent notification row. An
+  owner-scoped Activity center now lists the latest 50 notifications and supports
+  marking one or all of the signed-in user's items as read.
   Live SMTP delivery, durable email-outbox/retry state, reminder/digest scheduling,
   quiet hours/timezone, delivery-state observability, and bounce/complaint handling
   are not verified or complete.
