@@ -11,12 +11,17 @@ This status is based on live read-only Railway and Supabase checks performed on 
 ### Railway staging
 
 - **Project:** `Meridian Staging`, environment `staging` (project ID `76462173-0263-4145-a9e3-9627e7e1db29`, environment ID `841cf809-f886-4e2e-855f-315294af9374`).
-- **Web:** latest deployment `f6386238-aa2b-48f3-b46c-006e8f13d714` is `SUCCESS`, serving `https://meridian-web-staging.up.railway.app`, but is pinned to commit `d822e40830c0b90aa1214cf44105bba5e1e5c6f5` from the audit branch. It is not yet running the latest integrated code.
-- **Worker:** latest deployment `530fdd35-afea-47a2-aeed-d27ade0298b4` is `SUCCESS`, scheduled every 15 minutes, also pinned to commit `d822e40830c0b90aa1214cf44105bba5e1e5c6f5`.
-- **CV parser:** latest deployment `e72b3769-4c4f-4efa-be01-8804b789e2a8` is `SUCCESS`, built from commit `28885330c974246b33135a90a7acae4b7ae437b7` on the audit branch. A Railway verifier proved the private TCP service is reachable and rejects an unauthenticated request. A valid-token parse request and the full upload-to-review flow have not yet been verified.
-- **ClamAV:** a Railway service exists but has no live deployment. Its previous `clamav/clamav:1.4.7` deployment is removed. Do not try to run it on the existing 1 GB Railway resource allocation.
+- **Web:** latest deployment `f6386238-aa2b-48f3-b46c-006e8f13d714` is `SUCCESS`, serving `https://meridian-web-staging.up.railway.app`, but is pinned to commit `d822e40830c0b90aa1214cf44105bba5e1e5c6f5` from the audit branch. Railway verified HTTP 200 on the homepage and browser checks for public login/signup plus unauthenticated redirects from `/profile`, `/opportunities`, `/applications` and `/settings`. It is not yet running the latest integrated code.
+- **Worker:** latest deployment `530fdd35-afea-47a2-aeed-d27ade0298b4` is `SUCCESS`, scheduled every 15 minutes, also pinned to commit `d822e40830c0b90aa1214cf44105bba5e1e5c6f5`. Runtime logs show the worker completes without processing errors, but central job intelligence reports `0/0` ready and makes zero provider calls.
+- **CV parser:** latest deployment `e72b3769-4c4f-4efa-be01-8804b789e2a8` is `SUCCESS`, built from commit `28885330c974246b33135a90a7acae4b7ae437b7` on the audit branch. Railway verifiers proved the private TCP service rejects an unauthenticated request and successfully extracts text from a synthetic PDF when called with its valid service token. A DOCX parse and the full upload-to-review flow remain unverified.
+- **ClamAV:** a Railway service exists but has no live deployment. Its previous `clamav/clamav:1.4.7` deployment is removed. The current web service has legacy `CV_SCANNER_HOST`/`CV_SCANNER_PORT` variables but no `CV_SCANNER_URL`/`CV_SCANNER_TOKEN`; the current scanner client requires the authenticated HTTPS gateway and fails closed without it. Do not try to run ClamAV on the existing 1 GB Railway resource allocation.
 - **Web smoke test:** Railway verified the web homepage returns HTTP 200. Earlier deployment verifiers also passed public login/signup and private-route guards; a repeat check on the current web deployment is still active.
 - **Staged configuration:** Railway reports no staged changes. Web and worker are pinned to an older commit; parser follows the audit branch. Align their source revisions only after the application code and database migrations are ready together.
+
+### Job-discovery staging data
+
+- The staging database currently contains 45 jobs, all marked `ACTIVE_UNVERIFIED`, all from source `jobtech_stream`; there are 45 enrichments, 50 source links, and one successful ingestion task. No job is currently eligible for proactive matching because the source/job verification gate has not promoted any listing to `ACTIVE_VERIFIED`.
+- The worker is scheduled, but its `0/0` central-intelligence result is expected with this data state. Source-policy approval and a controlled verification pass are required before proactive matching can produce real results. Do not weaken the verification gate just to create matches.
 
 ### Supabase staging
 
