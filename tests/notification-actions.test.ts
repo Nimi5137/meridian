@@ -67,8 +67,8 @@ describe('notification read actions', () => {
 
   it('does not report success when the database update fails', async () => {
     const error = { message: 'database unavailable' };
-    const eq = vi.fn().mockReturnValue({ error });
-    const update = vi.fn().mockReturnValue({ eq });
+    const query = { eq: vi.fn().mockReturnThis(), error };
+    const update = vi.fn().mockReturnValue(query);
     const db = { from: vi.fn(() => ({ update })) };
     mocks.requireUser.mockResolvedValue({ db, user: { id: USER_ID } });
     const form = new FormData();
