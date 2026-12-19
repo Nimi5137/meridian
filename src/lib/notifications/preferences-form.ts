@@ -2,13 +2,16 @@ import type { NotificationPreferences } from './notifier';
 
 /**
  * Convert an HTML checkbox form into a complete preference object.
- * Only the browser's canonical checked value ("on") enables a preference;
- * missing, repeated, or unexpected values are treated as disabled.
+ * Only one canonical checked value ("on") enables a preference; missing,
+ * repeated, or unexpected values are treated as disabled.
  */
 export function notificationPreferencesFromFormData(
-  formData: Pick<FormData, 'get'>,
+  formData: Pick<FormData, 'getAll'>,
 ): NotificationPreferences {
-  const isChecked = (name: keyof NotificationPreferences) => formData.get(name) === 'on';
+  const isChecked = (name: keyof NotificationPreferences) => {
+    const values = formData.getAll(name);
+    return values.length === 1 && values[0] === 'on';
+  };
 
   return {
     match_alerts: isChecked('match_alerts'),
