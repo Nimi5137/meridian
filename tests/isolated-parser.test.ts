@@ -15,4 +15,9 @@ describe('isolated parser private TCP protocol',()=>{
  it('extracts a synthetic DOCX through the authenticated separate parser process',async()=>{const endpoint=await launch();expect(await extractIsolated(await makeDoc(),'docx',endpoint.host,endpoint.port,endpoint.token)).toBe('Synthetic resume for parser service');});
  it('fails closed for invalid documents, bad tokens, unsupported types and unavailable service',async()=>{const endpoint=await launch();await expect(extractIsolated(Buffer.from('not pdf'),'pdf',endpoint.host,endpoint.port,endpoint.token)).rejects.toThrow();await expect(extractIsolated(Buffer.from('test'),'pdf',endpoint.host,endpoint.port,'x'.repeat(43))).rejects.toThrow();await expect(extractIsolated(Buffer.from('test'),'exe',endpoint.host,endpoint.port,endpoint.token)).rejects.toThrow();await expect(extractIsolated(Buffer.from('test'),'pdf',endpoint.host,1,endpoint.token)).rejects.toThrow();});
  it('rejects missing or undersized service credentials before connecting',async()=>{await expect(extractIsolated(Buffer.from('test'),'pdf',HOST,8081,'')).rejects.toThrow();await expect(extractIsolated(Buffer.from('test'),'pdf',HOST,70000,TOKEN)).rejects.toThrow();});
+  it('rejects public DNS names and public IPs before connecting', async () => {
+    await expect(extractIsolated(Buffer.from('test'), 'pdf', 'parser.example.com', 8081, TOKEN)).rejects.toThrow();
+    await expect(extractIsolated(Buffer.from('test'), 'pdf', '8.8.8.8', 8081, TOKEN)).rejects.toThrow();
+  });
+
 });

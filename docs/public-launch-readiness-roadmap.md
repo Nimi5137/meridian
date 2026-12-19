@@ -150,7 +150,8 @@ Work:
 - Add source freshness and provenance to every job; deduplicate cross-source listings and preserve canonical employer/apply URL.
 - Validate job status, expiry, location, employment type, salary currency/period, work authorisation and application method.
 - Backfill central intelligence through workers, not user page views.
-- Move opportunity filters, sort and pagination to indexed database queries; never load the whole active catalogue to render a page.
+- [x] Move opportunity filters, sort, category counts and pagination to a database RPC; the application now fetches only the requested 12-card page and shared job intelligence for those IDs.
+- [ ] Apply the pagination/match-integrity migration on isolated staging, validate RPC performance with realistic inventory volumes, RLS behaviour and the manual/proactive match write paths. This migration has not been applied.
 - Persist user-job matches and explainability snapshots; version scoring rules and profile revision.
 - Trigger incremental re-scoring when profile facts or job facts change.
 - Separate hard eligibility gates from weighted preferences. Show satisfied, missing, uncertain and contradicted evidence.
@@ -411,7 +412,9 @@ Do not optimise only for number of jobs or generated documents. Optimise for rel
 - [x] Add version-guarded explicit confirmation for core and structured profile fields; preserve the original source while recording user acceptance.
 - [x] Connect the current Career Agent language proposal to a dedicated `conversation_proposal` acceptance RPC; existing non-empty unreviewed language sections cannot be silently promoted.
 - [ ] Apply the migration chain to staging only and test authenticated writes, provenance tampering, profile rendering and matching end-to-end.
-- [ ] Expand CV import from five scalar fields to structured career facts and per-item review.
+- [x] Implement structured CV career-entry proposals for experience, education, projects, certifications, volunteering, awards and publications; quoted evidence must be present in isolated-parser text, and each entry is separately approved before storage. Legacy scalar-only imports remain reviewable.
+- [ ] Extend CV extraction/review to structured languages and licences, beyond scalar skills and career-entry categories.
+- [ ] Apply the new structured-import migration on isolated staging and run the profile-import/RLS/provenance smoke test; the migration has not been applied.
 
 
 ### Additional Phase 1 work — 14 December 2026
@@ -455,3 +458,110 @@ Do not optimise only for number of jobs or generated documents. Optimise for rel
 A focused follow-up branch, `feature/atomic-ai-spend-reservations-2026-12-15`, adds a database-enforced spend reservation before each provider attempt. It uses the same `active_ai_models` pricing registry as the failover gateway, serializes per-user cap checks with an advisory transaction lock, counts active reservations in the monthly cap, bounds input/output token estimates, and retains failed-provider reservations for a short expiry window. The new server-only RPCs require the service role; the legacy authenticated completion path charges the full maximum reservation so caller-supplied zero-token values cannot release budget for free. Quota status reads the database-managed policy rather than an environment-only cap.
 
 The migration passed a rollback-only staging SQL transaction covering reservation, successful settlement, failed-attempt retention, legacy zero-token forgery, and over-cap rejection. No migration or test data from that transaction was retained. CI and review are still required; this branch is not deployed.
+
+## Proactive matching and launch gates (15 Dec 2026)
+
+A focused follow-up branch adds a durable per-user matching cursor with lease-token fencing, bounded keyset pagination over active verified jobs, and a scheduled worker path. It reuses shared job-level intelligence and the deterministic eligibility engine against candidate-confirmed profile evidence; candidate profile data is not sent to an AI provider. Only complete, high-confidence qualified matches above the configured fit threshold produce an idempotent in-app match alert, and alerts respect the user's `match_alerts` preference. Partial preference updates now preserve the other saved choices.
+
+The worker is disabled by default. Enabling requires `PROACTIVE_MATCHING_ENABLED=1`; live writes and notifications additionally require `PROACTIVE_MATCHING_DRY_RUN=0`. The default dry-run computes and reports potential matches without writing matches, notifying users or advancing cursors. Each scheduled pass is capped at 10 users and 100 jobs per user. The new migration passed a rollback-only staging SQL test for cursor claiming, keyset retrieval, lease fencing, opt-out enforcement and authenticated privilege denial. No migration or worker change has been deployed.
+
+## Billing and public launch controls (15 Dec 2026)
+
+A follow-up branch adds a two-key public launch gate. New account creation is closed unless both `PUBLIC_LAUNCH_ENABLED=1` and `PUBLIC_SIGNUPS_ENABLED=1` are explicitly set. The admin readiness page reports the launch switches without revealing secrets and blocks the go/no-go state if billing enforcement or Stripe configuration is missing, or if AI autopilot / unapproved external submission is enabled. Stripe becomes a required readiness dependency when the public launch master switch is on.
+
+Paid AI access now requires a configured Stripe price, an active/trialing subscription, and a future `current_period_end`; missing or expired billing periods fail closed. Existing Stripe webhook idempotency, customer ownership checks, checkout reservations and user-scoped billing reads remain in place. Plan-specific feature quotas still require the final product pricing/entitlement matrix; no plan limits or prices were invented in this change.
+
+
+## Signup boundary and operational release gates — 18 December 2026
+
+### Signup enforcement
+
+The Meridian signup server action checks the public launch switches, but that is not an authentication boundary: clients can call Supabase Auth directly, including OAuth account-creation flows. Public v1 therefore requires the Supabase **Before User Created** Auth Hook.
+
+The application endpoint is:
+
+`POST https://<staging-or-production-host>/api/auth/before-user-created`
+
+Configure it in the Supabase Dashboard under **Authentication → Hooks → Before User Created** as an HTTP hook. Generate the hook signing secret in Supabase and store the exact same secret in the application secret store as `SUPABASE_BEFORE_USER_CREATED_HOOK_SECRET`. Never commit or paste the secret into issues or chat. The route verifies the Standard Webhooks signature, rejects stale or invalid signatures, streams and caps request bodies at Supabase's documented 20 KiB HTTP-hook limit, validates the required `metadata` and `user` event objects, and returns a Supabase-compatible error object when signup must be denied. It checks both public launch switches and all launch blockers. The same Auth hook covers direct email/password creation and OAuth-created accounts.
+
+After configuring the hook, make a direct Supabase Auth signup attempt while public signups are closed and confirm that no user is created. Only after that negative test passes, set `SUPABASE_AUTH_SIGNUP_HOOK_VERIFIED=true` in the application environment. The flag is an operator attestation; it does not remotely inspect the Supabase Dashboard configuration.
+
+### Public launch gate
+
+The public signup gate now checks:
+- Both public launch switches, with signups remaining closed by default.
+- Presence of the required Supabase, Stripe, job-ingestion, CV-scanner and CV-parser configuration.
+- At least one configured AI provider with a valid model name.
+- AI billing enforcement and complete Stripe checkout/webhook configuration.
+- The Supabase Before User Created hook secret and its explicit verification attestation.
+- An explicit operational verification attestation covering staging end-to-end checks for Supabase Auth, AI provider usage, Stripe checkout/portal/webhooks, an approved job-source ingestion run, and clean/infected/unavailable CV scanning plus parser success/failure paths.
+- Human approval boundaries: autopilot and unapproved external application submission must remain off; live proactive matching remains blocked until plan-level entitlements are enforced.
+
+Set `PUBLIC_LAUNCH_OPERATIONAL_CHECKS_VERIFIED=true` only after each operational check above has passed on isolated staging and the evidence has been recorded. This is intentionally a manual release attestation, not a claim that checking environment-variable presence proves service health. Keep it false until that work is complete.
+
+The admin readiness page displays the hook and operational attestation state. Missing required configuration or missing attestation keeps the public signup gate closed. Turning on the environment switches alone is not sufficient.
+
+### Required manual staging setup
+
+These steps require an authorized Supabase/Vercel operator and are not performed by code changes:
+1. Deploy the application route to the isolated staging application.
+2. Configure Supabase Auth → Hooks → Before User Created with the staging route URL and a newly generated signing secret.
+3. Store the same hook secret in the staging application environment.
+4. Test that direct Supabase Auth signup is rejected while public signups are closed; verify that no auth user was created.
+5. Verify the complete staging integration checklist above before setting either verification attestation.
+6. Keep production hook configuration and production launch switches untouched until a separately approved release.
+
+References: [Supabase Before User Created Hook](https://supabase.com/docs/guides/auth/auth-hooks/before-user-created-hook) and [Supabase Auth Hooks](https://supabase.com/docs/guides/auth/auth-hooks).
+
+
+## Structured CV career-entry review — 18 December 2026
+
+A focused implementation branch, `feature/structured-cv-entry-review-2026-12-18`, extends CV extraction from five scalar fields to bounded structured career-entry proposals for work experience, education, projects, certifications, volunteering, awards and publications. Each proposed entry carries a verbatim evidence excerpt. The server checks that excerpt against the text produced by the isolated parser and excludes entries whose quotation is absent. The review page shows the current profile context, extracted entry details and supporting quotation; the candidate can select individual scalar fields and individual career entries.
+
+The new version-guarded `apply_profile_import_with_entries` RPC uses indices into the server-stored import payload rather than accepting candidate-submitted career-entry values. It inserts only owner-scoped entries, preserves existing duplicate facts, records `cv_import` provenance and the source excerpt, and labels acceptance as user-confirmed rather than independently verified. Scalar selections and structured entries use one transaction. Regression coverage includes evidence filtering, date/length bounds, legacy scalar-only import compatibility, selection validation and an isolated rollback-only SQL staging test for ownership, version conflicts and provenance.
+
+This is code-level implementation only. The migration is not applied to staging or production, and no live CVs or provider calls were used. The remaining Phase 2 work includes structured language and licence extraction/review, broader corpus precision/recall evaluation, and staging validation.
+
+
+## Database-paginated opportunity feed — 18 December 2026
+
+A dedicated code branch, `feature/db-paginated-opportunity-feed-2026-12-18`, replaces the opportunities page's full-inventory application-memory load and per-job in-request scoring with an authenticated PostgreSQL RPC. PostgreSQL applies the existing filters, fit/date sort, saved/applied/eligibility category precedence and all seven category counts in one call, then returns only the requested page. The application hydrates the selected job cards and shared central job intelligence for those IDs only.
+
+The same additive migration closes a match-integrity gap: authenticated users can no longer insert/update their own `job_matches` rows or manufacture fit assessments. Existing rows default to `legacy_unverified`; only server-side matching paths tag new rows as `server`. A fit score is exposed only when the assessment still matches the candidate profile revision, listing snapshot hash, source verification timestamp and current central job-analysis content hash. Runtime Zod validation rejects malformed or stale score payloads. The same strict freshness helper is used by both the Career Agent workspace and its conversation context, so those surfaces cannot present a legacy or unverified score that the opportunity feed would hide. Manual matching writes through the server-only client; the scheduled worker uses its service-role client. Saved and applied states remain distinct, and the feed explicitly labels source verification status.
+
+Regression coverage checks SQL permissions and freshness invariants, pagination, category counts/precedence, malformed assessment rejection, the page's bounded data access and opportunity lifecycle labels. This remains code-level work: the new SQL migration is **not applied to staging or production**, the full RPC has not yet been exercised against a live Supabase project, and realistic-volume query plans/performance remain to be verified.
+
+
+## Central requirement coverage gate — 18 December 2026
+
+A follow-up hardening branch, `fix/central-fit-coverage-gate-2026-12-18`, closes a consistency gap across the personalized opportunity feed, Job Detail and Career Agent surfaces. A personal score is now considered valid only when the shared central analysis contains at least one extracted requirement, its extraction confidence is at least 0.85, and the stored assessment metadata matches the current central analysis hash, requirement count and confidence. The runtime validator rejects an empty requirement result, insufficient central coverage, missing metadata and result sets containing fewer requirement assessments than the shared extraction. Extra deterministic candidate constraints (for example work authorisation) remain permitted.
+
+The database feed uses explicit `CASE` guards before JSON array lengths and numeric conversions, and checks that the current job-enrichment requirement count and confidence exactly match the server-stored personal assessment metadata. The shared runtime validator applies the same threshold to the Career Agent, Job Detail and feed application code. Regression tests cover empty requirements, inadequate confidence, mismatched source metadata and incomplete requirement evidence.
+
+Code only. No hosted database changes or migrations have been applied. The original opportunity-feed migration remains pending isolated-staging execution and live RPC/RLS/performance verification.
+
+
+## Notification preference controls — 19 December 2026
+
+A code-only implementation on `feature/notification-preferences-controls-2026-12-19` adds a per-user notification-preference section to Settings. It saves the complete preference set through the authenticated session client, so unchecked checkboxes are persisted as disabled. Accounts without a preference row now default to no email categories enabled; this prevents an implicit email opt-in. The proactive in-app match alert continues to respect the explicit match-alert choice, while other in-app notices retain their existing event policy. Optional SMTP configuration is documented in `.env.example`, and the Mission013 blocker document now reflects that a Nodemailer sender already exists.
+
+This does **not** close M011 or the C3 launch gate. No staging email delivery has been verified, no scheduling/digest cadence or quiet hours/timezone controls are implemented, and delivery/bounce/complaint handling is not operationally verified. Email remains disabled unless an individual user explicitly enables a category, and no real email has been sent as part of this code change. The staging runbook now requires preference persistence, opt-out, missing-preference suppression, deduplication and controlled-inbox delivery checks.
+
+
+## SMTP launch readiness gate — 19 December 2026
+
+The admin readiness centre now reports SMTP email configuration without displaying credentials. A configured host and sender are required when the public-launch master switch is enabled; an explicitly supplied port must be a valid TCP port, and optional SMTP username/password credentials must be paired. Sender values containing CR/LF are rejected. The readiness result deliberately remains `configured; unverified`: no network connection or email is attempted by the readiness page. The sender also rejects malformed host/from/port settings and partial credentials at runtime, applies finite connection/greeting/socket timeouts, requires TLS 1.2 or newer, and closes its per-message transport after both successful and failed sends. These settings are covered by mocked-transport tests only. Public launch remains blocked until SMTP is configured and the controlled-inbox, consent and delivery checks in the M013 runbook are completed and attested.
+
+
+## Proactive notification delivery hardening — 19 December 2026
+
+The proactive matcher resolves delivery addresses only from Supabase Auth and only when `email_confirmed_at` is present; candidate-entered profile email is never used. A missing notification-preference row does not qualify as consent for proactive match alerts. The service-role worker persists notification rows through its server-side persistence path, preserving the existing unique `(user_id, dedup_key)` idempotency boundary. The notifier attempts email only after a new notification row is confirmed, so repeated event delivery cannot send a second email. Tests cover confirmed/unconfirmed/malformed email lookup, explicit consent, duplicate-key suppression, service-role persistence and failed persistence.
+
+This is code-only verification. No staging inbox was used and no email was sent. SMTP delivery remains best-effort: because there is no durable email outbox/delivery-state schema, a transient SMTP failure is not automatically retried. That retry/observability gap remains a launch blocker and requires a separately approved database change before treating email as production-grade.
+
+
+## In-app Activity center — 19 December 2026
+
+A signed-in Activity page now lists the latest 50 notification records, identifies each event category, displays read/unread state, and allows one or all of the signed-in user's unread items to be marked as read. The page explicitly filters reads by the authenticated user ID; individual and bulk mutations also include that owner ID in their update filters, in addition to the database's RLS policy. The desktop and mobile workspace navigation both include Activity. Unit tests cover the mutation filters, malformed IDs and database failures.
+
+This remains code-only evidence. The two-user browser acceptance check in the M013 runbook has not been performed on staging. It does not resolve missing scheduler activation, durable email outbox/retry, live SMTP delivery, quiet hours/timezone or bounce/complaint handling.

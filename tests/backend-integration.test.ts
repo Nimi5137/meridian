@@ -184,11 +184,15 @@ describe('notifications', () => {
     expect(result.inApp).toBe(true);
     expect(result.email).toBe(false);
   });
-  it('defaults preferences to enabled when no row exists', async () => {
+  it('defaults every email category to disabled when no row exists', async () => {
     const db = dbWithRpc({}, { data: null, error: null });
     const prefs = await getNotificationPreferences(db, UID);
-    expect(prefs.match_alerts).toBe(true);
-    expect(prefs.security_alerts).toBe(true);
+    expect(prefs).toEqual({
+      match_alerts: false,
+      subscription_reminders: false,
+      security_alerts: false,
+      application_updates: false,
+    });
   });
 });
 
