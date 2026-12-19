@@ -55,3 +55,55 @@ describe('private parser host policy', () => {
       .find((item) => item.name === 'CV parser service')?.missing).toContain('CV_PARSER_HOST');
   });
 });
+
+
+describe('SMTP email readiness configuration', () => {
+  it('marks SMTP as a public-launch dependency but does not require it while launch is closed', () => {
+    const local = readiness({}).find((item) => item.name === 'SMTP email delivery');
+    const launch = readiness({ PUBLIC_LAUNCH_ENABLED: '1' }).find((item) => item.name === 'SMTP email delivery');
+
+    expect(local?.required).toBe(false);
+    expect(launch?.required).toBe(true);
+    expect(launch?.state).toBe('not configured');
+    expect(launch?.missing).toContain('SMTP_HOST');
+    expect(launch?.missing).toContain('SMTP_FROM');
+  });
+
+  it('accepts host/from with the default port and no SMTP authentication', () => {
+    const item = readiness({
+      SMTP_HOST: 'smtp.example.org',
+      SMTP_FROM: 'Meridian <noreply@example.org>',
+    }).find((entry) => entry.name === 'SMTP email delivery');
+
+    expect(item?.state).toBe('configured; unverified');
+    expect(item?.missing).toEqual([]);
+  });
+
+  it('rejects invalid ports, incomplete credentials and sender header injection', () => {
+    const item = readiness({
+      SMTP_HOST: 'smtp.example.org',
+      SMTP_FROM: 'noreply@example.org' + String.fromCharCode(13, 10) + 'Bcc: attacker@example.org',
+      SMTP_PORT: '70000',
+      SMTP_USER: 'smtp-user',
+      SMTP_PASSWORD: '   ',
+    }).find((entry) => entry.name === 'SMTP email delivery');
+
+    expect(item?.state).toBe('not configured');
+    expect(item?.missing).toContain('SMTP_PORT');
+    expect(item?.missing).toContain('SMTP_PASSWORD');
+    expect(item?.missing).toContain('SMTP_FROM');
+  });
+
+  it('never exposes SMTP credentials in readiness output', () => {
+    const output = JSON.stringify(readiness({
+      SMTP_HOST: 'smtp.example.org',
+      SMTP_FROM: 'noreply@example.org',
+      SMTP_USER: 'private-smtp-user',
+      SMTP_PASSWORD: 'private-smtp-password',
+    }));
+
+    expect(output).not.toContain('private-smtp-user');
+    expect(output).not.toContain('private-smtp-password');
+    expect(output).toContain('configured; unverified');
+  });
+});
