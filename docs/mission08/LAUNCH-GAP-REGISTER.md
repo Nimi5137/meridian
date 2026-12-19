@@ -29,6 +29,7 @@ This update supersedes older status statements below where they conflict. The or
 - **Profile persistence:** a live staging test exposed and then verified the repair of a missing value in `save_profile_sections`; normalized languages, work authorization and employment preferences now save successfully.
 - **Ingestion persistence:** live staging tests exposed and verified fixes for timestamp cast precedence, boolean casting and the `job_id` enrichment variable collision. The lease-fenced batch, provenance and enrichment paths now pass rollback-only SQL tests.
 - **CV Storage bypass:** resolved for new writes. Authenticated direct inserts into the private CV bucket are denied; the server action now uses its server-only service-role client only after a clean malware-scan verdict. Scanner/parser deployment remains a separate blocker.
+- **M014 / H8 — account export code:** the bounded owner-scoped `/account/export` route now includes normalized profile data, career/application records, agent conversations, notifications, AI task/usage records, billing metadata and user-scoped logs. OAuth token ciphertext and pending OAuth authorization material are explicitly excluded. PR #64 passed full CI. Live staging export/erasure verification, retention policy and legal/privacy review remain open; this is not a claim of completed GDPR compliance.
 - **Automated CI:** latest main CI passed lint, all 2,138 tests (132 files), production build, TypeScript typecheck, and npm audit.
 
 ### Remaining launch blockers
