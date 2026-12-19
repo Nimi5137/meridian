@@ -129,6 +129,22 @@ describe('generateDocument — versioned document store wiring', () => {
     expect(call.claims.authorizations).toEqual(['DE']);
   });
 
+  it('normalizes legacy language-code strings before creating claims', async () => {
+    m.loadProfileEvidence.mockResolvedValue({
+      skills: ['Python'],
+      licenses: [],
+      languages: ['en'],
+      workAuthorizations: ['DE'],
+      experience: [],
+      education: [],
+    });
+
+    await expect(generateDocument(formWith(APP_ID, 'cv'))).rejects.toThrow(/REDIRECT.*saved=1/);
+
+    const call = m.createDocumentVersion.mock.calls[0][1];
+    expect(call.claims.languages).toEqual([{ code: 'en', level: 'unknown' }]);
+  });
+
   it('does not save a generated document when structured claims fail validation', async () => {
     m.parseDocumentClaims.mockImplementation(() => {
       throw new Error('Document claims are invalid.');
