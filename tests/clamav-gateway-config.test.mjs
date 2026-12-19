@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 
 const service = readFileSync(new URL('../cloudrun/clamav/service.yaml', import.meta.url), 'utf8');
 const deployScript = readFileSync(new URL('../scripts/deploy-clamav-gateway.ps1', import.meta.url), 'utf8');
+const gateway = readFileSync(new URL('../services/clamav-gateway/server.mjs', import.meta.url), 'utf8');
 
 describe('Cloud Run ClamAV deployment configuration', () => {
   it('pins the supported 1.4 LTS image and binds ClamAV on the private sidecar network without publishing its port', () => {
