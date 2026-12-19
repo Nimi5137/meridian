@@ -1,8 +1,16 @@
 import {describe,it,expect,vi} from 'vitest';
 import {z} from 'zod';
 vi.mock('server-only',()=>({}));
-import {HttpAdapter,resolveConfig,generateStructured} from '../src/lib/ai/service';
+import {HttpAdapter,resolveConfig,generateStructured,isAiTaskDisabled} from '../src/lib/ai/service';
 describe('AI gateway',()=>{
+ it('recognizes explicit disabled task providers without treating them as provider names',()=>{
+  const env={AI_DEFAULT_PROVIDER:'groq',AI_EXTRACTION_PROVIDER:'disabled'};
+  expect(isAiTaskDisabled('extraction',env)).toBe(true);
+  expect(isAiTaskDisabled('cv',env)).toBe(false);
+  expect(()=>resolveConfig('extraction',env)).toThrow('AI task extraction is disabled');
+  expect(isAiTaskDisabled('matching',{AI_DEFAULT_PROVIDER:'disabled'})).toBe(true);
+  expect(isAiTaskDisabled('matching',{AI_DEFAULT_PROVIDER:'groq'})).toBe(false);
+ });
  it('routes task overrides and fails closed on missing credentials',()=>{expect(resolveConfig('cv',{AI_DEFAULT_PROVIDER:'groq',AI_CV_PROVIDER:'openai',OPENAI_API_KEY:'test',OPENAI_MODEL:'m'})).toEqual({provider:'openai',model:'m',key:'test'});expect(()=>resolveConfig('cv',{})).toThrow('not configured');});
  it.each(['groq','openai','anthropic','google'] as const)('sends to %s and extracts response',async(provider)=>{const body=provider==='anthropic'?{stop_reason:'end_turn',content:[{type:'text',text:'hello'}],usage:{input_tokens:2,output_tokens:1}}:provider==='google'?{candidates:[{finishReason:'STOP',content:{parts:[{text:'hello'}]}}],usageMetadata:{promptTokenCount:2,candidatesTokenCount:1}}:{choices:[{finish_reason:'stop',message:{content:'hello'}}],usage:{prompt_tokens:2,completion_tokens:1}};const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify(body)));const result=await new HttpAdapter({provider,model:'test-model',key:'secret'},fetcher).generate({system:'test',prompt:'test'});expect(result).toMatchObject({text:'hello',provider,inputTokens:2,outputTokens:1});expect(fetcher).toHaveBeenCalledOnce();});
  it('does not use a default model belonging to another provider for an override',()=>{const env={AI_DEFAULT_PROVIDER:'groq',AI_DEFAULT_MODEL:'groq-model',AI_CV_PROVIDER:'openai',OPENAI_API_KEY:'test'};expect(()=>resolveConfig('cv',env)).toThrow('not configured');expect(resolveConfig('cv',{...env,OPENAI_MODEL:'openai-model'}).model).toBe('openai-model');expect(resolveConfig('matching',{GROQ_API_KEY:' key ',AI_DEFAULT_MODEL:' groq-model '}).model).toBe('groq-model');expect(()=>resolveConfig('cv',{GROQ_API_KEY:'  ',GROQ_MODEL:'model'})).toThrow('not configured');});
