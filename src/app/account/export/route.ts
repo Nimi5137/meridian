@@ -1,4 +1,5 @@
 import {requireUser} from '@/lib/auth';
+import {adminClient} from '@/lib/supabase/admin';
 export const runtime='nodejs';
 const PAGE_SIZE=50, MAX_ROWS=10000, MAX_BYTES=8*1024*1024;
 const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'};
@@ -9,6 +10,10 @@ const tooLarge=()=>new Response('Export is too large for this endpoint; contact 
  * with the explicit-column gdpr_export_user RPC. Integration secrets are
  * intentionally excluded; connection metadata is exportable, OAuth ciphertext
  * and pending authorization material are not.
+ *
+ * ai_rate_windows has no authenticated SELECT policy by design. Its export
+ * reads use the server-only service-role client and always retain the user_id
+ * filter below; authenticated users are never granted direct table access.
  */
 const TABLES = [
  {name:'profiles',key:'user_id'},
@@ -48,10 +53,12 @@ const TABLES = [
 export async function GET(){
  const {db,user}=await requireUser();
  const exported:Record<string,unknown>={};let totalRows=0,bytes=0;
+ let privilegedDb:ReturnType<typeof adminClient>|undefined;
  for(const {name:table,key} of TABLES){
   const rows:unknown[]=[];let cursor:string|undefined;
+  const sourceDb=table==='ai_rate_windows'?(privilegedDb??=adminClient()):db;
   for(;;){
-   let query=db.from(table).select('*').eq('user_id',user.id).order(key,{ascending:true}).limit(PAGE_SIZE);if(cursor!==undefined)query=query.gt(key,cursor);
+   let query=sourceDb.from(table).select('*').eq('user_id',user.id).order(key,{ascending:true}).limit(PAGE_SIZE);if(cursor!==undefined)query=query.gt(key,cursor);
    const result=await query;
    if(result.error||!Array.isArray(result.data))return new Response('Export could not be completed. Please try again.',{status:500,headers});
    for(const row of result.data){
