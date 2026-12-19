@@ -15,6 +15,7 @@ export const sources = [
   'remoteok',
   'arbeitnow',
   'theirstack',
+  'workable',
   'workday',
 ] as const;
 
@@ -35,6 +36,7 @@ export const sourceLabels: Record<SearchSource, string> = {
   remoteok: 'Remote OK',
   arbeitnow: 'Arbeitnow',
   theirstack: 'TheirStack',
+  workable: 'Workable',
   workday: 'Workday',
 };
 
