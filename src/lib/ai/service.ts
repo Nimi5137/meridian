@@ -67,8 +67,13 @@ export function toStructuredJsonSchema<T>(schema: ZodType<T>): Record<string, un
 }
 const providerSchema=z.enum(['groq','openai','anthropic','google']);
 const settingNames: Record<Provider,{key:string;model:string}> = {groq:{key:'GROQ_API_KEY',model:'GROQ_MODEL'},openai:{key:'OPENAI_API_KEY',model:'OPENAI_MODEL'},anthropic:{key:'ANTHROPIC_API_KEY',model:'ANTHROPIC_MODEL'},google:{key:'GOOGLE_API_KEY',model:'GOOGLE_MODEL'}};
+export function isAiTaskDisabled(task:Task, env:Record<string,string|undefined>=process.env):boolean {
+ const configured=env[`AI_${task.toUpperCase()}_PROVIDER`]?.trim().toLowerCase();
+ return configured==='disabled' || (!configured && env.AI_DEFAULT_PROVIDER?.trim().toLowerCase()==='disabled');
+}
 export function resolveConfig(task:Task, env:Record<string,string|undefined>=process.env) {
  const prefix=`AI_${task.toUpperCase()}`;
+ if(isAiTaskDisabled(task,env)) throw new Error(`AI task ${task} is disabled by configuration.`);
  const defaultProvider=providerSchema.parse(env.AI_DEFAULT_PROVIDER || 'groq');
  const provider=providerSchema.parse(env[`${prefix}_PROVIDER`] || defaultProvider);
  // A default model belongs to the default provider; never silently send it to
