@@ -60,7 +60,17 @@ Evidence: provider/model identifiers, request IDs, latency and redacted outcome.
 
 Evidence: source name, bounded run ID, counts, timestamps and redacted sample job IDs. Do not enable a source until its terms and data-use permissions have been reviewed.
 
-### 5. CV security and extraction
+### 5. Application document evidence
+
+- [ ] Generate a CV and cover letter from a staging test profile with confirmed career-entry dates.
+- [ ] Verify malformed or over-limit structured claims cause a safe validation error and no document version is saved.
+- [ ] Verify experience-year claims do not exceed date-backed confirmed career history.
+- [ ] Verify C++ and C# (and other punctuation-significant skills) remain distinct during claim validation.
+- [ ] Review the generated document text itself; structured claim checks are not a semantic proof of every sentence.
+
+Evidence: staging document/version IDs, claim-validation outcomes and reviewer sign-off. Use synthetic test profiles only.
+
+### 6. CV security and extraction
 
 Do not enable CV uploads until both services are deployed and the operator has completed the scanner checklist.
 
@@ -77,7 +87,7 @@ Use `scripts/verify-clamav-gateway.mjs` for the gateway smoke test. Keep scanner
 
 Evidence: smoke-test output, service revision, scanner database age, parser test result and redacted request IDs.
 
-### 6. Stripe test mode
+### 7. Stripe test mode
 
 - [ ] Confirm the account and API keys are Stripe test-mode credentials.
 - [ ] Complete checkout using an approved Stripe test payment method.
@@ -88,7 +98,7 @@ Evidence: smoke-test output, service revision, scanner database age, parser test
 
 Evidence: redacted Stripe test event IDs and resulting staging subscription state. Never include secret keys or payment details.
 
-### 7. Notifications and scheduled work
+### 8. Notifications and scheduled work
 
 - [ ] Admin readiness reports SMTP configuration only as `configured; unverified`; configuration presence is not accepted as delivery evidence.
 - [ ] Staging SMTP host, sender, port and optional auth pair are valid; no production mail credentials are used.
@@ -111,7 +121,7 @@ Evidence: redacted Stripe test event IDs and resulting staging subscription stat
 
 Evidence: redacted delivery IDs, preference-state screenshots, scheduler run IDs, retry counts and alert receipt. Never use real candidate addresses or personal data for delivery tests.
 
-### 8. Browser journeys and concurrency
+### 9. Browser journeys and concurrency
 
 - [ ] Complete a browser journey: sign in → profile → preferences → opportunity feed → role details → generated application material → manual handoff/status record.
 - [ ] Keyboard-only navigation and mobile viewport checks pass on critical paths.

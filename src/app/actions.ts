@@ -77,15 +77,36 @@ export async function generateDocument(form:FormData) {
  // Build structured claims from the profile evidence so the document carries
  // claim-to-evidence traceability.
  const evidence=await loadProfileEvidence(db,user.id);
- const claims:DocumentClaims=parseDocumentClaims({
+ let claims:DocumentClaims;
+ try {
+  claims=parseDocumentClaims({
    skills: evidence.skills,
    licenses: evidence.licenses,
-   languages: evidence.languages.map((code)=>({code,level:'unknown'})),
+   languages: ((evidence.languages ?? []) as unknown[]).flatMap((language) => {
+    if (typeof language === 'string') return [{ code: language, level: 'unknown' }];
+    if (!language || typeof language !== 'object') return [];
+    const item = language as { code?: unknown; level?: unknown };
+    if (typeof item.code !== 'string' || !item.code.trim()) return [];
+    return [{
+     code: item.code,
+     level: typeof item.level === 'string' && item.level.trim() ? item.level : 'unknown',
+    }];
+   }),
    authorizations: evidence.workAuthorizations,
-   experience: confirmedEntries.filter((e)=>e.kind==='experience').slice(0,30).map((e)=>({title:e.title,company:e.organization||undefined})),
-   education: confirmedEntries.filter((e)=>e.kind==='education').slice(0,20).map((e)=>({degree:e.title,institution:e.organization||undefined})),
+   experience: (evidence.experience??[]).slice(0,30).map((entry)=>({
+    title: entry.title,
+    company: entry.company||undefined,
+    ...(entry.years!==undefined?{years:entry.years}:{})
+   })),
+   education: (evidence.education??[]).slice(0,20).map((entry)=>({
+    degree: entry.degree,
+    institution: entry.institution||undefined
+   })),
    attestation: 'profile_derived',
- });
+  });
+ } catch {
+  redirect(`${back}?error=Profile%20evidence%20could%20not%20be%20validated.%20Review%20your%20career%20entries%20and%20try%20again`);
+ }
  let result; try { result=await createDocumentVersion(db,{userId:user.id,applicationId:id.data,kind:kind.data,content:outcome.text,claims,provider:outcome.provider,model:outcome.model}); } catch { redirect(`${back}?error=Could%20not%20save%20the%20generated%20document`); }
  revalidatePath(back); redirect(`${back}?saved=1&v=${result.version}&doc=${result.documentId}`);
 }

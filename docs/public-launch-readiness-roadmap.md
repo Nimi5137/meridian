@@ -565,3 +565,12 @@ This is code-only verification. No staging inbox was used and no email was sent.
 A signed-in Activity page now lists the latest 50 notification records, identifies each event category, displays read/unread state, and allows one or all of the signed-in user's unread items to be marked as read. The page explicitly filters reads by the authenticated user ID; individual and bulk mutations also include that owner ID in their update filters, in addition to the database's RLS policy. The desktop and mobile workspace navigation both include Activity. Unit tests cover the mutation filters, malformed IDs and database failures.
 
 This remains code-only evidence. The two-user browser acceptance check in the M013 runbook has not been performed on staging. It does not resolve missing scheduler activation, durable email outbox/retry, live SMTP delivery, quiet hours/timezone or bounce/complaint handling.
+
+
+## Application document claim integrity — 19 December 2026
+
+Document claim validation now fails closed: malformed or over-limit claim payloads raise a validation error rather than being silently replaced by an empty claim set. Generation redirects with a retryable error and does not persist the document if structured profile evidence cannot be validated. The claim normalizer preserves punctuation (so C++ and C# remain distinct) while normalizing Unicode accents and whitespace. Confirmed career entries now load start/end dates; claimed experience years are checked against the computed date-backed duration, with a small rounding tolerance. Only exact ISO calendar dates returned by the database are accepted; impossible dates such as February 31, leap-day errors, timestamps and locale-formatted values cannot substantiate a duration assertion.
+
+Regression tests cover malformed claims, punctuation collisions, accent normalization, overclaimed or undated experience, date calculations and the generation action's fail-closed behavior.
+
+This check validates structured claims against profile evidence; it does not semantically extract and verify every factual sentence in the generated CV or cover letter. Candidate review remains mandatory, and real document-generation/browser acceptance is still required in staging.

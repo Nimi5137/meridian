@@ -77,6 +77,18 @@ describe('JobTech adapter — successful retrieval', () => {
     expect(meta.application_deadline).toBe('2026-12-31');
   });
 
+  it('marks current JobSearch results verified at fetch time and preserves the provider update timestamp', async () => {
+    const before = Date.now();
+    const transport = fixedTransport({ body: envelope([hit({ last_modified: '2026-10-18T10:00:00Z' })], 1) });
+    const adapter = createJobtechAdapter({ ...FAST_RETRY });
+    const result = await adapter.fetchDetailed!({ board: 'all', company: 'Swedish Public Employment Service', transport });
+    const raw = result.listings[0] as RawListing;
+    const verifiedAt = Date.parse(String(raw.last_verified_at));
+    expect(verifiedAt).toBeGreaterThanOrEqual(before);
+    expect(verifiedAt).toBeLessThanOrEqual(Date.now());
+    expect(raw.updatedAt).toBe('2026-10-18T10:00:00Z');
+  });
+
   it('sends the configured query, limit, offset and sort to the official endpoint', async () => {
     let requestedUrl = '';
     const transport: MockTransport = async (input) => {
