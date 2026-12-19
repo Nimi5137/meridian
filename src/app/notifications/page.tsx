@@ -1,4 +1,4 @@
-import { Bell, Check, Circle } from 'lucide-react';
+import { Bell, Check } from 'lucide-react';
 import { requireUser } from '@/lib/auth';
 import { Shell } from '@/components/Shell';
 import { markAllNotificationsRead, markNotificationRead } from './actions';
