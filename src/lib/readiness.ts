@@ -70,7 +70,7 @@ export function readiness(env: Record<string, string | undefined> = process.env)
       const rawPort = env.SMTP_PORT?.trim();
       if (rawPort) {
         const port = Number(rawPort);
-        if (!/^\\d+$/.test(rawPort) || !Number.isInteger(port) || port < 1 || port > 65535) {
+        if (!/^\d+$/.test(rawPort) || !Number.isInteger(port) || port < 1 || port > 65535) {
           missing.push('SMTP_PORT');
         }
       }
@@ -85,7 +85,7 @@ export function readiness(env: Record<string, string | undefined> = process.env)
 
       // Prevent header injection through the configured sender identity.
       const from = env.SMTP_FROM || '';
-      if (/[\\r\\n]/.test(from) && !missing.includes('SMTP_FROM')) {
+      if (/[\r\n]/.test(from) && !missing.includes('SMTP_FROM')) {
         missing.push('SMTP_FROM');
       }
     }
