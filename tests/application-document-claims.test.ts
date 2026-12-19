@@ -64,6 +64,20 @@ describe('claim evidence normalization', () => {
     expect(violations).toContain('Experience not in profile evidence: Software Engineer at Acme (5 years claimed)');
   });
 
+  it('fails closed on incomplete or malformed language evidence without throwing', () => {
+    const claims = parseDocumentClaims({
+      languages: [{ code: 'en', level: 'C1' }],
+    });
+    const violations = validateClaimsAgainstEvidence(claims, {
+      skills: [],
+      licenses: [],
+      languages: [{ code: '', level: 'unknown' }, { code: 'de', level: undefined as unknown as string }],
+      workAuthorizations: [],
+    });
+
+    expect(violations).toContain('Language not in profile evidence: en');
+  });
+
   it('rejects duration claims when confirmed dates are unavailable', () => {
     const claims = parseDocumentClaims({
       experience: [{ title: 'Software Engineer', company: 'Acme', years: 2 }],
