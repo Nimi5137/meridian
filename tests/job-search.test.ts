@@ -42,6 +42,14 @@ describe('job discovery search', () => {
     expect(jobSearchHref(parsed, 1)).not.toContain('page=');
   });
 
+  it('accepts Workable in the source filter and preserves it in pagination links', () => {
+    const parsed = parseJobSearch({ source: 'workable' });
+
+    expect(parsed.source).toBe('workable');
+    expect(sourceLabels.workable).toBe('Workable');
+    expect(jobSearchHref(parsed, 2)).toBe('/jobs?source=workable&page=2');
+  });
+
   it('keeps Lever EU distinct from the global source', () => {
     const parsed = parseJobSearch({ source: 'lever_eu' });
     expect(parsed.source).toBe('lever_eu');
