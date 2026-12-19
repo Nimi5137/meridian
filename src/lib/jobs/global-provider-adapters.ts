@@ -485,7 +485,7 @@ function mapWorkableJob(item: unknown, accountName: string): RawListing | null {
   const job = object(item);
   if (!job) return null;
 
-  const id = text(job.shortcode ?? job.code ?? job.id, 200);
+  const id = text(job.shortcode, 200) ?? text(job.code, 200) ?? text(job.id, 200);
   const title = text(job.title, 500);
   // Public Workable payloads expose a shortlink to the hosted listing and
   // separate application/page URLs. Prefer the public shortlink.
