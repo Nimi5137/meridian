@@ -74,6 +74,8 @@ beforeEach(() => {
   process.env.SMTP_HOST = SMTP_ENV.SMTP_HOST;
   process.env.SMTP_FROM = SMTP_ENV.SMTP_FROM;
   process.env.SMTP_PORT = SMTP_ENV.SMTP_PORT;
+  delete process.env.SMTP_USER;
+  delete process.env.SMTP_PASSWORD;
 });
 
 describe('notifier — email recipient (Priority 10)', () => {
