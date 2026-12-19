@@ -90,18 +90,53 @@ async function pingClamd(port, timeoutMs = 1500) {
   return (await clamdCommand('zPING\0', port, timeoutMs)) === 'PONG';
 }
 
-async function scanWithClamd(bytes, port, timeoutMs = 20_000) {
-  const version = await clamdCommand('zVERSION\0', port, Math.min(timeoutMs, 3000));
-  const databaseFresh = databaseIsFresh(version);
-  if (!databaseFresh) {
+async function getFreshDatabaseVersion(port, timeoutMs) {
+  let versionReply = await clamdCommand('zVERSION\0', port, Math.min(timeoutMs, 3000));
+  if (databaseIsFresh(versionReply)) return versionReply;
+
+  console.warn(JSON.stringify({
+    component: 'clamav-gateway',
+    event: 'clamd_database_reload_requested',
+    versionReply: typeof versionReply === 'string' ? versionReply : null,
+  }));
+
+  const reloadReply = await clamdCommand('zRELOAD\0', port, Math.min(timeoutMs, 5000));
+  if (reloadReply !== 'RELOADING') {
     console.error(JSON.stringify({
       component: 'clamav-gateway',
-      event: 'clamd_database_freshness_check_failed',
-      versionReply: typeof version === 'string' ? version : null,
-      responseReceived: typeof version === 'string',
+      event: 'clamd_database_reload_rejected',
+      reloadReply,
+      responseReceived: typeof reloadReply === 'string',
     }));
-    return 'unavailable';
+    return null;
   }
+
+  const reloadDeadline = Date.now() + Math.min(timeoutMs, 15_000);
+  while (Date.now() < reloadDeadline) {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    versionReply = await clamdCommand('zVERSION\0', port, Math.min(timeoutMs, 3000));
+    if (databaseIsFresh(versionReply)) {
+      console.info(JSON.stringify({
+        component: 'clamav-gateway',
+        event: 'clamd_database_reload_succeeded',
+        versionReply,
+      }));
+      return versionReply;
+    }
+  }
+
+  console.error(JSON.stringify({
+    component: 'clamav-gateway',
+    event: 'clamd_database_reload_did_not_refresh',
+    versionReply: typeof versionReply === 'string' ? versionReply : null,
+    responseReceived: typeof versionReply === 'string',
+  }));
+  return null;
+}
+
+async function scanWithClamd(bytes, port, timeoutMs = 20_000) {
+  const version = await getFreshDatabaseVersion(port, timeoutMs);
+  if (!version) return 'unavailable';
 
   return new Promise((resolve) => {
     let settled = false;
