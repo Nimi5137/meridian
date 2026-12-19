@@ -82,7 +82,16 @@ export async function generateDocument(form:FormData) {
   claims=parseDocumentClaims({
    skills: evidence.skills,
    licenses: evidence.licenses,
-   languages: evidence.languages.map(({code,level})=>({code,level})),
+   languages: ((evidence.languages ?? []) as unknown[]).flatMap((language) => {
+    if (typeof language === 'string') return [{ code: language, level: 'unknown' }];
+    if (!language || typeof language !== 'object') return [];
+    const item = language as { code?: unknown; level?: unknown };
+    if (typeof item.code !== 'string' || !item.code.trim()) return [];
+    return [{
+     code: item.code,
+     level: typeof item.level === 'string' && item.level.trim() ? item.level : 'unknown',
+    }];
+   }),
    authorizations: evidence.workAuthorizations,
    experience: (evidence.experience??[]).slice(0,30).map((entry)=>({
     title: entry.title,
