@@ -1,3 +1,4 @@
+import {adminClient} from '@/lib/supabase/admin';
 import {requireUser} from '@/lib/auth';
 export const runtime='nodejs';
 const PAGE_SIZE=50, MAX_ROWS=10000, MAX_BYTES=8*1024*1024;
@@ -51,7 +52,10 @@ export async function GET(){
  for(const {name:table,key} of TABLES){
   const rows:unknown[]=[];let cursor:string|undefined;
   for(;;){
-   let query=db.from(table).select('*').eq('user_id',user.id).order(key,{ascending:true}).limit(PAGE_SIZE);if(cursor!==undefined)query=query.gt(key,cursor);
+   // AI rate windows are intentionally service-role-only; keep the export owner-scoped
+   // while reading this single operational table through the server-only admin client.
+   const queryClient=table==='ai_rate_windows'?admin:db;
+   let query=queryClient.from(table).select('*').eq('user_id',user.id).order(key,{ascending:true}).limit(PAGE_SIZE);if(cursor!==undefined)query=query.gt(key,cursor);
    const result=await query;
    if(result.error||!Array.isArray(result.data))return new Response('Export could not be completed. Please try again.',{status:500,headers});
    for(const row of result.data){
