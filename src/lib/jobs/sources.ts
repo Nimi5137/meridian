@@ -405,6 +405,7 @@ import {
   createArbeitnowAdapter,
   createJoobleAdapter,
   createRemoteOkAdapter,
+  createWorkableAdapter,
 } from './global-provider-adapters';
 
 registerAdapter(createJobtechAdapter());
@@ -416,6 +417,7 @@ registerAdapter(createJoobleAdapter());
 registerAdapter(createRemoteOkAdapter());
 registerAdapter(createArbeitnowAdapter());
 registerAdapter(createTheirStackAdapter());
+registerAdapter(createWorkableAdapter());
 
 /**
  * Resolve a registered adapter to a fetch function suitable for the ingestion
