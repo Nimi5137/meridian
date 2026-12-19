@@ -457,3 +457,157 @@ export function createArbeitnowAdapter(): SourceAdapter {
     fetchDetailed,
   };
 }
+
+
+/**
+ * Workable's public careers endpoint returns only the account's published
+ * jobs. Each account is registered as an operator-managed source whose board
+ * value is the Workable subdomain. Commercial reuse remains blocked until
+ * written permission has been confirmed and WORKABLE_COMMERCIAL_USE_APPROVED
+ * is explicitly enabled by an operator.
+ */
+const WORKABLE_MAX_RECORDS = 250;
+const WORKABLE_MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
+
+function publicHttpsUrl(value: unknown): string | undefined {
+  const candidate = text(value, 4_096);
+  if (!candidate) return undefined;
+  try {
+    const url = new URL(candidate);
+    if (url.protocol !== 'https:' || url.username || url.password) return undefined;
+    return url.toString();
+  } catch {
+    return undefined;
+  }
+}
+
+function mapWorkableJob(item: unknown, accountName: string): RawListing | null {
+  const job = object(item);
+  if (!job) return null;
+
+  const id = text(job.shortcode ?? job.code ?? job.id, 200);
+  const title = text(job.title, 500);
+  // Public Workable payloads expose a shortlink to the hosted listing and
+  // separate application/page URLs. Prefer the public shortlink.
+  const url = publicHttpsUrl(job.shortlink)
+    ?? publicHttpsUrl(job.url)
+    ?? publicHttpsUrl(job.application_url);
+  if (!id || !title || !url) return null;
+
+  const country = text(job.country, 200);
+  const region = text(job.state, 200);
+  const city = text(job.city, 200);
+  const locationObject = object(job.location);
+  const location = [
+    city ?? text(locationObject?.city, 200),
+    region ?? text(locationObject?.region, 200),
+    country ?? text(locationObject?.country, 200),
+  ].filter((part): part is string => Boolean(part)).join(', ');
+
+  const workplaceType = text(job.workplace_type, 80)?.toLowerCase();
+  const telecommuting = typeof job.telecommuting === 'boolean' ? job.telecommuting : undefined;
+  const meta = sourceMeta('Workable', url);
+  if (text(job.code, 200)) meta.job_code = text(job.code, 200);
+  if (text(job.department, 300)) meta.department = text(job.department, 300);
+  if (text(job.industry, 200)) meta.industry = text(job.industry, 200);
+  if (text(job.function, 200)) meta.function = text(job.function, 200);
+  if (text(job.experience, 200)) meta.experience = text(job.experience, 200);
+  if (text(job.education, 200)) meta.education = text(job.education, 200);
+  if (workplaceType) meta.workplace_type = workplaceType;
+  if (telecommuting !== undefined) meta.telecommuting = telecommuting;
+
+  const salary = object(job.salary);
+  if (typeof salary?.salary_from === 'number') meta.salary_min = salary.salary_from;
+  if (typeof salary?.salary_to === 'number') meta.salary_max = salary.salary_to;
+  if (text(salary?.salary_currency, 12)) meta.salary_currency = text(salary?.salary_currency, 12);
+
+  const description = text(job.description, 12_000) ?? '';
+  const publishedAt = text(job.published_on ?? job.created_at, 100);
+
+  return {
+    id,
+    source_id: 'workable',
+    title,
+    company: accountName,
+    location,
+    description,
+    url,
+    postedAt: publishedAt,
+    last_verified_at: new Date().toISOString(),
+    employmentType: text(job.employment_type, 100),
+    source_meta: meta,
+  };
+}
+
+/**
+ * Workable public careers API.
+ *
+ * The source board is the account subdomain (for example "acme"). A single
+ * bounded request returns public/published jobs and optional descriptions.
+ * The adapter never calls the authenticated SPI endpoints and does not
+ * retrieve draft, closed, archived or confidential jobs.
+ */
+export function createWorkableAdapter(): SourceAdapter {
+  const fetchDetailed = async (ctx: FetchContext): Promise<FetchResult> => {
+    const env = envOf(ctx);
+    requireApproval('workable', env, 'WORKABLE_COMMERCIAL_USE_APPROVED');
+
+    const subdomain = ctx.board.trim().toLowerCase();
+    if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(subdomain)) {
+      throw new BlockedSourceError('workable', 'Board must be a valid Workable account subdomain');
+    }
+
+    const transport = ctx.transport ?? fetch;
+    const url = buildUrl(
+      `https://www.workable.com/api/accounts/${encodeURIComponent(subdomain)}`,
+      { details: 'true' },
+    );
+    const { data } = await requestJson('workable', transport, url, {
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': 'MeridianJobDiscovery/1.0',
+      },
+    }, {
+      timeoutMs: DEFAULT_TIMEOUT_MS,
+      maxResponseBytes: WORKABLE_MAX_RESPONSE_BYTES,
+    });
+
+    const account = object(data);
+    const jobs = account?.jobs;
+    if (!Array.isArray(jobs)) {
+      throw new BlockedSourceError('workable', 'Public careers response did not contain a jobs array');
+    }
+
+    const accountName = text(account?.name, 500) ?? text(ctx.company, 500) ?? 'Workable employer';
+    const listings: RawListing[] = [];
+    let skipped = 0;
+    for (const item of jobs) {
+      if (listings.length >= WORKABLE_MAX_RECORDS) break;
+      const mapped = mapWorkableJob(item, accountName);
+      if (!mapped) {
+        skipped += 1;
+        continue;
+      }
+      listings.push(mapped);
+    }
+
+    const partial = jobs.length > WORKABLE_MAX_RECORDS;
+    return {
+      listings,
+      partial,
+      reason: partial ? `Workable public job record limit reached (${WORKABLE_MAX_RECORDS})` : null,
+      pages: 1,
+      total: jobs.length,
+      skipped,
+    };
+  };
+
+  return {
+    id: 'workable',
+    kind: 'aggregator_api',
+    accessMethod: 'Workable public careers API (published jobs only; commercial permission required)',
+    requiresAuthorization: false,
+    fetch: async (ctx) => (await fetchDetailed(ctx)).listings,
+    fetchDetailed,
+  };
+}
