@@ -9,7 +9,7 @@ In Google Cloud Console, select the dedicated Meridian CV Scanner project. The d
 Required setup:
 
 - Billing account linked to the active free-trial billing account.
-- Artifact Registry Docker repository `meridian-services` in `europe-west1`.
+- Artifact Registry Docker repository `meridian-services` in the selected deployment region (default: `europe-west1`).
 - Cloud Build API enabled.
 - Secret Manager API enabled.
 - Secret Manager secret `meridian-cv-scanner-token` created with a 64-character cryptographically random token as its first version.
