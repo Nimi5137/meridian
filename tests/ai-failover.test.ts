@@ -151,6 +151,12 @@ describe('AI cost estimation', () => {
     expect(cost).toBeCloseTo(18, 2);
   });
 
+  it('uses explicit Groq GPT-OSS 20B pricing for staging cost estimates', () => {
+    const cost = estimateCostUsd('groq', 'openai/gpt-oss-20b', 1_000_000, 1_000_000);
+    // Groq lists $0.17/M input and $0.36/M output for GPT-OSS 20B.
+    expect(cost).toBeCloseTo(0.53, 6);
+  });
+
   it('rejects unknown models instead of silently assigning a zero price', () => {
     expect(() => estimateCostUsd('anthropic', 'unknown-model', 1000, 1000))
       .toThrow('AI pricing is not configured');
