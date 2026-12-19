@@ -36,6 +36,16 @@ describe('Cloud Run ClamAV deployment configuration', () => {
     expect(service).toMatch(/name: scanner-gateway[\s\S]*?startupProbe:[\s\S]*?httpGet:[\s\S]*?path: \/healthz/);
   });
 
+  it('uses the selected region consistently for the image and Cloud Run service', () => {
+    expect(service).toContain('image: PROJECT_REGION-docker.pkg.dev/PROJECT_ID/meridian-services/clamav-gateway:IMAGE_TAG');
+    expect(deployScript).toContain('.Replace("PROJECT_REGION", $Region)');
+    expect(deployScript).toContain("if ($Region -notmatch '^[a-z]+(?:-[a-z]+)+[0-9]+$')");
+  });
+
+  it('rejects invalid project IDs before building or deploying', () => {
+    expect(deployScript).toContain("if ($ProjectId -notmatch '^[a-z][a-z0-9-]{4,28}[a-z0-9]$')");
+  });
+
   it('enables the required APIs before attempting deployment', () => {
     for (const api of [
       'run.googleapis.com',

@@ -4,7 +4,7 @@ This directory contains a Cloud Run multi-container service template. The HTTPS 
 
 ## Before deployment
 
-In Google Cloud Console, select the dedicated Meridian CV Scanner project and region `europe-west1`.
+In Google Cloud Console, select the dedicated Meridian CV Scanner project. The deployment script defaults to `europe-west1`; when you pass `-Region`, the same region is used for Artifact Registry image tagging and the Cloud Run service.
 
 Required setup:
 
