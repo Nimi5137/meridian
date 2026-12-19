@@ -49,10 +49,15 @@ export const EMPTY_CLAIMS: DocumentClaims = {
   authorizations: [],
 };
 
-/** Coerce arbitrary input into a validated claim set (defaulting to empty). */
+/**
+ * Validate an untrusted claim payload. Missing claims are allowed only as the
+ * explicit empty set; malformed claims throw so callers cannot silently save
+ * a document with its evidence record discarded.
+ */
 export function parseDocumentClaims(input: unknown): DocumentClaims {
   const parsed = documentClaimsSchema.safeParse(input ?? EMPTY_CLAIMS);
-  return parsed.success ? parsed.data : { ...EMPTY_CLAIMS };
+  if (!parsed.success) throw new Error('Document claims are invalid.');
+  return parsed.data;
 }
 
 // =============================================================================
@@ -62,9 +67,9 @@ export function parseDocumentClaims(input: unknown): DocumentClaims {
 export interface ProfileEvidence {
   skills: string[];
   licenses: string[];
-  languages: string[];
+  languages: Array<{ code: string; level: string }>;
   workAuthorizations: string[];
-  experience?: Array<{ title: string; company?: string }>;
+  experience?: Array<{ title: string; company?: string; years?: number }>;
   education?: Array<{ degree: string; institution?: string }>;
 }
 
@@ -79,35 +84,64 @@ export interface ProfileEvidence {
  */
 export function validateClaimsAgainstEvidence(claims: DocumentClaims, evidence: ProfileEvidence): string[] {
   const violations: string[] = [];
-  const norm = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, '');
+  // Normalize Unicode and whitespace without stripping meaningful
+  // punctuation: "C++" and "C#" must never collapse to the same skill.
+  const norm = (value: unknown) => (typeof value === 'string' ? value : '')
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '');
 
-  const skillSet = new Set(evidence.skills.map(norm));
+  const skillSet = new Set((evidence.skills ?? []).map(norm));
   for (const skill of claims.skills) {
     if (!skillSet.has(norm(skill))) violations.push(`Skill not in profile evidence: ${skill}`);
   }
 
-  const licenseSet = new Set(evidence.licenses.map(norm));
+  const licenseSet = new Set((evidence.licenses ?? []).map(norm));
   for (const license of claims.licenses) {
     if (!licenseSet.has(norm(license))) violations.push(`License not in profile evidence: ${license}`);
   }
 
-  const langSet = new Set(evidence.languages.map(norm));
+  const languageLevels = new Map((evidence.languages ?? [])
+    .filter((language) => language && typeof language.code === 'string' && language.code.trim().length > 0)
+    .map((language) => [norm(language.code), typeof language.level === 'string' ? language.level.toUpperCase() : 'UNKNOWN']));
+  const cefrRank: Record<string, number> = { A1: 1, A2: 2, B1: 3, B2: 4, C1: 5, C2: 6 };
   for (const lang of claims.languages) {
-    if (!langSet.has(norm(lang.code))) violations.push(`Language not in profile evidence: ${lang.code}`);
+    const candidateLevel = languageLevels.get(norm(lang.code));
+    const claimedLevel = lang.level.toUpperCase();
+    if (!candidateLevel) {
+      violations.push(`Language not in profile evidence: ${lang.code}`);
+      continue;
+    }
+    if (claimedLevel !== 'UNKNOWN' &&
+      (cefrRank[claimedLevel] === undefined || cefrRank[candidateLevel] === undefined || cefrRank[claimedLevel] > cefrRank[candidateLevel])) {
+      violations.push(`Language level exceeds profile evidence: ${lang.code} (${lang.level})`);
+    }
   }
 
-  const authSet = new Set(evidence.workAuthorizations.map(norm));
+  const authSet = new Set((evidence.workAuthorizations ?? []).map(norm));
   for (const auth of claims.authorizations) {
     if (!authSet.has(norm(auth))) violations.push(`Work authorization not in profile evidence: ${auth}`);
   }
 
   const experience = evidence.experience ?? [];
   for (const claim of claims.experience) {
-    const found = experience.some((entry) =>
-      norm(entry.title) === norm(claim.title) &&
-      (!claim.company || norm(entry.company ?? '') === norm(claim.company)),
-    );
-    if (!found) violations.push(`Experience not in profile evidence: ${claim.title}${claim.company ? ` at ${claim.company}` : ''}`);
+    const found = experience.some((entry) => {
+      const identityMatches = norm(entry.title) === norm(claim.title)
+        && (!claim.company || norm(entry.company ?? '') === norm(claim.company));
+      if (!identityMatches) return false;
+      // A duration claim is verifiable only when confirmed start/end dates
+      // produced a duration. Allow a small three-month rounding tolerance.
+      if (claim.years !== undefined) {
+        return entry.years !== undefined && claim.years <= entry.years + 0.25;
+      }
+      return true;
+    });
+    if (!found) {
+      const duration = claim.years === undefined ? '' : ` (${claim.years} years claimed)`;
+      violations.push(`Experience not in profile evidence: ${claim.title}${claim.company ? ` at ${claim.company}` : ''}${duration}`);
+    }
   }
 
   const education = evidence.education ?? [];
@@ -122,6 +156,23 @@ export function validateClaimsAgainstEvidence(claims: DocumentClaims, evidence: 
 }
 
 /**
+ * Calculate the elapsed duration of a confirmed career entry. Open-ended
+ * current roles use the supplied clock; invalid or reversed dates are not
+ * accepted as duration evidence.
+ */
+export function careerEntryDurationYears(
+  startDate: string | null | undefined,
+  endDate: string | null | undefined,
+  now: Date = new Date(),
+): number | undefined {
+  if (!startDate) return undefined;
+  const start = Date.parse(startDate);
+  const end = endDate ? Date.parse(endDate) : now.getTime();
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return undefined;
+  return Math.max(0, (end - start) / (365.2425 * 24 * 60 * 60 * 1000));
+}
+
+/**
  * Load a user's profile evidence from the normalized tables + sections JSONB.
  * Best-effort: returns whatever structured evidence exists.
  */
@@ -132,9 +183,9 @@ export async function loadProfileEvidence(db: SupabaseClient, userId: string): P
   const [skills, licenses, languages, auths, entries, fieldSources] = await Promise.all([
     db.from('profile_skills').select('skill').eq('user_id', userId),
     db.from('profile_licenses').select('name').eq('user_id', userId),
-    db.from('profile_languages').select('language').eq('user_id', userId),
+    db.from('profile_languages').select('language,cefr_level').eq('user_id', userId),
     db.from('profile_work_authorizations').select('country_code').eq('user_id', userId),
-    db.from('career_entries').select('kind,title,organization,review_state,verification_level').eq('user_id', userId).limit(200),
+    db.from('career_entries').select('kind,title,organization,start_date,end_date,review_state,verification_level').eq('user_id', userId).limit(200),
     db.from('profile_field_sources').select('field,review_state,verification_level').eq('user_id', userId),
   ]);
   const status = (field: string) => (fieldSources.data ?? []).find((row) => row.field === field);
@@ -151,7 +202,10 @@ export async function loadProfileEvidence(db: SupabaseClient, userId: string): P
     evidence.licenses = licenses.data.map((r: { name?: string }) => r.name ?? '');
   }
   if (!fieldSources.error && confirmed('languages') && !languages.error && Array.isArray(languages.data)) {
-    evidence.languages = languages.data.map((r: { language?: string }) => r.language ?? '');
+    evidence.languages = languages.data.map((r: { language?: string; cefr_level?: string }) => ({
+      code: r.language ?? '',
+      level: r.cefr_level ?? 'unknown',
+    }));
   }
   if (!fieldSources.error && confirmed('work_authorization') && !auths.error && Array.isArray(auths.data)) {
     evidence.workAuthorizations = auths.data.map((r: { country_code?: string }) => r.country_code ?? '');
@@ -160,7 +214,14 @@ export async function loadProfileEvidence(db: SupabaseClient, userId: string): P
     const confirmedEntries = confirmedProfileFacts(entries.data);
     evidence.experience = confirmedEntries
       .filter((r: { kind?: string }) => r.kind === 'experience')
-      .map((r: { title?: string; organization?: string }) => ({ title: r.title ?? '', company: r.organization ?? '' }));
+      .map((r: { title?: string; organization?: string; start_date?: string | null; end_date?: string | null }) => {
+        const years = careerEntryDurationYears(r.start_date, r.end_date);
+        return {
+          title: r.title ?? '',
+          company: r.organization ?? '',
+          ...(years !== undefined ? { years } : {}),
+        };
+      });
     evidence.education = confirmedEntries
       .filter((r: { kind?: string }) => r.kind === 'education')
       .map((r: { title?: string; organization?: string }) => ({ degree: r.title ?? '', institution: r.organization ?? '' }));

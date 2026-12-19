@@ -100,7 +100,7 @@ const jobDescription =
 const profileEvidence: ProfileEvidence = {
   skills: ['Python', 'AWS'],
   licenses: ['AWS-SAA'],
-  languages: ['en'],
+  languages: [{ code: 'en', level: 'C1' }],
   workAuthorizations: ['DE'],
   experience: [{ title: 'Software Engineer', company: 'Acme' }],
   education: [{ degree: 'BSc Computer Science', institution: 'TU Berlin' }],
@@ -167,7 +167,7 @@ describe('Priority 11 — E2E workflow: evidence → document claims → approva
     const claims = parseDocumentClaims({
       skills: profileEvidence.skills,
       licenses: profileEvidence.licenses,
-      languages: profileEvidence.languages.map((code) => ({ code, level: 'unknown' })),
+      languages: profileEvidence.languages.map(({ code, level }) => ({ code, level })),
       authorizations: profileEvidence.workAuthorizations,
       experience: candidateProfile.experience.map((e) => ({ title: e.title, company: e.organization })),
       education: candidateProfile.education.map((e) => ({ degree: e.title, institution: e.organization })),
@@ -205,7 +205,7 @@ describe('Priority 11 — E2E workflow: evidence → document claims → approva
     const withAws = parseDocumentClaims({ skills: ['AWS'], licenses: [], languages: [], authorizations: [], experience: [], education: [] });
     expect(validateClaimsAgainstEvidence(withAws, profileEvidence)).toEqual([]);
     // Removing AWS from evidence makes the same claim fail.
-    const withoutAws: ProfileEvidence = { skills: ['Python'], licenses: [], languages: ['en'], workAuthorizations: ['DE'] };
+    const withoutAws: ProfileEvidence = { skills: ['Python'], licenses: [], languages: [{ code: 'en', level: 'C1' }], workAuthorizations: ['DE'] };
     expect(validateClaimsAgainstEvidence(withAws, withoutAws).length).toBeGreaterThan(0);
   });
 
