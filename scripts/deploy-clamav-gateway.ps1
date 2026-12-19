@@ -5,8 +5,15 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+# Prefer the Windows command shim so PowerShell execution policies do not block gcloud.ps1.
+$GcloudCommand = Get-Command gcloud.cmd -ErrorAction SilentlyContinue
+if (-not $GcloudCommand) {
+  throw "Google Cloud CLI Windows command shim (gcloud.cmd) was not found on PATH. Re-run the Google Cloud CLI installer and enable its PATH option."
+}
+$Gcloud = $GcloudCommand.Source
+
 if (-not $ProjectId) {
-  $ProjectId = (gcloud config get-value project 2>$null).Trim()
+  $ProjectId = (& $Gcloud config get-value project 2>$null).Trim()
 }
 if (-not $ProjectId) {
   throw "No Google Cloud project selected. Set it in gcloud or pass -ProjectId."
@@ -21,7 +28,7 @@ if ($Region -notmatch '^[a-z]+(?:-[a-z]+)+[0-9]+$') {
 }
 
 Write-Host "Looking up the Google Cloud project number required by Cloud Run service YAML..."
-$ProjectNumber = (gcloud projects describe $ProjectId --format="value(projectNumber)" 2>$null).Trim()
+$ProjectNumber = (& $Gcloud projects describe $ProjectId --format="value(projectNumber)" 2>$null).Trim()
 if (-not $ProjectNumber -or $ProjectNumber -notmatch '^\d+$') {
   throw "Could not retrieve a valid Google Cloud project number for project '$ProjectId'."
 }
@@ -34,7 +41,7 @@ $RequiredApis = @(
   "secretmanager.googleapis.com",
   "iam.googleapis.com"
 )
-& gcloud services enable @RequiredApis --project $ProjectId --quiet
+& $Gcloud services enable @RequiredApis --project $ProjectId --quiet
 if ($LASTEXITCODE -ne 0) { throw "Could not enable the Google Cloud APIs required by the scanner." }
 
 $SecretName = "meridian-cv-scanner-token"
@@ -45,16 +52,16 @@ $ServiceAccount = "meridian-cv-scanner@$($ProjectId).iam.gserviceaccount.com"
 
 Write-Host "Checking the Artifact Registry Docker repository..."
 $RepositoryName = "meridian-services"
-$RepositoryFormatOutput = & gcloud artifacts repositories describe $RepositoryName --location $Region --project $ProjectId --format="value(format)" --quiet 2>$null
+$RepositoryFormatOutput = & $Gcloud artifacts repositories describe $RepositoryName --location $Region --project $ProjectId --format="value(format)" --quiet 2>$null
 $RepositoryDescribeExitCode = $LASTEXITCODE
 $RepositoryFormat = [string]($RepositoryFormatOutput | Select-Object -First 1)
 if ($RepositoryDescribeExitCode -ne 0) {
   Write-Host "Artifact Registry repository '$RepositoryName' was not found in '$Region'; creating it..."
-  & gcloud artifacts repositories create $RepositoryName --repository-format=docker --location $Region --description="Meridian CV scanner container images" --project $ProjectId --quiet
+  & $Gcloud artifacts repositories create $RepositoryName --repository-format=docker --location $Region --description="Meridian CV scanner container images" --project $ProjectId --quiet
   if ($LASTEXITCODE -ne 0) {
     throw "Could not create Artifact Registry repository '$RepositoryName' in '$Region'. Check billing and Artifact Registry permissions."
   }
-  $RepositoryFormatOutput = & gcloud artifacts repositories describe $RepositoryName --location $Region --project $ProjectId --format="value(format)" --quiet 2>$null
+  $RepositoryFormatOutput = & $Gcloud artifacts repositories describe $RepositoryName --location $Region --project $ProjectId --format="value(format)" --quiet 2>$null
   if ($LASTEXITCODE -ne 0) {
     throw "Artifact Registry repository '$RepositoryName' was created but could not be verified."
   }
@@ -67,22 +74,22 @@ if ($RepositoryFormat.Trim() -ne "DOCKER") {
 $Image = "$($Region)-docker.pkg.dev/$($ProjectId)/$($RepositoryName)/clamav-gateway:$($ImageTag)"
 
 Write-Host "Checking the required scanner secret..."
-gcloud secrets describe $SecretName --project $ProjectId --quiet 2>$null | Out-Null
+& $Gcloud secrets describe $SecretName --project $ProjectId --quiet 2>$null | Out-Null
 if ($LASTEXITCODE -ne 0) {
   throw "Create Secret Manager secret '$SecretName' and add a 64-character random token before deploying."
 }
 
 Write-Host "Checking that the scanner secret has an enabled version..."
-$SecretVersionOutput = & gcloud secrets versions list $SecretName --project $ProjectId --filter="state=ENABLED" --limit=1 --format="value(name)" 2>$null
+$SecretVersionOutput = & $Gcloud secrets versions list $SecretName --project $ProjectId --filter="state=ENABLED" --limit=1 --format="value(name)" 2>$null
 $SecretVersion = [string]($SecretVersionOutput | Select-Object -First 1)
 if ([string]::IsNullOrWhiteSpace($SecretVersion)) {
   throw "Secret Manager secret '$SecretName' has no enabled version. Add the scanner token as version 1 before deploying."
 }
 
 Write-Host "Creating the dedicated runtime identity if it does not exist..."
-gcloud iam service-accounts describe $ServiceAccount --project $ProjectId --quiet 2>$null | Out-Null
+& $Gcloud iam service-accounts describe $ServiceAccount --project $ProjectId --quiet 2>$null | Out-Null
 if ($LASTEXITCODE -ne 0) {
-  gcloud iam service-accounts create meridian-cv-scanner --project $ProjectId --display-name "Meridian CV scanner runtime"
+  & $Gcloud iam service-accounts create meridian-cv-scanner --project $ProjectId --display-name "Meridian CV scanner runtime"
   if ($LASTEXITCODE -ne 0) { throw "Could not create the scanner service account." }
 }
 
@@ -94,7 +101,7 @@ $SecretIamArgs = @(
   "--role", "roles/secretmanager.secretAccessor",
   "--quiet"
 )
-& gcloud @SecretIamArgs
+& $Gcloud @SecretIamArgs
 if ($LASTEXITCODE -ne 0) { throw "Could not grant Secret Manager access." }
 
 Write-Host "Building the gateway image in Cloud Build..."
@@ -105,7 +112,7 @@ $BuildArgs = @(
   "--tag", $Image,
   "services/clamav-gateway"
 )
-& gcloud @BuildArgs
+& $Gcloud @BuildArgs
 if ($LASTEXITCODE -ne 0) { throw "Cloud Build failed; the Cloud Run service was not updated." }
 
 Write-Host "Preparing the Cloud Run service configuration..."
@@ -123,7 +130,7 @@ $DeployArgs = @(
   "--region", $Region,
   "--quiet"
 )
-& gcloud @DeployArgs
+& $Gcloud @DeployArgs
 if ($LASTEXITCODE -ne 0) { throw "Cloud Run deployment failed." }
 
 Write-Host "Allowing HTTPS invocation at the platform layer; the gateway still requires its bearer token."
@@ -135,7 +142,7 @@ $InvokerArgs = @(
   "--role", "roles/run.invoker",
   "--quiet"
 )
-& gcloud @InvokerArgs
+& $Gcloud @InvokerArgs
 if ($LASTEXITCODE -ne 0) {
   throw "The service deployed, but public invocation could not be enabled. Check organization policy; do not add a TCP proxy or expose port 3310."
 }
