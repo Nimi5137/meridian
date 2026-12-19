@@ -82,7 +82,7 @@ export async function generateDocument(form:FormData) {
   claims=parseDocumentClaims({
    skills: evidence.skills,
    licenses: evidence.licenses,
-   languages: evidence.languages.map((code)=>({code,level:'unknown'})),
+   languages: evidence.languages.map(({code,level})=>({code,level})),
    authorizations: evidence.workAuthorizations,
    experience: (evidence.experience??[]).slice(0,30).map((entry)=>({
     title: entry.title,
