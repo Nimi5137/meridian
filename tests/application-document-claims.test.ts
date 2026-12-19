@@ -149,7 +149,7 @@ describe('profile evidence loading for dated career entries', () => {
     expect(evidence.experience?.[0]).toMatchObject({
       title: 'Software Engineer',
       company: 'Acme',
-      years: expect.closeTo(2, 2),
     });
+    expect(evidence.experience?.[0].years).toBeCloseTo(2, 2);
   });
 });
