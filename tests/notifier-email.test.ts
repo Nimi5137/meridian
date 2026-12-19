@@ -108,6 +108,46 @@ describe('notifier — email recipient (Priority 10)', () => {
     expect(transport.close).toHaveBeenCalledTimes(1);
   });
 
+  it('does not send duplicate email when the notification deduplication key already exists', async () => {
+    const notifyRpc = vi.fn().mockResolvedValue({ data: null, error: null });
+    const db = dbWith({ prefs: { match_alerts: true }, notifyUserRpc: notifyRpc });
+
+    const result = await notifyUser(db, {
+      userId: UID,
+      email: EMAIL,
+      type: 'match_alert',
+      title: 'Match',
+      message: 'Found a match',
+      dedupKey: 'proactive-match:job-1:profile-1:snapshot-1',
+    });
+
+    expect(result.inApp).toBe(false);
+    expect(result.email).toBe(false);
+    expect(notifyRpc).toHaveBeenCalledTimes(1);
+    expect(transport.sendMail).not.toHaveBeenCalled();
+  });
+
+  it('does not send email when notification persistence fails', async () => {
+    const notifyRpc = vi.fn().mockResolvedValue({
+      data: null,
+      error: { message: 'database unavailable' },
+    });
+    const db = dbWith({ prefs: { match_alerts: true }, notifyUserRpc: notifyRpc });
+
+    const result = await notifyUser(db, {
+      userId: UID,
+      email: EMAIL,
+      type: 'match_alert',
+      title: 'Match',
+      message: 'Found a match',
+      dedupKey: 'proactive-match:job-2:profile-1:snapshot-2',
+    });
+
+    expect(result.inApp).toBe(false);
+    expect(result.email).toBe(false);
+    expect(transport.sendMail).not.toHaveBeenCalled();
+  });
+
   it('uses port 587 when SMTP_PORT is empty', async () => {
     process.env.SMTP_PORT = '';
     transport.sendMail.mockResolvedValue({ messageId: 'mid' });
