@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseJobSearch, jobSearchHref, sourceLabels } from '../src/lib/jobs/search';
+import { parseJobSearch, jobSearchHref, labelForSource, sourceLabels } from '../src/lib/jobs/search';
 
 describe('job discovery search', () => {
   it('normalizes filters and preserves them in page links', () => {
@@ -48,6 +48,12 @@ describe('job discovery search', () => {
     expect(parsed.source).toBe('workable');
     expect(sourceLabels.workable).toBe('Workable');
     expect(jobSearchHref(parsed, 2)).toBe('/jobs?source=workable&page=2');
+  });
+
+  it('formats known and unknown provider IDs consistently', () => {
+    expect(labelForSource('workable')).toBe('Workable');
+    expect(labelForSource('lever_eu')).toBe('Lever EU');
+    expect(labelForSource('future_provider')).toBe('future provider');
   });
 
   it('keeps Lever EU distinct from the global source', () => {
