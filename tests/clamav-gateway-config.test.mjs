@@ -13,7 +13,8 @@ describe('Cloud Run ClamAV deployment configuration', () => {
     const sidecar = service.split('        - name: clamav\n')[1];
     expect(sidecar).toBeTruthy();
     expect(sidecar).not.toMatch(/^\s+ports:/m);
-    expect(sidecar).toMatch(/livenessProbe:[\s\S]*?tcpSocket:[\s\S]*?port: 3310/);
+    expect(sidecar).not.toMatch(/^\s+livenessProbe:/m);
+    expect(sidecar).toMatch(/startupProbe:[\s\S]*?tcpSocket:[\s\S]*?port: 3310/);
   });
 
   it('limits the ClamAV stream size to just above the application upload cap', () => {
@@ -34,7 +35,9 @@ describe('Cloud Run ClamAV deployment configuration', () => {
     expect(service).toContain('run.googleapis.com/container-dependencies: \'{"scanner-gateway":["clamav"]}\'');
     expect(service).toMatch(/name: clamav[\s\S]*?startupProbe:[\s\S]*?tcpSocket:[\s\S]*?port: 3310/);
     expect(service).toMatch(/name: clamav[\s\S]*?failureThreshold: 60/);
-    expect(service).toMatch(/name: scanner-gateway[\s\S]*?startupProbe:[\s\S]*?httpGet:[\s\S]*?path: \/healthz/);
+    expect(service).toMatch(/name: scanner-gateway[\s\S]*?startupProbe:[\s\S]*?httpGet:[\s\S]*?path: \/health/);
+    expect(gateway).toContain("pathname === '/health'");
+    expect(gateway).not.toContain("pathname === '/healthz'");
   });
 
   it('uses the selected region consistently for the image and Cloud Run service', () => {
