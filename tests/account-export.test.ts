@@ -1,6 +1,7 @@
 import {beforeEach,describe,expect,it,vi} from 'vitest';
-const m=vi.hoisted(()=>({requireUser:vi.fn()}));
+const m=vi.hoisted(()=>({requireUser:vi.fn(),adminClient:vi.fn()}));
 vi.mock('@/lib/auth',()=>({requireUser:m.requireUser}));
+vi.mock('@/lib/supabase/admin',()=>({adminClient:m.adminClient}));
 import {GET} from '../src/app/account/export/route';
 const uid='00000000-0000-4000-8000-000000000211';
 type Row=Record<string,string>;
@@ -11,7 +12,7 @@ function database(tables:Record<string,Row[]>,failure?:string){
 }
 beforeEach(()=>vi.clearAllMocks());
 describe('account export',()=>{
- it('uses owner-scoped keyset pagination and includes interviews',async()=>{const rows=Array.from({length:51},(_,i)=>({id:String(i).padStart(3,'0'),title:`Interview ${i}`}));const {db,calls}=database({interviews:rows});m.requireUser.mockResolvedValue({db,user:{id:uid,email:'test@example.org'}});const response=await GET();expect(response.status).toBe(200);expect(response.headers.get('cache-control')).toBe('private, no-store');const result=await response.json();expect(result.data.interviews).toHaveLength(51);expect(calls.every(c=>c.owner===uid&&c.limit===50)).toBe(true);expect(calls.filter(c=>c.table==='interviews').map(c=>c.cursor)).toEqual([undefined,'049']);expect(result.note).toContain('not a transactional snapshot');});
+ it('uses owner-scoped keyset pagination and includes interviews',async()=>{const rows=Array.from({length:51},(_,i)=>({id:String(i).padStart(3,'0'),title:`Interview ${i}`}));const {db,calls}=database({interviews:rows});m.requireUser.mockResolvedValue({db,user:{id:uid,email:'test@example.org'}});m.adminClient.mockReturnValue(db);const response=await GET();expect(response.status).toBe(200);expect(response.headers.get('cache-control')).toBe('private, no-store');const result=await response.json();expect(result.data.interviews).toHaveLength(51);expect(calls.every(c=>c.owner===uid&&c.limit===50)).toBe(true);expect(calls.filter(c=>c.table==='interviews').map(c=>c.cursor)).toEqual([undefined,'049']);expect(result.note).toContain('not a transactional snapshot');});
  it('includes normalized profile data, agent history, notifications and operational account records',async()=>{
   const {db,calls}=database({
    profile_skills:[{user_id:uid,skill:'TypeScript'}],
@@ -24,7 +25,7 @@ describe('account export',()=>{
    billing_customers:[{user_id:uid,stripe_customer_id:'cus_test'}],
    app_logs:[{user_id:uid,log_id:'log-1',event:'profile_saved'}],
   });
-  m.requireUser.mockResolvedValue({db,user:{id:uid,email:'test@example.org'}});
+  m.requireUser.mockResolvedValue({db,user:{id:uid,email:'test@example.org'}});m.adminClient.mockReturnValue(db);
   const response=await GET();const result=await response.json();
   expect(response.status).toBe(200);
   expect(result.data.profile_skills).toHaveLength(1);
@@ -40,7 +41,19 @@ describe('account export',()=>{
   expect(calls.map(c=>c.table)).not.toContain('integration_secrets');
   expect(calls.map(c=>c.table)).not.toContain('integration_oauth_pending');
  });
- it('fails without returning a partial export on a query error',async()=>{const {db}=database({},'interviews');m.requireUser.mockResolvedValue({db,user:{id:uid}});const response=await GET();expect(response.status).toBe(500);expect(await response.text()).not.toContain('database error');});
- it('rejects exports over the byte limit even if row counts are small',async()=>{const {db}=database({profiles:[{user_id:uid,summary:'é'.repeat(4*1024*1024+1)}]});m.requireUser.mockResolvedValue({db,user:{id:uid}});const response=await GET();expect(response.status).toBe(413);expect(response.headers.get('cache-control')).toBe('private, no-store');});
- it('rejects exports over the global row limit',async()=>{const rows=Array.from({length:10001},(_,i)=>({id:String(i).padStart(6,'0')}));const {db}=database({interviews:rows});m.requireUser.mockResolvedValue({db,user:{id:uid}});expect((await GET()).status).toBe(413);});
+ it('reads service-role-only AI rate windows through the admin client without exposing them directly to authenticated users',async()=>{
+  const userDb=database({});
+  const adminDb=database({ai_rate_windows:[{user_id:uid,window_start:'2026-12-19T12:00:00.000Z',requests:'3'}]});
+  m.requireUser.mockResolvedValue({db:userDb.db,user:{id:uid,email:'test@example.org'}});
+  m.adminClient.mockReturnValue(adminDb.db);
+  const response=await GET();const result=await response.json();
+  expect(response.status).toBe(200);
+  expect(result.data.ai_rate_windows).toHaveLength(1);
+  expect(adminDb.calls.some(call=>call.table==='ai_rate_windows'&&call.owner===uid)).toBe(true);
+  expect(userDb.calls.some(call=>call.table==='ai_rate_windows')).toBe(false);
+ });
+
+ it('fails without returning a partial export on a query error',async()=>{const {db}=database({},'interviews');m.requireUser.mockResolvedValue({db,user:{id:uid}});m.adminClient.mockReturnValue(db);const response=await GET();expect(response.status).toBe(500);expect(await response.text()).not.toContain('database error');});
+ it('rejects exports over the byte limit even if row counts are small',async()=>{const {db}=database({profiles:[{user_id:uid,summary:'é'.repeat(4*1024*1024+1)}]});m.requireUser.mockResolvedValue({db,user:{id:uid}});m.adminClient.mockReturnValue(db);const response=await GET();expect(response.status).toBe(413);expect(response.headers.get('cache-control')).toBe('private, no-store');});
+ it('rejects exports over the global row limit',async()=>{const rows=Array.from({length:10001},(_,i)=>({id:String(i).padStart(6,'0')}));const {db}=database({interviews:rows});m.requireUser.mockResolvedValue({db,user:{id:uid}});m.adminClient.mockReturnValue(db);expect((await GET()).status).toBe(413);});
 });
