@@ -45,7 +45,7 @@ Only register accounts whose public careers page and commercial reuse permission
 
 ## Adapter guarantees
 
-- Uses HTTPS and the fixed Workable public account endpoint; subdomains are strictly validated.
+- Uses HTTPS and the fixed Workable public account endpoint; subdomains are strictly validated. Follows at most three redirects manually and only to the exact HTTPS hosts `www.workable.com` and `apply.workable.com`; all provider redirects remain rejected by default.
 - Requests `details=true` and maps only the public `jobs` array.
 - Requires a stable shortcode/code/id, title and HTTPS listing/application URL.
 - Prefers the vendor's shortlink and preserves original-source attribution.
