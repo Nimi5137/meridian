@@ -20,10 +20,11 @@ function sendJson(response, status, value) {
   response.end(body);
 }
 
-function clamdCommand(command, port, timeoutMs) {
+function clamdCommand(command, port, timeoutMs, { waitForClose = false } = {}) {
   return new Promise((resolve) => {
     let settled = false;
     let received = Buffer.alloc(0);
+    let replyBeforeClose = null;
     const socket = createConnection({ host: CLAMD_HOST, port });
 
     const timer = setTimeout(() => {
@@ -53,14 +54,17 @@ function clamdCommand(command, port, timeoutMs) {
       finish(null);
     });
     socket.once('close', () => {
-      if (!settled) {
-        console.error(JSON.stringify({
-          component: 'clamav-gateway',
-          event: 'clamd_command_closed_without_reply',
-          command: command.replace(/[\\0\\r\\n]/g, ''),
-        }));
-        finish(null);
+      if (settled) return;
+      if (waitForClose && replyBeforeClose !== null) {
+        finish(replyBeforeClose);
+        return;
       }
+      console.error(JSON.stringify({
+        component: 'clamav-gateway',
+        event: 'clamd_command_closed_without_reply',
+        command: command.replace(/[\\0\\r\\n]/g, ''),
+      }));
+      finish(null);
     });
     socket.once('connect', () => socket.write(Buffer.from(command, 'ascii')));
     socket.on('data', (chunk) => {
@@ -69,11 +73,15 @@ function clamdCommand(command, port, timeoutMs) {
       const terminator = received.indexOf(0);
       if (terminator < 0) return;
       if (terminator !== received.byteLength - 1) return finish(null);
-      finish(received.subarray(0, terminator).toString('utf8'));
+      const reply = received.subarray(0, terminator).toString('utf8');
+      if (waitForClose) {
+        replyBeforeClose = reply;
+        return;
+      }
+      finish(reply);
     });
   });
 }
-
 function databaseIsFresh(versionReply, now = Date.now()) {
   if (typeof versionReply !== 'string') return false;
   const match = versionReply.match(/\/\d+\/([A-Z][a-z]{2} [A-Z][a-z]{2} \d{1,2} \d{2}:\d{2}:\d{2} \d{4})$/);
@@ -100,7 +108,9 @@ async function getFreshDatabaseVersion(port, timeoutMs) {
     versionReply: typeof versionReply === 'string' ? versionReply : null,
   }));
 
-  const reloadReply = await clamdCommand('zRELOAD\0', port, Math.min(timeoutMs, 5000));
+  const reloadReply = await clamdCommand('zRELOAD\0', port, Math.min(timeoutMs, 15_000), {
+    waitForClose: true,
+  });
   if (reloadReply !== 'RELOADING') {
     console.error(JSON.stringify({
       component: 'clamav-gateway',
@@ -111,18 +121,17 @@ async function getFreshDatabaseVersion(port, timeoutMs) {
     return null;
   }
 
-  const reloadDeadline = Date.now() + Math.min(timeoutMs, 15_000);
-  while (Date.now() < reloadDeadline) {
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    versionReply = await clamdCommand('zVERSION\0', port, Math.min(timeoutMs, 3000));
-    if (databaseIsFresh(versionReply)) {
-      console.info(JSON.stringify({
-        component: 'clamav-gateway',
-        event: 'clamd_database_reload_succeeded',
-        versionReply,
-      }));
-      return versionReply;
-    }
+  // ClamD completes the requested reload before closing the RELOAD connection.
+  // Wait for that close before asking VERSION again so we never scan against
+  // the previous in-memory engine while a reload is still in progress.
+  versionReply = await clamdCommand('zVERSION\0', port, Math.min(timeoutMs, 3000));
+  if (databaseIsFresh(versionReply)) {
+    console.info(JSON.stringify({
+      component: 'clamav-gateway',
+      event: 'clamd_database_reload_succeeded',
+      versionReply,
+    }));
+    return versionReply;
   }
 
   console.error(JSON.stringify({
@@ -133,7 +142,6 @@ async function getFreshDatabaseVersion(port, timeoutMs) {
   }));
   return null;
 }
-
 async function scanWithClamd(bytes, port, timeoutMs = 20_000) {
   const version = await getFreshDatabaseVersion(port, timeoutMs);
   if (!version) return 'unavailable';
