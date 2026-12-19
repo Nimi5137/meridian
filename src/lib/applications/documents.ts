@@ -86,24 +86,26 @@ export function validateClaimsAgainstEvidence(claims: DocumentClaims, evidence: 
   const violations: string[] = [];
   // Normalize Unicode and whitespace without stripping meaningful
   // punctuation: "C++" and "C#" must never collapse to the same skill.
-  const norm = (s: string) => s
+  const norm = (value: unknown) => (typeof value === 'string' ? value : '')
     .normalize('NFKD')
     .replace(/\p{M}/gu, '')
     .trim()
     .toLowerCase()
     .replace(/\s+/g, '');
 
-  const skillSet = new Set(evidence.skills.map(norm));
+  const skillSet = new Set((evidence.skills ?? []).map(norm));
   for (const skill of claims.skills) {
     if (!skillSet.has(norm(skill))) violations.push(`Skill not in profile evidence: ${skill}`);
   }
 
-  const licenseSet = new Set(evidence.licenses.map(norm));
+  const licenseSet = new Set((evidence.licenses ?? []).map(norm));
   for (const license of claims.licenses) {
     if (!licenseSet.has(norm(license))) violations.push(`License not in profile evidence: ${license}`);
   }
 
-  const languageLevels = new Map(evidence.languages.map((language) => [norm(language.code), language.level.toUpperCase()]));
+  const languageLevels = new Map((evidence.languages ?? [])
+    .filter((language) => language && typeof language.code === 'string' && language.code.trim().length > 0)
+    .map((language) => [norm(language.code), typeof language.level === 'string' ? language.level.toUpperCase() : 'UNKNOWN']));
   const cefrRank: Record<string, number> = { A1: 1, A2: 2, B1: 3, B2: 4, C1: 5, C2: 6 };
   for (const lang of claims.languages) {
     const candidateLevel = languageLevels.get(norm(lang.code));
@@ -118,7 +120,7 @@ export function validateClaimsAgainstEvidence(claims: DocumentClaims, evidence: 
     }
   }
 
-  const authSet = new Set(evidence.workAuthorizations.map(norm));
+  const authSet = new Set((evidence.workAuthorizations ?? []).map(norm));
   for (const auth of claims.authorizations) {
     if (!authSet.has(norm(auth))) violations.push(`Work authorization not in profile evidence: ${auth}`);
   }
