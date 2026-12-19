@@ -26,7 +26,14 @@ function clamdCommand(command, port, timeoutMs) {
     let received = Buffer.alloc(0);
     const socket = createConnection({ host: CLAMD_HOST, port });
 
-    const timer = setTimeout(() => finish(null), timeoutMs);
+    const timer = setTimeout(() => {
+      console.error(JSON.stringify({
+        component: 'clamav-gateway',
+        event: 'clamd_command_timeout',
+        command: command.replace(/[\\0\\r\\n]/g, ''),
+      }));
+      finish(null);
+    }, timeoutMs);
 
     function finish(reply) {
       if (settled) return;
@@ -36,8 +43,25 @@ function clamdCommand(command, port, timeoutMs) {
       resolve(reply);
     }
 
-    socket.once('error', () => finish(null));
-    socket.once('close', () => finish(null));
+    socket.once('error', (error) => {
+      console.error(JSON.stringify({
+        component: 'clamav-gateway',
+        event: 'clamd_command_socket_error',
+        command: command.replace(/[\\0\\r\\n]/g, ''),
+        code: error.code || null,
+      }));
+      finish(null);
+    });
+    socket.once('close', () => {
+      if (!settled) {
+        console.error(JSON.stringify({
+          component: 'clamav-gateway',
+          event: 'clamd_command_closed_without_reply',
+          command: command.replace(/[\\0\\r\\n]/g, ''),
+        }));
+        finish(null);
+      }
+    });
     socket.once('connect', () => socket.write(Buffer.from(command, 'ascii')));
     socket.on('data', (chunk) => {
       received = Buffer.concat([received, chunk]);
@@ -84,7 +108,13 @@ async function scanWithClamd(bytes, port, timeoutMs = 20_000) {
     let received = Buffer.alloc(0);
     const socket = createConnection({ host: CLAMD_HOST, port });
 
-    const timer = setTimeout(() => finish('unavailable'), timeoutMs);
+    const timer = setTimeout(() => {
+      console.error(JSON.stringify({
+        component: 'clamav-gateway',
+        event: 'clamd_instream_timeout',
+      }));
+      finish('unavailable');
+    }, timeoutMs);
 
     function finish(result) {
       if (settled) return;
@@ -94,8 +124,23 @@ async function scanWithClamd(bytes, port, timeoutMs = 20_000) {
       resolve(result);
     }
 
-    socket.once('error', () => finish('unavailable'));
-    socket.once('close', () => finish('unavailable'));
+    socket.once('error', (error) => {
+      console.error(JSON.stringify({
+        component: 'clamav-gateway',
+        event: 'clamd_instream_socket_error',
+        code: error.code || null,
+      }));
+      finish('unavailable');
+    });
+    socket.once('close', () => {
+      if (!settled) {
+        console.error(JSON.stringify({
+          component: 'clamav-gateway',
+          event: 'clamd_instream_closed_without_reply',
+        }));
+        finish('unavailable');
+      }
+    });
     socket.once('connect', () => {
       const prefix = Buffer.from('zINSTREAM\0');
       const frame = Buffer.alloc(4);
