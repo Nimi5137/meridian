@@ -34,10 +34,22 @@ async function sendEmail(to: string, subject: string, body: string, env: Record<
   // Email is opt-in: no provider configured -> silently skip (in-app still fires).
   const host = env.SMTP_HOST?.trim();
   const from = env.SMTP_FROM?.trim();
-  if (!host || !from) return false;
-  const port = Number(env.SMTP_PORT ?? '587');
+  const rawPort = env.SMTP_PORT?.trim() || '587';
+  const port = Number(rawPort);
   const user = env.SMTP_USER?.trim();
   const pass = env.SMTP_PASSWORD;
+  const hasUser = Boolean(user);
+  const hasPassword = Boolean(pass?.trim());
+
+  // Fail closed on malformed transport settings. Keep the port fallback here
+  // identical to readiness so an empty environment value still means 587.
+  if (!host || host.length > 253 || /[\\s/\\\\]/.test(host)
+    || !from || /[\\r\\n]/.test(from)
+    || !/^\\d+$/.test(rawPort) || !Number.isInteger(port) || port < 1 || port > 65535
+    || hasUser !== hasPassword) {
+    return false;
+  }
+
   try {
     // Dynamic import keeps the optional dependency out of the client bundle
     // and degrades gracefully when no provider is configured.
@@ -47,10 +59,20 @@ async function sendEmail(to: string, subject: string, body: string, env: Record<
       host,
       port,
       secure: port === 465,
-      auth: user && pass ? { user, pass } : undefined,
+      auth: hasUser && hasPassword ? { user, pass } : undefined,
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 20_000,
+      tls: { minVersion: 'TLSv1.2' },
     });
-    await transport.sendMail({ from, to, subject, text: body });
-    return true;
+    try {
+      await transport.sendMail({ from, to, subject, text: body });
+      return true;
+    } finally {
+      // A transport is created per message; close it so sockets are not kept
+      // alive between jobs or after a best-effort delivery attempt.
+      transport.close();
+    }
   } catch {
     // Email delivery is best-effort; never throw into the caller's flow.
     return false;
