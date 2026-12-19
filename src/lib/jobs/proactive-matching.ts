@@ -307,6 +307,7 @@ export async function runProactiveMatching(
               ...template,
               dedupKey: `proactive-match:${job.id}:${profileUpdatedAt}:${job.listing_snapshot_hash}`,
               respectPreferenceForInApp: true,
+              useServiceRolePersistence: true,
             });
             if (notification.inApp) summary.notified += 1;
           } else {
