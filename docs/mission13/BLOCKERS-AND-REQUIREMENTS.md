@@ -6,23 +6,43 @@ included** — only environment-variable names and the required action.
 
 ## Verified environment baseline — 2026-12-19
 
-This section supersedes the older "no hosted Supabase" status below. It distinguishes existing staging infrastructure from integrations that are still unconfigured or unverified.
+This status is based on live read-only Railway and Supabase checks performed on 19 December 2026. A successful platform deployment is not proof that the full integration works.
 
-- **Supabase staging:** the isolated `Meridian Staging` project (`wtvjlrjjwpzfcttkrizu`) exists. The launch-gap register records 64/64 canonical migrations applied, RLS enabled on all 48 public tables, and rollback-only staging checks for core isolation and storage ownership. This does not authorize applying further migrations or changing hosted schema.
-- **Application hosting:** a Vercel `meridian-staging` project exists, but its first deployment failed because the Vercel team did not have a GitHub App installation/namespace for this repository. A dedicated `staging` branch exists. The application is not yet demonstrated as deployed and browser-tested against the staging Supabase project.
-- **Google Cloud scanner infrastructure:** the user previously reported creating the Google Cloud project and Artifact Registry repository and enabling the required API. No ClamAV Cloud Run service or runtime instance had yet been deployed at the last verified checkpoint. The repository includes `scripts/deploy-clamav-gateway.ps1`; it expects the `meridian-services` Artifact Registry repository in `europe-west1` and a Secret Manager secret named `meridian-cv-scanner-token` with an enabled 64-character random token version. The script creates the dedicated runtime identity, grants access only to that secret, builds the gateway and deploys a bounded Cloud Run service. It also enables public platform invocation; the gateway still requires its bearer token. Deployment has not been executed by this coding session.
-- **CV parser:** the isolated parser container definition exists at `services/cv-parser/Dockerfile`. It must be deployed as a private service and configured with the staging application. No live parser connection has been verified.
-- **Credentials and egress:** no provider secrets are available to this repository automation context. Live provider verification must run from an authorized staging environment with the required egress and staging-only secrets. Never paste secrets into chat or commit them.
+### Railway staging
+
+- **Project:** `Meridian Staging`, environment `staging` (project ID `76462173-0263-4145-a9e3-9627e7e1db29`, environment ID `841cf809-f886-4e2e-855f-315294af9374`).
+- **Web:** latest deployment `f6386238-aa2b-48f3-b46c-006e8f13d714` is `SUCCESS`, serving `https://meridian-web-staging.up.railway.app`, but is pinned to commit `d822e40830c0b90aa1214cf44105bba5e1e5c6f5` from the audit branch. It is not yet running the latest integrated code.
+- **Worker:** latest deployment `530fdd35-afea-47a2-aeed-d27ade0298b4` is `SUCCESS`, scheduled every 15 minutes, also pinned to commit `d822e40830c0b90aa1214cf44105bba5e1e5c6f5`.
+- **CV parser:** latest deployment `e72b3769-4c4f-4efa-be01-8804b789e2a8` is `SUCCESS`, built from commit `28885330c974246b33135a90a7acae4b7ae437b7` on the audit branch. A Railway verifier proved the private TCP service is reachable and rejects an unauthenticated request. A valid-token parse request and the full upload-to-review flow have not yet been verified.
+- **ClamAV:** a Railway service exists but has no live deployment. Its previous `clamav/clamav:1.4.7` deployment is removed. Do not try to run it on the existing 1 GB Railway resource allocation.
+- **Web smoke test:** Railway verified the web homepage returns HTTP 200. Earlier deployment verifiers also passed public login/signup and private-route guards; a repeat check on the current web deployment is still active.
+- **Staged configuration:** Railway reports no staged changes. Web and worker are pinned to an older commit; parser follows the audit branch. Align their source revisions only after the application code and database migrations are ready together.
+
+### Supabase staging
+
+- **Project:** `Meridian Staging`, ref `wtvjlrjjwpzfcttkrizu`, region `eu-west-1`, status `ACTIVE_HEALTHY`, PostgreSQL 17.12.
+- **Migration baseline:** 64 migrations are applied through `20261215000000_job_match_content_freshness`.
+- **Four repository migrations are still missing from staging:** `20261215220000_atomic_ai_spend_reservations`, `20261215230000_proactive_matching_cursors`, `20261218100000_structured_cv_import_entries`, and `20261218110000_database_opportunity_feed_pagination`.
+- These are additive/application-contract migrations, but the opportunity-feed migration revokes direct authenticated writes to `job_matches`. Apply them only after the integrated web and worker code is ready to deploy; otherwise the currently pinned older web application could be incompatible.
+- Supabase security advisors currently report intentional RLS-enabled/no-policy service-only tables, authenticated SECURITY DEFINER RPC warnings, and leaked-password protection disabled. Review these as part of the auth/security gate; do not blanket-remove the ownership-checked RPCs. Performance advisors report unindexed foreign keys that should be prioritized after the core staging flow is stable.
+
+### Google Cloud scanner infrastructure
+
+- The user previously reported creating the Google Cloud project and Artifact Registry repository and enabling the required API.
+- No Cloud Run ClamAV gateway deployment has been verified. The Railway `clamav` service has no live deployment.
+- `scripts/deploy-clamav-gateway.ps1` is present. It expects the `meridian-services` Artifact Registry repository in `europe-west1` and an enabled Secret Manager secret named `meridian-cv-scanner-token` containing a 64-character random token. It creates a dedicated runtime identity, grants access only to that secret, builds the gateway and deploys a bounded Cloud Run service. Platform-level invocation is public, but the gateway enforces its bearer token.
+- The script has not been executed in this session. The scanner endpoint is not yet connected to the web service.
 
 ## Remaining operator actions
 
 | Area | Exact action still required |
 | --- | --- |
-| Vercel staging | Install/authorize the GitHub App for the repository, connect the existing staging branch, verify the project points only to the staging Supabase project, and deploy the exact integration commit. |
-| Google Cloud scanner | Confirm the project and repository selected in `gcloud`, create the scanner token in Secret Manager, then run `scripts/deploy-clamav-gateway.ps1 -ProjectId <staging-project-id>` from an authorized workstation. |
-| Parser | Deploy the parser image as a private staging service and configure `CV_PARSER_URL` and `CV_PARSER_TOKEN` in the staging application secret store. |
-| Supabase Auth hook | Configure the staging Before User Created hook and matching secret; run the direct-signup rejection test before setting the verification attestation. |
-| Other providers | Configure staging-only AI, SMTP, Stripe test-mode and approved job-source credentials only when each corresponding test is ready. |
+| Integrated app deployment | After PR #70 is integrated and the four staging migrations are applied, update the web and worker source revisions from the old pinned commit to the verified integration commit; then verify the exact deployed SHA and health. |
+| Supabase migrations | Apply the four missing repository migrations in timestamp order to the isolated staging project, then verify the migration list, database advisors, expected tables/RPCs, and RLS/privileges. No production project is in scope. |
+| Google Cloud scanner | Confirm the intended project/repository in `gcloud`, create the scanner token in Secret Manager, and run `scripts/deploy-clamav-gateway.ps1 -ProjectId <staging-project-id>` from an authorized workstation. |
+| Parser | Keep the parser private. Verify a valid-token synthetic PDF and DOCX request, malformed/oversized rejection, and the complete upload → scan → private storage → parser → extraction → review flow. |
+| Supabase Auth hook | Verify the staging Before User Created hook and matching secret; run the direct-signup rejection test while public signup is closed. |
+| Other providers | Verify real staging AI, SMTP, Stripe test mode and at least one approved job source with bounded synthetic tests. |
 
 ## Integration-specific blockers
 
