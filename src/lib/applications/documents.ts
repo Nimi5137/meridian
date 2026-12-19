@@ -202,7 +202,7 @@ export async function loadProfileEvidence(db: SupabaseClient, userId: string): P
   if (!fieldSources.error && confirmed('languages') && !languages.error && Array.isArray(languages.data)) {
     evidence.languages = languages.data.map((r: { language?: string; cefr_level?: string }) => ({
       code: r.language ?? '',
-      level: r.cefr_level ?? 'A1',
+      level: r.cefr_level ?? 'unknown',
     }));
   }
   if (!fieldSources.error && confirmed('work_authorization') && !auths.error && Array.isArray(auths.data)) {
