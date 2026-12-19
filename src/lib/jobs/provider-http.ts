@@ -253,11 +253,22 @@ export async function requestJson(
         }
       }
 
-      const response = await transport(currentUrl, {
+      const requestInit: RequestInit = {
         ...init,
         signal: AbortSignal.timeout(timeoutMs),
         redirect: allowedRedirectHosts.size > 0 ? 'manual' : 'error',
-      });
+      };
+      // Never forward standard credentials across origins when a provider
+      // redirect changes host. Workable's public endpoint sends no auth, but
+      // this keeps the shared opt-in redirect helper safe for future callers.
+      if (allowedRedirectHosts.size > 0 && parsed.origin !== new URL(url).origin) {
+        const headers = new Headers(init.headers);
+        headers.delete('authorization');
+        headers.delete('cookie');
+        headers.delete('proxy-authorization');
+        requestInit.headers = headers;
+      }
+      const response = await transport(currentUrl, requestInit);
 
       if (allowedRedirectHosts.size === 0 || !redirectStatuses.has(response.status)) {
         return response;
