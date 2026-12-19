@@ -22,6 +22,7 @@ import { contentHash } from '@/lib/jobs/enrichment';
 import { parsePersistedEligibility } from '@/lib/jobs/persisted-eligibility';
 import { opportunityListingStatusLabel } from '@/lib/jobs/opportunity-lifecycle-presentation';
 import { FEED_CATEGORY_META, type FeedCategory } from '@/lib/jobs/feed-consistency';
+import { labelForSource, sourceLabels, sources } from '@/lib/jobs/search';
 
 type EligibilityStatus = Eligibility;
 type PersonalEligibility = EligibilityResult & {
@@ -226,7 +227,7 @@ function FeedCardView({ card }: { card: FeedCard }) {
             <FeedScoreBadge card={card} />
           </div>
           <div className="feed-card-meta">
-            {card.company} · {card.source}
+            {card.company} · {labelForSource(card.source)}
             {card.location ? <> · <MapPin size={13} /> {card.location}</> : null}
           </div>
           <div className="feed-discovery" aria-label="Listing availability status">
@@ -335,7 +336,7 @@ export default async function Opportunities({
     requirement: (p.requirement ?? '').slice(0, 100),
     requirement_kind: ['mandatory', 'preferred'].includes(p.requirement_kind ?? '') ? p.requirement_kind ?? '' : '',
     company: (p.company ?? '').slice(0, 100),
-    source: (p.source ?? '').slice(0, 80),
+    source: (sources as readonly string[]).includes(p.source ?? '') ? p.source ?? '' : '',
   };
 
   // Postgres applies search, filters, category precedence, counts and sorting
@@ -514,7 +515,12 @@ export default async function Opportunities({
         </div>
         <input name="location" maxLength={100} defaultValue={filters.location} placeholder="Location" aria-label="Location" />
         <input name="company" maxLength={100} defaultValue={filters.company} placeholder="Company" aria-label="Company" />
-        <input name="source" maxLength={80} defaultValue={filters.source} placeholder="Job source" aria-label="Job source" />
+        <select name="source" defaultValue={filters.source} aria-label="Job source">
+          <option value="">All job sources</option>
+          {sources.map((source) => (
+            <option key={source} value={source}>{sourceLabels[source]}</option>
+          ))}
+        </select>
         <input name="role" maxLength={120} defaultValue={filters.role} placeholder="AI job family" aria-label="AI job family" />
         <input name="seniority" maxLength={40} defaultValue={filters.seniority} placeholder="Seniority" aria-label="Seniority" />
         <input name="workplace" maxLength={40} defaultValue={filters.workplace} placeholder="Work arrangement" aria-label="Work arrangement" />
