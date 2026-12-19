@@ -153,7 +153,7 @@ export function createGatewayServer({
   const server = createServer(async (request, response) => {
     const pathname = new URL(request.url || '/', 'http://localhost').pathname;
 
-    if (request.method === 'GET' && pathname === '/healthz') {
+    if (request.method === 'GET' && pathname === '/health') {
       const healthy = await pingClamd(clamavPort);
       return sendJson(response, healthy ? 200 : 503, { status: healthy ? 'ok' : 'unavailable' });
     }
