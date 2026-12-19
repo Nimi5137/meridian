@@ -69,6 +69,16 @@ describe('SMTP email readiness configuration', () => {
     expect(launch?.missing).toContain('SMTP_FROM');
   });
 
+  it('rejects malformed SMTP host values', () => {
+    const item = readiness({
+      SMTP_HOST: 'smtp.example.org' + String.fromCharCode(10) + 'attacker.example.org',
+      SMTP_FROM: 'noreply@example.org',
+    }).find((entry) => entry.name === 'SMTP email delivery');
+
+    expect(item?.state).toBe('not configured');
+    expect(item?.missing).toContain('SMTP_HOST');
+  });
+
   it('accepts host/from with the default port and no SMTP authentication', () => {
     const item = readiness({
       SMTP_HOST: 'smtp.example.org',
