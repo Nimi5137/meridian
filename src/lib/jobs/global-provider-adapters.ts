@@ -570,6 +570,10 @@ export function createWorkableAdapter(): SourceAdapter {
     }, {
       timeoutMs: DEFAULT_TIMEOUT_MS,
       maxResponseBytes: WORKABLE_MAX_RESPONSE_BYTES,
+      // Workable documents this public careers endpoint with curl -L. Only
+      // its two official public hosts are allowed; all other provider redirects
+      // remain rejected by requestJson.
+      allowedRedirectHosts: ['www.workable.com', 'apply.workable.com'],
     });
 
     const account = object(data);
