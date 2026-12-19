@@ -12,6 +12,14 @@ if (-not $ProjectId) {
   throw "No Google Cloud project selected. Set it in gcloud or pass -ProjectId."
 }
 
+# Validate values before inserting them into the Cloud Run YAML or image URI.
+if ($ProjectId -notmatch '^[a-z][a-z0-9-]{4,28}[a-z0-9]$') {
+  throw "ProjectId must be a valid Google Cloud project ID (6-30 lowercase letters, digits or hyphens; start with a letter)."
+}
+if ($Region -notmatch '^[a-z]+(?:-[a-z]+)+[0-9]+$') {
+  throw "Region must be a Google Cloud region such as europe-west1 or northamerica-northeast1."
+}
+
 Write-Host "Looking up the Google Cloud project number required by Cloud Run service YAML..."
 $ProjectNumber = (gcloud projects describe $ProjectId --format="value(projectNumber)" 2>$null).Trim()
 if (-not $ProjectNumber -or $ProjectNumber -notmatch '^\d+$') {
@@ -80,7 +88,7 @@ if ($LASTEXITCODE -ne 0) { throw "Cloud Build failed; the Cloud Run service was 
 Write-Host "Preparing the Cloud Run service configuration..."
 $templatePath = Join-Path $PSScriptRoot "..\cloudrun\clamav\service.yaml"
 $template = Get-Content -LiteralPath $templatePath -Raw
-$rendered = $template.Replace("PROJECT_ID", $ProjectId).Replace("PROJECT_NUMBER", $ProjectNumber).Replace("IMAGE_TAG", $ImageTag)
+$rendered = $template.Replace("PROJECT_ID", $ProjectId).Replace("PROJECT_NUMBER", $ProjectNumber).Replace("PROJECT_REGION", $Region).Replace("IMAGE_TAG", $ImageTag)
 $renderedPath = Join-Path $env:TEMP "meridian-clamav-service.yaml"
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText($renderedPath, $rendered, $utf8NoBom)
