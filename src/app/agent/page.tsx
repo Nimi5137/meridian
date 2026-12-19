@@ -5,6 +5,8 @@ import { Shell } from '@/components/Shell';
 import { AgentConversation } from '@/components/AgentConversation';
 import type { AgentState, AgentTurn } from './agent-actions';
 import { profileFromRaw } from '@/lib/jobs/profile-model';
+import { applyProfileFieldProvenance, confirmedProfileFacts } from '@/lib/profile/provenance';
+import { isMatchSnapshotFresh } from '@/lib/jobs/match-freshness';
 
 export const dynamic = 'force-dynamic';
 
@@ -93,23 +95,23 @@ function ProfileAssessment({
 
 export default async function AgentPage() {
   const { db, user } = await requireUser();
-  const [profileRow, matches, careerEntries, conversation] = await Promise.all([
+  const [profileRow, matches, careerEntries, conversation, fieldSources] = await Promise.all([
     db
       .from('profiles')
       .select(
-        'full_name,headline,location,summary,skills,desired_roles,work_preferences,languages,licenses,certifications,work_authorization,employment_preferences,salary_expectations,career_goals,additional_qualifications',
+        'full_name,headline,location,summary,skills,desired_roles,work_preferences,languages,licenses,certifications,work_authorization,employment_preferences,salary_expectations,career_goals,additional_qualifications,updated_at',
       )
       .eq('user_id', user.id)
       .maybeSingle(),
     db
       .from('job_matches')
-      .select('job_id,eligibility,jobs(id,title,company)')
+      .select('job_id,eligibility,eligibility_origin,profile_updated_at,job_verified_at,job_snapshot_hash,jobs(id,title,company,status,description,last_verified_at,listing_snapshot_hash)')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false })
       .limit(20),
     db
       .from('career_entries')
-      .select('kind,start_date,end_date')
+      .select('kind,start_date,end_date,review_state,verification_level')
       .eq('user_id', user.id)
       .limit(51),
     db
@@ -119,20 +121,36 @@ export default async function AgentPage() {
       .order('created_at', { ascending: false })
       .order('id', { ascending: false })
       .limit(10),
+    db
+      .from('profile_field_sources')
+      .select('field,review_state,verification_level')
+      .eq('user_id', user.id),
   ]);
 
-  const profile = profileFromRaw((profileRow.data ?? null) as Record<string, unknown> | null);
-  const datedExperienceCount = (careerEntries.data ?? []).filter(
+  const currentProfileVersion = typeof profileRow.data?.updated_at === 'string'
+    ? profileRow.data.updated_at
+    : null;
+  const freshMatches = (matches.data ?? []).filter((match) =>
+    isMatchSnapshotFresh(match, currentProfileVersion),
+  );
+  const staleMatchCount = Math.max(0, (matches.data?.length ?? 0) - freshMatches.length);
+
+  const confirmedProfileData = applyProfileFieldProvenance(
+    (profileRow.data ?? {}) as Record<string, unknown>,
+    fieldSources.data ?? [],
+  );
+  const profile = profileFromRaw(confirmedProfileData);
+  const datedExperienceCount = confirmedProfileFacts(careerEntries.data ?? []).filter(
     (entry) =>
       entry.kind === 'experience' &&
       Boolean(entry.start_date || entry.end_date),
   ).length;
-  const assessedCount = (matches.data ?? []).filter(
+  const assessedCount = freshMatches.filter(
     (m) => typeof m.eligibility === 'object' && m.eligibility !== null,
   ).length;
 
   // Deterministic opportunity summary for the workspace header.
-  const summary = matches.data ?? [];
+  const summary = freshMatches;
   const qualified = summary.filter(
     (m) => (m.eligibility as { eligibility?: string } | null)?.eligibility === 'QUALIFIED',
   ).length;
@@ -201,6 +219,12 @@ export default async function AgentPage() {
         </p>
       </div>
 
+      {staleMatchCount > 0 && (
+        <div className="alert">
+          {staleMatchCount} saved opportunity assessment(s) are out of date because your profile or the job listing changed. Re-run the assessment before relying on those results. <Link href="/opportunities" className="inline-link">Review opportunities →</Link>
+        </div>
+      )}
+
       <div className="agent-stat-strip">
         <div className="agent-stat">
           <span className="agent-stat-value">{assessedCount}</span>
@@ -231,7 +255,7 @@ export default async function AgentPage() {
             <AlertTriangle size={16} />
             <p>
               The Career Agent provides advisory interpretation grounded in your profile and deterministic
-              eligibility results. It never modifies your verified profile and never guarantees hiring
+              eligibility results. It never changes your profile without your approval, and user-confirmed facts are not represented as independently verified. It never guarantees hiring
               outcomes. Confirm all application submissions yourself.
             </p>
           </div>

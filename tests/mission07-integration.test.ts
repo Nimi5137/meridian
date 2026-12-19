@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { contentHash } from '../src/lib/jobs/enrichment';
 
 // ---------------------------------------------------------------------------
 // Shared mocks for the production action and the UI page.
@@ -101,6 +102,7 @@ function makeChain(table: string) {
     order: vi.fn(),
     limit: vi.fn(),
     maybeSingle: vi.fn(),
+    then: (resolve: (value: unknown) => unknown) => Promise.resolve(tables[table] ?? { data: [], error: null }).then(resolve),
     upsert: m.upsert,
   };
   call.select.mockReturnValue(call);
@@ -581,6 +583,13 @@ describe('Mission007 analyzeMatch action', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetDb();
+    tables['profile_field_sources'] = {
+      data: [
+        { field: 'summary', review_state: 'accepted', verification_level: 'user_confirmed' },
+        { field: 'skills', review_state: 'accepted', verification_level: 'user_confirmed' },
+      ],
+      error: null,
+    };
     m.requireUser.mockResolvedValue(authed());
     m.revalidate.mockReturnValue(undefined);
     m.hasAiAccess.mockResolvedValue(false);
@@ -792,12 +801,74 @@ describe('Mission007 job detail UI', () => {
     m.trackedAdapter.mockResolvedValue({});
   });
 
-  async function renderPage() {
+  async function renderPage(
+    jobLastVerifiedAt: string | null = '2026-11-20T09:00:00Z',
+    currentSnapshotHash: string | null = 'snapshot-v1',
+    savedJobVerifiedAt: string | null = '2026-11-20T09:00:00Z',
+    savedSnapshotHash: string | null = 'snapshot-v1',
+  ) {
+    const description = 'x';
+    const currentDescriptionHash = contentHash(description);
+    const eligibility = {
+      eligibility: 'QUALIFIED',
+      fitScore: 60,
+      confidenceScore: 95,
+      components: [],
+      requirements: [
+        {
+          text: 'Python experience', quote: 'Python experience', kind: 'mandatory',
+          category: 'experience', context: 'Required experience', importance: 5,
+          state: 'SATISFIED', profileFacts: ['Candidate-confirmed Python work'],
+          missing: [], uncertain: [], contradictions: [], rationale: 'Directly supported by confirmed experience.',
+        },
+        {
+          text: 'AWS certification', quote: 'AWS certification', kind: 'mandatory',
+          category: 'certification', context: 'Required certification', importance: 5,
+          state: 'CONFLICTED', profileFacts: [], missing: [], uncertain: [],
+          contradictions: ['Candidate stated they do not hold this certification.'],
+          rationale: 'The current profile contains an explicit contradiction.',
+        },
+        {
+          text: 'Kubernetes experience', quote: 'Kubernetes experience', kind: 'mandatory',
+          category: 'experience', context: 'Required experience', importance: 4,
+          state: 'UNKNOWN', profileFacts: [], missing: [], uncertain: ['No confirmed evidence was found.'],
+          contradictions: [], rationale: 'The profile does not contain enough evidence.',
+        },
+        {
+          text: 'Team leadership', quote: 'Team leadership', kind: 'preferred',
+          category: 'skill', context: 'Preferred capability', importance: 2,
+          state: 'SATISFIED', profileFacts: ['Candidate-confirmed team coordination'],
+          missing: [], uncertain: [], contradictions: [], rationale: 'Evidence supports this preference.',
+        },
+        {
+          text: '5 years of AWS experience', quote: '5 years of AWS experience', kind: 'mandatory',
+          category: 'experience', context: 'Requirements section', importance: 4,
+          state: 'UNASSESSED', profileFacts: [], missing: [], uncertain: [], contradictions: [],
+          rationale: 'The extraction did not assess this statement; no status has been inferred.',
+        },
+      ],
+      evidence: { supported: ['Python'], missing: [], uncertain: [], contradicted: [] },
+      recommendation: { attractive: ['Relevant experience'], disadvantages: [], uncertainties: [], improvements: [] },
+      extractionComplete: false,
+      experienceMonths: 36,
+      scoringMethod: 'central_ai_personal_v1',
+      centralJobEvaluation: { requirementCount: 4, confidence: 0.95, contentHash: currentDescriptionHash },
+    };
     tables['jobs'] = {
-      data: { id: JOB_ID, source: 'linkedin', title: 'SRE', company: 'Acme', location: 'BUD', description: 'x', listing_url: 'https://example.org', last_verified_at: null, published_at: null, discovered_at: null, active: true },
+      data: {
+        id: JOB_ID, source: 'linkedin', title: 'SRE', company: 'Acme', location: 'BUD',
+        description, listing_url: 'https://example.org', status: jobLastVerifiedAt ? 'ACTIVE_VERIFIED' : 'ACTIVE_UNVERIFIED',
+        last_verified_at: jobLastVerifiedAt, listing_snapshot_hash: currentSnapshotHash,
+        published_at: null, discovered_at: null, active: true,
+      },
       error: null,
     };
-    tables['job_matches'] = { data: { id: 'm1', user_id: USER_ID, job_id: JOB_ID, analysis: analysisWithQualifications(), provider: 'deterministic', model: 'deterministic', profile_updated_at: '2026-11-20T10:00:00Z', job_verified_at: null, created_at: '2026-11-20T10:00:00Z' }, error: null };
+    tables['job_matches'] = { data: {
+      id: 'm1', user_id: USER_ID, job_id: JOB_ID, analysis: analysisWithQualifications(),
+      eligibility, eligibility_origin: 'server', provider: 'deterministic', model: 'deterministic',
+      profile_updated_at: '2026-11-20T10:00:00Z', job_verified_at: savedJobVerifiedAt,
+      job_snapshot_hash: savedSnapshotHash, created_at: '2026-11-20T10:00:00Z',
+    }, error: null };
     tables['profiles'] = { data: { updated_at: '2026-11-20T10:00:00Z' }, error: null };
     return renderToStaticMarkup(
       await JobDetail({
@@ -807,13 +878,38 @@ describe('Mission007 job detail UI', () => {
     );
   }
 
-  it('renders each deterministic status label for its requirement', async () => {
+  it('hides fit assessments when the source has no verification timestamp', async () => {
+    const html = await renderPage(null, 'snapshot-v1', null, 'snapshot-v1');
+    expect(html).toContain('no longer matches this saved assessment');
+    expect(html).not.toContain('Qualification assessment');
+    expect(html).not.toContain('/ 100');
+  });
+
+  it('hides saved assessments when a source without timestamps changes its listing snapshot', async () => {
+    const html = await renderPage(null, 'snapshot-v2', null, 'snapshot-v1');
+    expect(html).toContain('no longer matches this saved assessment');
+    expect(html).not.toContain('Qualification assessment');
+    expect(html).not.toContain('/ 100');
+  });
+
+  it('hides saved scores, evidence and commentary when the job has changed since analysis', async () => {
+    const html = await renderPage('2026-11-21T09:00:00Z', 'snapshot-v1', '2026-11-20T09:00:00Z', 'snapshot-v1');
+    expect(html).toContain('no longer matches this saved assessment');
+    expect(html).toContain('Re-analyze');
+    expect(html).not.toContain('Qualification assessment');
+    expect(html).not.toContain('Python experience');
+    expect(html).not.toContain('/ 100');
+    expect(html).not.toContain('AI commentary (non-authoritative)');
+  });
+
+  it('renders each central evidence state label for its requirement', async () => {
     const html = await renderPage();
     expect(html).toContain('Qualification assessment');
-    expect(html).toContain('Supported');
-    expect(html).toContain('Contradicted');
-    expect(html).toContain('Unverified');
-    expect(html).toContain('Equivalent');
+    expect(html).toContain('Met');
+    expect(html).toContain('Conflicting evidence');
+    expect(html).toContain('Partially met / unknown');
+    expect(html).toContain('Not assessed');
+    expect(html).toContain('Preferred');
   });
 
   it('renders the requirement text and the preferred-requirement marker', async () => {
@@ -821,7 +917,8 @@ describe('Mission007 job detail UI', () => {
     expect(html).toContain('Python experience');
     expect(html).toContain('AWS certification');
     expect(html).toContain('Kubernetes experience');
-    expect(html).toContain('Preferred requirement');
+    expect(html).toContain('Team leadership');
+    expect(html).toContain('Preferred');
   });
 
   it('renders the deterministic-only disclaimer and does not fabricate a score over 100', async () => {
@@ -830,32 +927,27 @@ describe('Mission007 job detail UI', () => {
     expect(html).toContain('Deterministic status');
   });
 
-  it('renders the authoritative deterministic summary and incomplete-coverage warning', async () => {
+  it('renders the fit disclaimer and incomplete-coverage warning for central assessments', async () => {
     const html = await renderPage();
-    expect(html).toContain('Deterministic assessment (authoritative)');
+    expect(html).toContain('Deterministic status');
     expect(html).toContain('Coverage is incomplete');
-    expect(html).toContain('contradicted by your profile');
+    expect(html).toContain('unassessed statements are not treated as satisfied');
   });
 
-  it('labels the incomplete-coverage warning so the score is unambiguously based on an incomplete assessment', async () => {
+  it('labels incomplete coverage and explains that unassessed claims are not satisfied', async () => {
     const html = await renderPage();
     expect(html).toContain(
-      'The score shown is based only on requirements assessed by the qualification engine.',
+      'The fit score includes only job requirements assessed with candidate evidence;',
     );
-    expect(html).toContain(
-      'It does not account for the unassessed statements listed below.',
-    );
-    // The score is still rendered (never hidden), and the old misleading wording is gone.
+    expect(html).toContain('unassessed statements are not treated as satisfied');
     expect(html).toContain('/ 100');
-    expect(html).not.toContain('The score below does not reflect every requirement');
   });
 
   it('renders unassessed requirement statements as not assessed, with no invented status', async () => {
     const html = await renderPage();
-    expect(html).toContain('Coverage audit');
-    expect(html).toContain('Not assessed');
     expect(html).toContain('5 years of AWS experience');
-    expect(html).toContain('did not extract this statement');
+    expect(html).toContain('Not assessed');
+    expect(html).toContain('The extraction did not assess this statement');
   });
 
   it('renders AI commentary separately and labels it non-authoritative', async () => {

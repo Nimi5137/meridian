@@ -1,7 +1,8 @@
 'use client';
-import { useActionState, useState } from 'react';
+import { useActionState, useEffect, useState } from 'react';
 import { ArrowRight, Plus, Trash2 } from 'lucide-react';
 import { saveProfileSections, type ProfileSectionsFormState } from '@/app/profile/profile-section-actions';
+import { confirmStructuredProfileSections, type ConfirmProfileFieldsState } from '@/app/profile/provenance-actions';
 import type {
   CandidateProfile,
   ProfileLicense,
@@ -22,11 +23,13 @@ interface Props {
   >;
   version: string | null;
   disabled?: boolean;
+  sources: Array<{ field: string; review_state?: string; verification_level?: string }>;
 }
 
 const CEFR_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 
-export function ProfileSectionsForm({ initial, version, disabled }: Props) {
+export function ProfileSectionsForm({ initial, version, disabled, sources }: Props) {
+  const [dirty, setDirty] = useState(false);
   const [values, setValues] = useState({
     languages: initial.languages,
     licenses: initial.licenses,
@@ -41,6 +44,23 @@ export function ProfileSectionsForm({ initial, version, disabled }: Props) {
     saveProfileSections,
     { kind: 'idle', message: '', version },
   );
+  const [confirmationState, confirmAction, confirming] = useActionState<ConfirmProfileFieldsState, FormData>(
+    confirmStructuredProfileSections,
+    { status: 'idle', message: '' },
+  );
+
+  useEffect(() => {
+    if (state.kind === 'saved') setDirty(false);
+  }, [state.kind, state.version]);
+
+  const sourceStatus = (field: string) => {
+    const item = sources.find((source) => source.field === field);
+    if (item?.review_state === 'accepted' && item.verification_level === 'independently_verified') return 'Independently verified';
+    if (item?.review_state === 'accepted' && item.verification_level === 'user_confirmed') return 'Confirmed by you — not independently verified';
+    if (item?.review_state === 'pending') return 'Needs review — not used as confirmed evidence';
+    if (item?.review_state === 'rejected') return 'Rejected — not used as confirmed evidence';
+    return 'Confirmation status unknown — not used as confirmed evidence';
+  };
 
   const setLanguages = (next: ProfileLanguage[]) => setValues((v) => ({ ...v, languages: next }));
   const setLicenses = (next: ProfileLicense[]) => setValues((v) => ({ ...v, licenses: next }));
@@ -48,7 +68,7 @@ export function ProfileSectionsForm({ initial, version, disabled }: Props) {
     setValues((v) => ({ ...v, certifications: next }));
 
   return (
-    <form action={form} className="profile-layout sections-layout">
+    <form action={form} className="profile-layout sections-layout" onChangeCapture={() => setDirty(true)}>
       <input type="hidden" name="version" value={state.version || ''} />
       {/* Structured sections are serialized to JSON for the server action.
           Empty rows are dropped client-side so they never fail validation. */}
@@ -86,6 +106,7 @@ export function ProfileSectionsForm({ initial, version, disabled }: Props) {
               <div className="overline">03 / LANGUAGES</div>
               <h3>Languages</h3>
               <p>Record languages with CEFR levels (A1–C2). The eligibility engine compares levels directly.</p>
+              <p className="label-hint">{sourceStatus('languages')}</p>
             </div>
             <span>✳</span>
           </div>
@@ -98,6 +119,7 @@ export function ProfileSectionsForm({ initial, version, disabled }: Props) {
               <div className="overline">04 / CREDENTIALS</div>
               <h3>Licenses and certifications</h3>
               <p>Record expiry dates — the engine checks them against requirement dates.</p>
+              <p className="label-hint">Licenses: {sourceStatus('licenses')}<br />Certifications: {sourceStatus('certifications')}</p>
             </div>
             <span>✳</span>
           </div>
@@ -121,6 +143,7 @@ export function ProfileSectionsForm({ initial, version, disabled }: Props) {
               <div className="overline">05 / WORK AUTHORIZATION</div>
               <h3>Where you can work</h3>
               <p>Describe your authorization and list the countries or regions you are authorized for.</p>
+              <p className="label-hint">{sourceStatus('work_authorization')}</p>
             </div>
             <span>✳</span>
           </div>
@@ -177,6 +200,7 @@ export function ProfileSectionsForm({ initial, version, disabled }: Props) {
               <div className="overline">06 / PREFERENCES</div>
               <h3>Work preferences</h3>
               <p>Where and how you prefer to work.</p>
+              <p className="label-hint">{sourceStatus('employment_preferences')}</p>
             </div>
             <span>↗</span>
           </div>
@@ -258,6 +282,7 @@ export function ProfileSectionsForm({ initial, version, disabled }: Props) {
               <div className="overline">07 / YOUR GOALS</div>
               <h3>Expectations and goals</h3>
               <p>What you are looking for next.</p>
+              <p className="label-hint">Salary: {sourceStatus('salary_expectations')}<br />Career goals: {sourceStatus('career_goals')}<br />Additional qualifications: {sourceStatus('additional_qualifications')}</p>
             </div>
             <span>↗</span>
           </div>
@@ -298,6 +323,19 @@ export function ProfileSectionsForm({ initial, version, disabled }: Props) {
           </label>
         </section>
 
+        <section className="panel form-section profile-confirmation">
+          <h3>Confirm your structured details.</h3>
+          <p>Review the languages, credentials, work authorization, preferences and goals above. Confirm the populated sections so Meridian can use them as your assertions. This does not independently verify them.</p>
+          {confirmationState.message && (
+            <div className={confirmationState.status === 'confirmed' ? 'alert' : 'alert error'} role={confirmationState.status === 'error' || confirmationState.status === 'conflict' ? 'alert' : 'status'}>
+              {confirmationState.message}
+            </div>
+          )}
+          <button className="button button-outline" type="submit" formAction={confirmAction} disabled={pending || disabled || confirming || dirty || !state.version}>
+            {confirming ? 'Confirming…' : 'I reviewed these sections — confirm for matching'}
+          </button>
+        </section>
+
         <button className="button button-dark" type="submit" disabled={pending || disabled}>
           {pending ? 'Saving…' : 'Save sections'} <ArrowRight size={16} />
         </button>
@@ -307,8 +345,7 @@ export function ProfileSectionsForm({ initial, version, disabled }: Props) {
         <div className="tip-icon">✳</div>
         <h3>Provenance, always visible.</h3>
         <p>
-          Sections you save here are recorded as manually verified. The eligibility engine treats them as
-          facts you confirmed — never as guesses.
+          Sections you save here are recorded as confirmed by you. The eligibility engine can use them as your assertions, but Meridian does not describe them as independently verified.
         </p>
         <p>
           Never record something you are unsure about: unknown facts stay unknown, and the engine will

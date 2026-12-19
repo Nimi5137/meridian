@@ -19,6 +19,7 @@ import {
 } from '@/lib/jobs/central-job-intelligence';
 import { notifyUser, notificationTemplates } from '@/lib/notifications/notifier';
 import { log } from '@/lib/logging';
+import { applyProfileFieldProvenance, confirmedProfileFacts, isCandidateConfirmedStatus } from '@/lib/profile/provenance';
 
 /**
  * Personal matching uses the shared, centrally evaluated job intelligence.
@@ -33,9 +34,9 @@ export async function analyzeMatch(form: FormData) {
   if (!id.success) redirect('/jobs?error=Invalid%20job');
   const back = `/jobs/${id.data}`;
 
-  const [job, profile, entries] = await Promise.all([
+  const [job, profile, entries, fieldSources] = await Promise.all([
     db.from('jobs')
-      .select('id,title,company,location,source,description,last_verified_at')
+      .select('id,title,company,location,source,description,last_verified_at,listing_snapshot_hash')
       .eq('id', id.data)
       .eq('active', true)
       .maybeSingle(),
@@ -44,19 +45,26 @@ export async function analyzeMatch(form: FormData) {
       .eq('user_id', user.id)
       .maybeSingle(),
     db.from('career_entries')
-      .select('kind,title,organization,start_date,end_date,description')
+      .select('kind,title,organization,start_date,end_date,description,review_state,verification_level')
       .eq('user_id', user.id)
       .order('start_date', { ascending: false, nullsFirst: false })
+      .eq('review_state', 'accepted')
       .limit(51),
+    db.from('profile_field_sources')
+      .select('field,review_state,verification_level')
+      .eq('user_id', user.id),
   ]);
 
   if (job.error || !job.data) redirect('/jobs?error=Job%20not%20available');
-  if (
-    profile.error ||
-    entries.error ||
-    !profile.data ||
-    (!profile.data.summary.trim() && !profile.data.skills.trim() && !entries.data?.length)
-  ) {
+  if (profile.error || entries.error || fieldSources.error || !profile.data) {
+    redirect(`${back}?error=Your%20profile%20or%20confirmation%20status%20could%20not%20be%20loaded`);
+  }
+  const confirmedProfileData = applyProfileFieldProvenance(
+    profile.data as Record<string, unknown>,
+    fieldSources.data ?? [],
+  );
+  const confirmedEntries = confirmedProfileFacts(entries.data ?? []);
+  if (!String(confirmedProfileData.summary ?? '').trim() && !String(confirmedProfileData.skills ?? '').trim() && !confirmedEntries.length) {
     redirect(`${back}?error=Add%20your%20background%20or%20skills%20to%20your%20profile%20first`);
   }
   if ((entries.data?.length || 0) > 50 || JSON.stringify(entries.data).length > 20000) {
@@ -65,7 +73,8 @@ export async function analyzeMatch(form: FormData) {
 
   // This is a shared job-level extraction. It receives no user profile data and
   // is cached by job id + description hash for reuse by every user.
-  const central = await ensureCentralJobIntelligence(adminClient(), {
+  const serverDb = adminClient();
+  const central = await ensureCentralJobIntelligence(serverDb, {
     id: job.data.id,
     title: job.data.title,
     company: job.data.company,
@@ -82,13 +91,16 @@ export async function analyzeMatch(form: FormData) {
 
   const description = job.data.description.replace(/<[^>]*>/g, ' ');
   const candidateEvidence = buildCandidateEvidence({
-    profile: { summary: profile.data.summary, skills: profile.data.skills },
-    careerEntries: entries.data ?? [],
+    profile: {
+      summary: String(confirmedProfileData.summary ?? ''),
+      skills: String(confirmedProfileData.skills ?? ''),
+    },
+    careerEntries: confirmedEntries,
   });
 
   const candidateProfile = profileFromRaw({
-    ...(profile.data as Record<string, unknown>),
-    experience: (entries.data ?? [])
+    ...confirmedProfileData,
+    experience: confirmedEntries
       .filter((entry) => entry.kind === 'experience')
       .map((entry) => ({
         kind: 'experience' as const,
@@ -97,9 +109,9 @@ export async function analyzeMatch(form: FormData) {
         start_date: entry.start_date,
         end_date: entry.end_date,
         description: entry.description,
-        verified: true,
+        verified: isCandidateConfirmedStatus(entry.review_state, entry.verification_level),
       })),
-    education: (entries.data ?? [])
+    education: confirmedEntries
       .filter((entry) => entry.kind === 'education')
       .map((entry) => ({
         kind: 'education' as const,
@@ -108,17 +120,17 @@ export async function analyzeMatch(form: FormData) {
         start_date: entry.start_date,
         end_date: entry.end_date,
         description: entry.description,
-        verified: true,
+        verified: isCandidateConfirmedStatus(entry.review_state, entry.verification_level),
       })),
   });
   candidateProfile.certifications = [
     ...candidateProfile.certifications,
-    ...(entries.data ?? [])
+    ...confirmedEntries
       .filter((entry) => entry.kind === 'certification')
       .map((entry) => ({
         name: entry.title,
         expires_at: null,
-        verified: true,
+        verified: isCandidateConfirmedStatus(entry.review_state, entry.verification_level),
       })),
   ];
 
@@ -146,6 +158,7 @@ export async function analyzeMatch(form: FormData) {
       provider: central.provider,
       model: central.model,
       contentHash: central.contentHash,
+      listingSnapshotHash: job.data.listing_snapshot_hash,
     },
   };
 
@@ -161,16 +174,20 @@ export async function analyzeMatch(form: FormData) {
   const parsed = matchResultSchema.safeParse(result);
   if (!parsed.success) redirect(`${back}?error=Match%20analysis%20could%20not%20be%20validated`);
 
-  const { error } = await db.from('job_matches').upsert(
+  // Persist personal assessments through the server-only client. Direct
+  // authenticated writes are revoked so clients cannot forge fit scores.
+  const { error } = await serverDb.from('job_matches').upsert(
     {
       user_id: user.id,
       job_id: id.data,
       analysis: parsed.data,
       eligibility,
+      eligibility_origin: 'server',
       provider: 'central-job-intelligence',
       model: 'deterministic-profile-match-v1',
       profile_updated_at: profile.data.updated_at,
       job_verified_at: job.data.last_verified_at,
+      job_snapshot_hash: job.data.listing_snapshot_hash,
       created_at: new Date().toISOString(),
     },
     { onConflict: 'user_id,job_id' },

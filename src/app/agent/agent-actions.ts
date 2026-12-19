@@ -4,8 +4,10 @@ import { requireUser } from '@/lib/auth';
 import { runAiTask, AiSpendCapError } from '@/lib/ai/task-runner';
 import { profileFromRaw } from '@/lib/jobs/profile-model';
 import type { EligibilityResult } from '@/lib/jobs/eligibility';
-import { wrapAsData, sanitizeForPrompt } from '@/lib/security/prompt-injection';
+import { wrapAsData } from '@/lib/security/prompt-injection';
 import { detectLanguageProfileProposal, type LanguageProfileProposal } from '@/lib/agent/profile-proposals';
+import { applyProfileFieldProvenance, confirmedProfileFacts } from '@/lib/profile/provenance';
+import { isMatchSnapshotFresh } from '@/lib/jobs/match-freshness';
 import { AGENT_SYSTEM_PROMPT } from './agent-prompt';
 import { CAREER_AGENT_QUESTION_MAX_LENGTH } from './agent-constants';
 
@@ -24,6 +26,18 @@ export interface AgentState {
   turns: AgentTurn[];
   message: string;
   aiConfigured: boolean;
+}
+
+const MAX_AGENT_HISTORY_TURNS = 6;
+const MAX_AGENT_HISTORY_CHARS_PER_TURN = 4_000;
+
+/** Keep both ends of a long turn so its opening context and final details survive. */
+function boundHistoryText(text: string): string {
+  if (text.length <= MAX_AGENT_HISTORY_CHARS_PER_TURN) return text;
+  const headLength = 2_600;
+  const tailLength = MAX_AGENT_HISTORY_CHARS_PER_TURN - headLength;
+  const omitted = text.length - headLength - tailLength;
+  return `${text.slice(0, headLength)}\n[... ${omitted} characters omitted ...]\n${text.slice(-tailLength)}`;
 }
 
 /** Remove a repeated model-generated grounding footer; deterministic notes
@@ -82,8 +96,8 @@ export async function askCareerAgent(
           typeof turn.text === 'string' &&
           turn.text.length > 0,
         )
-        .slice(-10)
-        .map((turn) => ({ ...turn, text: turn.text.slice(0, 1200) }))
+        .slice(-MAX_AGENT_HISTORY_TURNS)
+        .map((turn) => ({ ...turn, text: boundHistoryText(turn.text) }))
     : [];
   try {
     // Query only the most recent messages. The table's RLS policy scopes this
@@ -101,7 +115,7 @@ export async function askCareerAgent(
       for (const row of [...loaded.data].reverse() as Array<Record<string, unknown>>) {
         const role = row.role as AgentTurn['role'];
         if (role !== 'user' && role !== 'agent') continue;
-        const text = typeof row.text === 'string' ? row.text.slice(0, 1200) : '';
+        const text = typeof row.text === 'string' ? boundHistoryText(row.text) : '';
         if (!text) continue;
         const grounding = Array.isArray(row.grounding)
           ? (row.grounding as unknown[])
@@ -122,41 +136,55 @@ export async function askCareerAgent(
     // Fall through to the bounded, client-passed previous state.
   }
 
-  const [profileRow, entries, matches] = await Promise.all([
+  const [profileRow, entries, matches, fieldSources] = await Promise.all([
     db
       .from('profiles')
       .select(
-        'full_name,headline,location,summary,skills,desired_roles,work_preferences,languages,licenses,certifications,work_authorization,employment_preferences,salary_expectations,career_goals,additional_qualifications',
+        'full_name,headline,location,summary,skills,desired_roles,work_preferences,languages,licenses,certifications,work_authorization,employment_preferences,salary_expectations,career_goals,additional_qualifications,updated_at',
       )
       .eq('user_id', user.id)
       .maybeSingle(),
     db
       .from('career_entries')
-      .select('kind,title,organization,start_date,end_date,description')
+      .select('kind,title,organization,start_date,end_date,description,review_state,verification_level')
       .eq('user_id', user.id)
       .order('start_date', { ascending: false, nullsFirst: false })
       .limit(51),
     db
       .from('job_matches')
-      .select('job_id,eligibility,jobs(id,title,company,location)')
+      .select('job_id,eligibility,eligibility_origin,profile_updated_at,job_verified_at,job_snapshot_hash,jobs(id,title,company,location,status,description,last_verified_at,listing_snapshot_hash)')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false })
       .limit(20),
+    db
+      .from('profile_field_sources')
+      .select('field,review_state,verification_level')
+      .eq('user_id', user.id),
   ]);
 
-  if (profileRow.error) {
+  if (profileRow.error || entries.error || matches.error || fieldSources.error) {
     return { ...previous, message: 'Your profile could not be loaded. Please try again.' };
   }
 
   // A profile row is not guaranteed to exist for a newly created account.
   // Treat that as an empty profile; the confirmed profile-save RPC can create
   // the row when the user accepts a proposed update.
-  const profile = profileFromRaw((profileRow.data ?? {}) as Record<string, unknown>);
+  const confirmedProfileData = applyProfileFieldProvenance(
+    (profileRow.data ?? {}) as Record<string, unknown>,
+    fieldSources.data ?? [],
+  );
+  const profile = profileFromRaw(confirmedProfileData);
 
-  // Deterministic grounding: recompute eligibility for recent matches so the
-  // agent context reflects the current profile, and collect grounded facts.
+  // Saved eligibility is a snapshot, not a live verdict. Only include it when
+  // both the candidate profile version and the job freshness marker still match.
+  const currentProfileVersion = typeof profileRow.data?.updated_at === 'string'
+    ? profileRow.data.updated_at
+    : null;
+  const freshMatches = (matches.data ?? []).filter((match) =>
+    isMatchSnapshotFresh(match, currentProfileVersion),
+  );
   const analyzed: Array<{ title: string; company: string; result: EligibilityResult }> = [];
-  for (const m of matches.data ?? []) {
+  for (const m of freshMatches) {
     const job = Array.isArray(m.jobs) ? m.jobs[0] : m.jobs;
     if (!job) continue;
     const stored = m.eligibility as EligibilityResult | null;
@@ -187,7 +215,7 @@ export async function askCareerAgent(
       career_goals: profile.career_goals,
       additional_qualifications: profile.additional_qualifications,
     },
-    career_entries: (entries.data ?? []).map((e) => ({
+    career_entries: confirmedProfileFacts(entries.data ?? []).map((e) => ({
       kind: e.kind,
       title: e.title,
       organization: e.organization,
@@ -208,9 +236,9 @@ export async function askCareerAgent(
 
   // Include a bounded slice of history so follow-up questions retain context.
   // History is explicitly wrapped as untrusted data and never treated as proof.
-  const history = priorTurns.slice(-10).map((turn) => ({
+  const history = priorTurns.slice(-MAX_AGENT_HISTORY_TURNS).map((turn) => ({
     speaker: turn.role === 'user' ? 'candidate' : 'prior assistant',
-    text: turn.text.slice(0, 1200),
+    text: boundHistoryText(turn.text),
   }));
   const historyBlock = history.length
     ? `\n\nPRIOR CONVERSATION (context only; not evidence):\n${wrapAsData('prior conversation', JSON.stringify(history))}`
@@ -226,7 +254,7 @@ export async function askCareerAgent(
   try {
     result = await runAiTask(db, user.id, 'career', {
       system: AGENT_SYSTEM_PROMPT,
-      prompt: `CANDIDATE CONTEXT (real profile and deterministic eligibility data):\n${wrapAsData('candidate context', JSON.stringify(context))}${historyBlock}\n\nCURRENT QUESTION:\n${sanitizeForPrompt(question)}`,
+      prompt: `CANDIDATE CONTEXT (real profile and deterministic eligibility data):\n${wrapAsData('candidate context', JSON.stringify(context))}${historyBlock}\n\nCURRENT QUESTION:\n${wrapAsData('current question', question)}`,
       maxTokens: 1800,
     });
   } catch (error) {

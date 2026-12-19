@@ -237,12 +237,11 @@ describe('hardening migration: backward compatibility with existing history', ()
 });
 
 describe('hardening migration: integration with application call sites', () => {
-  it('notifier.ts calls notify_user with 4 args (satisfied by 5-arg overload default)', () => {
-    // The application's only call site uses 4 arguments. The 5-argument
-    // overload with default parameter handles this call.
+  it('notifier.ts passes an explicit deduplication parameter to notify_user', () => {
+    // The RPC receives a nullable idempotency key; proactive events supply one.
     const notifierSrc = readFileSync('src/lib/notifications/notifier.ts', 'utf8');
     expect(notifierSrc).toMatch(/db\.rpc\('notify_user'/);
-    // The call passes p_user_id, p_type, p_title, p_message (no dedup_key)
+    // The call passes user, type, content and the optional idempotency key.
     const callBlock = notifierSrc.slice(
       notifierSrc.indexOf('db.rpc(\'notify_user\''),
       notifierSrc.indexOf('})', notifierSrc.indexOf('db.rpc(\'notify_user\'')) + 2,
@@ -251,7 +250,7 @@ describe('hardening migration: integration with application call sites', () => {
     expect(callBlock).toContain('p_type');
     expect(callBlock).toContain('p_title');
     expect(callBlock).toContain('p_message');
-    expect(callBlock).not.toContain('p_dedup_key');
+    expect(callBlock).toContain('p_dedup_key');
   });
 
   it('no other application code calls the 4-arg notify_user directly', () => {

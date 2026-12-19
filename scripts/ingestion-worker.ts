@@ -25,8 +25,9 @@ import { runIngestion, runMission12Ingestion } from '../src/lib/jobs/worker';
 import { SupabaseRecordStore, type SupabaseLike } from '../src/lib/jobs/store-supabase';
 import { buildRegistry, globalProviderRegistrations, type SourceRegistration } from '../src/lib/jobs/source-registry';
 import { getAdapter, resolveAdapterFetch } from '../src/lib/jobs/sources';
-import { aiForTask, type Adapter, type Task } from '../src/lib/ai/service';
+import { aiForTask, isAiTaskDisabled, type Adapter, type Task } from '../src/lib/ai/service';
 import { ensureCentralJobIntelligence, readCentralJobIntelligence } from '../src/lib/jobs/central-job-intelligence';
+import { resolveProactiveMatchingFlags, runProactiveMatching } from '../src/lib/jobs/proactive-matching';
 
 /**
  * CORRECTION ROUND 4 — production enrichment wiring.
@@ -72,6 +73,10 @@ export async function evaluateRecentlyDiscoveredJobs(
   db: SupabaseClient,
   options: { limit?: number; concurrency?: number; since?: string; includeAll?: boolean } = {},
 ): Promise<{ checked: number; ready: number; pending: number; failed: number; blocked: number }> {
+  if (isAiTaskDisabled('extraction')) {
+    console.info('Central job evaluation skipped: AI_EXTRACTION_PROVIDER is disabled; no provider calls made.');
+    return { checked: 0, ready: 0, pending: 0, failed: 0, blocked: 0 };
+  }
   const cutoff = options.since ?? (options.includeAll ? null : new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString());
   let jobsQuery = db
     .from('jobs')
@@ -166,6 +171,20 @@ export async function evaluateRecentlyDiscoveredJobs(
   return { checked: pendingJobs.length, ready, pending, failed, blocked };
 }
 
+async function runProactiveMatchingIfEnabled(db: SupabaseClient) {
+  const flags = resolveProactiveMatchingFlags(process.env);
+  if (!flags.enabled) return;
+  const result = await runProactiveMatching(db, {
+    dryRun: flags.dryRun,
+    limitUsers: 10,
+    limitJobsPerUser: 100,
+  });
+  console.log(
+    `Proactive matching ${flags.dryRun ? 'DRY RUN' : 'LIVE'}: ${result.claimed} claimed, ${result.matched} matched, ${result.qualified} qualified, ${flags.dryRun ? result.wouldNotify : result.notified} ${flags.dryRun ? 'would notify' : 'notified'}, ${result.failed} failed.`,
+  );
+}
+
+
 async function main() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -184,6 +203,7 @@ async function main() {
       limit: 15,
     });
     console.log(`Central job intelligence: ${central.ready}/${central.checked} ready, ${central.pending} pending, ${central.failed} failed, ${central.blocked} source-policy blocked`);
+    await runProactiveMatchingIfEnabled(db);
     return;
   }
 
@@ -192,6 +212,7 @@ async function main() {
     console.log(`Ingestion finished: ${result.processed} tasks, ${result.imported} records, ${result.failed} failed`);
     const central = await evaluateRecentlyDiscoveredJobs(db);
     console.log(`Central job intelligence: ${central.ready}/${central.checked} ready, ${central.pending} pending, ${central.failed} failed, ${central.blocked} source-policy blocked`);
+    await runProactiveMatchingIfEnabled(db);
     if (result.failed) process.exitCode = 1;
     return;
   }
@@ -329,6 +350,7 @@ async function main() {
   console.log(`Registry: ${accepted.length} accepted, ${rejected.length} rejected`);
   const central = await evaluateRecentlyDiscoveredJobs(db);
   console.log(`Central job intelligence: ${central.ready}/${central.checked} ready, ${central.pending} pending, ${central.failed} failed, ${central.blocked} source-policy blocked`);
+    await runProactiveMatchingIfEnabled(db);
   if (result.failed) process.exitCode = 1;
 }
 

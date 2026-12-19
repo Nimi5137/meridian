@@ -58,6 +58,7 @@ const DEFAULT_PRICING: Record<string, Pricing> = {
   'openai/gpt-5-mini': { inputUsdPerMillion: 0.4, outputUsdPerMillion: 2 },
   'google/gemini-2.5-flash': { inputUsdPerMillion: 0.3, outputUsdPerMillion: 2.5 },
   'groq/groq-dev-fallback': { inputUsdPerMillion: 0.5, outputUsdPerMillion: 3 },
+  'groq/openai/gpt-oss-20b': { inputUsdPerMillion: 0.17, outputUsdPerMillion: 0.36 },
 };
 
 const tierEnvKeys = {
@@ -81,27 +82,49 @@ function envProvider(raw: string | undefined, fallback: Provider): Provider {
 export function providerChain(task: UsageTask, env: Record<string, string | undefined> = process.env): ProviderConfig[] {
   const defaultProvider = envProvider(env.AI_DEFAULT_PROVIDER, 'groq');
   const defaultModel = env.AI_DEFAULT_MODEL?.trim();
+  const taskPrefix = 'AI_' + task.toUpperCase();
+  const taskProviderValue = env[taskPrefix + '_PROVIDER']?.trim();
+  const taskProvider = taskProviderValue
+    ? envProvider(taskProviderValue, defaultProvider)
+    : defaultProvider;
+  const taskModel = env[taskPrefix + '_MODEL']?.trim();
+  const tierOrder: Array<'high' | 'mid' | 'budget'> = ['high', 'mid', 'budget'];
+  const candidates = tierOrder.map((tier) => ({
+    tier,
+    provider: envProvider(env[tierEnvKeys[tier]], defaultProvider),
+  }));
+
+  // An explicit task provider/model is the preferred provider for that task.
+  // Keep the remaining configured tiers as fallbacks in their original order.
+  if (taskProviderValue || taskModel) {
+    const selectedIndex = candidates.findIndex((candidate) => candidate.provider === taskProvider);
+    if (selectedIndex >= 0) {
+      const [selected] = candidates.splice(selectedIndex, 1);
+      candidates.unshift(selected);
+    } else {
+      candidates.unshift({ tier: 'high', provider: taskProvider });
+    }
+  }
+
   const modelFor = (provider: Provider): string | undefined => {
-    const prefix = `AI_${task.toUpperCase()}`;
-    const override = env[`${prefix}_MODEL`];
-    if (override) return override;
+    // A task-specific model belongs only to that task's selected provider.
+    // Applying it to every tier can send one provider's model name to another
+    // provider and make an otherwise healthy fallback unusable.
+    if (provider === taskProvider && taskModel) return taskModel;
     const named = env[provider.toUpperCase() + '_MODEL'];
     if (named) return named;
     if (provider === defaultProvider && defaultModel) return defaultModel;
     return undefined;
   };
 
-  const tierOrder: Array<'high' | 'mid' | 'budget'> = ['high', 'mid', 'budget'];
   const chain: ProviderConfig[] = [];
-  for (const tier of tierOrder) {
-    const provider = envProvider(env[tierEnvKeys[tier]], defaultProvider);
-    // Never repeat the same provider+model in the chain.
+  for (const { tier, provider } of candidates) {
     const model = modelFor(provider);
     if (!model || !/^[A-Za-z0-9._:/-]{1,160}$/.test(model)) continue;
     const key = env[provider.toUpperCase() + '_API_KEY']?.trim();
     if (!key) continue;
-    const sig = `${provider}/${model}`;
-    if (chain.some((c) => `${c.provider}/${c.model}` === sig)) continue;
+    const sig = provider + '/' + model;
+    if (chain.some((candidate) => candidate.provider + '/' + candidate.model === sig)) continue;
     chain.push({ provider, model, key, tier });
     if (chain.length >= 3) break;
   }
@@ -115,7 +138,31 @@ export function providerChain(task: UsageTask, env: Record<string, string | unde
   return chain;
 }
 
-/** Estimate the USD cost of a provider call. */
+/** Load the active price that the database will use for cost accounting. */
+async function loadActiveModelPricing(db: SupabaseClient, provider: Provider, model: string): Promise<Pricing> {
+  const { data, error } = await db
+    .from('active_ai_models')
+    .select('input_usd_per_million,output_usd_per_million')
+    .eq('provider', provider)
+    .eq('model', model)
+    .maybeSingle();
+  if (error || !data) {
+    throw new Error(`AI pricing is not configured for ${provider}/${model}. Ask an administrator to configure this model before using it.`);
+  }
+  const row = data as { input_usd_per_million?: unknown; output_usd_per_million?: unknown };
+  if (row.input_usd_per_million == null || row.output_usd_per_million == null) {
+    throw new Error(`AI pricing is incomplete for ${provider}/${model}.`);
+  }
+  const inputUsdPerMillion = Number(row.input_usd_per_million);
+  const outputUsdPerMillion = Number(row.output_usd_per_million);
+  if (!Number.isFinite(inputUsdPerMillion) || inputUsdPerMillion < 0 ||
+      !Number.isFinite(outputUsdPerMillion) || outputUsdPerMillion < 0) {
+    throw new Error(`AI pricing is invalid for ${provider}/${model}.`);
+  }
+  return { inputUsdPerMillion, outputUsdPerMillion };
+}
+
+/** Estimate the USD cost of a provider call. Unknown models never default to zero. */
 export function estimateCostUsd(
   provider: Provider,
   model: string,
@@ -123,7 +170,11 @@ export function estimateCostUsd(
   outputTokens: number,
   pricing: Pricing | undefined = undefined,
 ): number {
-  const p = pricing ?? DEFAULT_PRICING[`${provider}/${model}`] ?? { inputUsdPerMillion: 0, outputUsdPerMillion: 0 };
+  const p = pricing ?? DEFAULT_PRICING[`${provider}/${model}`];
+  if (!p || !Number.isFinite(p.inputUsdPerMillion) || p.inputUsdPerMillion < 0 ||
+      !Number.isFinite(p.outputUsdPerMillion) || p.outputUsdPerMillion < 0) {
+    throw new Error(`AI pricing is not configured for ${provider}/${model}.`);
+  }
   const input = Math.max(0, Number.isFinite(inputTokens) ? inputTokens : 0);
   const output = Math.max(0, Number.isFinite(outputTokens) ? outputTokens : 0);
   return (p.inputUsdPerMillion * input + p.outputUsdPerMillion * output) / 1_000_000;
@@ -168,6 +219,7 @@ export interface FailoverResult extends GenerateResult {
  */
 export async function generateWithFailover(
   db: SupabaseClient,
+  userId: string,
   task: UsageTask,
   request: GenerateRequest,
   options: FailoverOptions = {},
@@ -196,11 +248,18 @@ export async function generateWithFailover(
     const config = chain[i];
     for (let a = 0; a < attemptsPerProvider; a += 1) {
       if (abortOn.some((code) => lastError && lastError.includes(code))) break;
+      let pricing: Pricing;
+      try {
+        pricing = await loadActiveModelPricing(db, config.provider, config.model);
+      } catch (error) {
+        lastError = error instanceof Error ? error.message : 'AI pricing configuration is unavailable.';
+        break;
+      }
       step.attempted = true;
       attemptCount += 1;
       let adapter: Adapter | undefined;
       try {
-        adapter = await trackedAdapter(db, task, {
+        adapter = await trackedAdapter(userId, task, {
           adapter: new HttpAdapter({ provider: config.provider, model: config.model, key: config.key }),
           provider: config.provider,
           model: config.model,
@@ -213,7 +272,10 @@ export async function generateWithFailover(
       }
       try {
         const result = await adapter.generate(request);
-        const cost = estimateCostUsd(result.provider, result.model, result.inputTokens ?? 0, result.outputTokens ?? 0);
+        if (result.provider !== config.provider || result.model !== config.model) {
+          throw new Error('AI provider returned a model that does not match the priced configuration.');
+        }
+        const cost = estimateCostUsd(result.provider, result.model, result.inputTokens ?? 0, result.outputTokens ?? 0, pricing);
         step.succeeded = true;
         return { ...result, attempts: attemptCount, providerChain: trace, estimatedCostUsd: cost };
       } catch (error) {
@@ -234,6 +296,7 @@ export async function generateWithFailover(
  */
 export async function generateStructuredWithFailover<T>(
   db: SupabaseClient,
+  userId: string,
   task: UsageTask,
   request: GenerateRequest,
   schema: ZodType<T>,
@@ -265,11 +328,18 @@ export async function generateStructuredWithFailover<T>(
     const step = trace[i];
     const config = chain[i];
     for (let a = 0; a < attemptsPerProvider; a += 1) {
+      let pricing: Pricing;
+      try {
+        pricing = await loadActiveModelPricing(db, config.provider, config.model);
+      } catch (error) {
+        lastError = error instanceof Error ? error.message : 'AI pricing configuration is unavailable.';
+        break;
+      }
       step.attempted = true;
       attemptCount += 1;
       let adapter: Adapter | undefined;
       try {
-        adapter = await trackedAdapter(db, task, {
+        adapter = await trackedAdapter(userId, task, {
           adapter: new HttpAdapter({ provider: config.provider, model: config.model, key: config.key }),
           provider: config.provider,
           model: config.model,
@@ -290,7 +360,10 @@ export async function generateStructuredWithFailover<T>(
         }
         const parsed = schema.safeParse(json);
         if (!parsed.success) throw new Error('AI provider returned an invalid structured response.');
-        const cost = estimateCostUsd(result.provider, result.model, result.inputTokens ?? 0, result.outputTokens ?? 0);
+        if (result.provider !== config.provider || result.model !== config.model) {
+          throw new Error('AI provider returned a model that does not match the priced configuration.');
+        }
+        const cost = estimateCostUsd(result.provider, result.model, result.inputTokens ?? 0, result.outputTokens ?? 0, pricing);
         step.succeeded = true;
         return { value: parsed.data, result: { ...result, attempts: attemptCount, providerChain: trace, estimatedCostUsd: cost } };
       } catch (error) {

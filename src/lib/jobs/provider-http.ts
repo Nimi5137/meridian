@@ -55,6 +55,12 @@ export interface RequestOptions {
   maxResponseBytes?: number;
   /** Read the body as text instead of parsing JSON (token endpoints). */
   textBody?: boolean;
+  /**
+   * Exact HTTPS hosts allowed for bounded, manually validated redirects.
+   * Redirects remain disabled by default; only providers with a documented
+   * fixed redirect destination should opt in.
+   */
+  allowedRedirectHosts?: string[];
 }
 
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -225,23 +231,90 @@ export async function requestJson(
 
   const redact = (message: string): string => redactSecrets(message, secrets);
 
+  const allowedRedirectHosts = new Set(
+    (options.allowedRedirectHosts ?? []).map((host) => host.trim().toLowerCase()).filter(Boolean),
+  );
+  const redirectStatuses = new Set([301, 302, 303, 307, 308]);
+
+  async function sendRequest(): Promise<Response> {
+    let currentUrl = url;
+    for (let redirectCount = 0; ; redirectCount += 1) {
+      let parsed: URL;
+      try {
+        parsed = new URL(currentUrl);
+      } catch {
+        throw new ProviderHttpError(provider, 'Provider redirect URL was invalid', 0, false);
+      }
+
+      if (allowedRedirectHosts.size > 0) {
+        if (parsed.protocol !== 'https:' || !allowedRedirectHosts.has(parsed.hostname.toLowerCase())
+          || parsed.username || parsed.password || (parsed.port && parsed.port !== '443')) {
+          throw new ProviderHttpError(provider, 'Provider redirect destination is not allowlisted', 0, false);
+        }
+      }
+
+      const requestInit: RequestInit = {
+        ...init,
+        signal: AbortSignal.timeout(timeoutMs),
+        redirect: allowedRedirectHosts.size > 0 ? 'manual' : 'error',
+      };
+      // Never forward standard credentials across origins when a provider
+      // redirect changes host. Workable's public endpoint sends no auth, but
+      // this keeps the shared opt-in redirect helper safe for future callers.
+      if (allowedRedirectHosts.size > 0 && parsed.origin !== new URL(url).origin) {
+        const headers = new Headers(init.headers);
+        headers.delete('authorization');
+        headers.delete('cookie');
+        headers.delete('proxy-authorization');
+        requestInit.headers = headers;
+      }
+      const response = await transport(currentUrl, requestInit);
+
+      if (allowedRedirectHosts.size === 0 || !redirectStatuses.has(response.status)) {
+        return response;
+      }
+
+      const location = response.headers.get('location');
+      if (!location || redirectCount >= 3) {
+        await response.body?.cancel().catch(() => {});
+        throw new ProviderHttpError(provider, 'Provider redirect could not be followed safely', response.status, false);
+      }
+
+      let target: URL;
+      try {
+        target = new URL(location, parsed);
+      } catch {
+        await response.body?.cancel().catch(() => {});
+        throw new ProviderHttpError(provider, 'Provider redirect URL was invalid', response.status, false);
+      }
+      if (target.protocol !== 'https:' || !allowedRedirectHosts.has(target.hostname.toLowerCase())
+        || target.username || target.password || (target.port && target.port !== '443')) {
+        await response.body?.cancel().catch(() => {});
+        throw new ProviderHttpError(provider, 'Provider redirect destination is not allowlisted', response.status, false);
+      }
+
+      // Release the redirect response before following the next hop.
+      await response.body?.cancel().catch(() => {});
+      currentUrl = target.toString();
+    }
+  }
+
   let lastError: Error | null = null;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     let response: Response;
     try {
-      response = await transport(url, {
-        ...init,
-        signal: AbortSignal.timeout(timeoutMs),
-        redirect: 'error',
-      });
+      response = await sendRequest();
     } catch (error) {
+      if (error instanceof ProviderHttpError && !error.retryable) throw error;
       // Network error or timeout: transient, retry with backoff.
-      lastError = new ProviderHttpError(
-        provider,
-        redact(`Request failed: ${error instanceof Error ? error.message : 'unknown'}`),
-        0,
-        true,
-      );
+      lastError = error instanceof ProviderHttpError
+        ? error
+        : new ProviderHttpError(
+          provider,
+          redact(`Request failed: ${error instanceof Error ? error.message : 'unknown'}`),
+          0,
+          true,
+        );
       if (attempt < maxAttempts) {
         await sleep(backoffMs * attempt);
         continue;

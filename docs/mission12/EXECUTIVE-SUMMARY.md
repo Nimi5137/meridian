@@ -25,7 +25,7 @@ correctness genuine.
 | Multi-signal deduplication + provenance merging (corroboration rule) | Implemented + tested | `src/lib/jobs/dedupe.ts`, `tests/dedupe.test.ts` |
 | Evidence-backed enrichment via existing AI gateway (fabrication-free, change-aware) | Implemented + tested | `src/lib/jobs/enrichment.ts`, `tests/enrichment.test.ts` |
 | Staged ingestion pipeline (normalize → dedupe → lifecycle → enrich → record) | Implemented + tested | `src/lib/jobs/pipeline.ts`, `tests/pipeline.test.ts` |
-| Modular source-adapter registry (5 ATS + hardened generic JSON feed; Workday blocked) | Implemented + tested | `src/lib/jobs/sources.ts`, `tests/sources.test.ts` |
+| Modular source-adapter registry (5 ATS + hardened JSON feed + Workable public-jobs adapter; Workday blocked) | Implemented + fixture-tested; Workable is disabled until written commercial approval | `src/lib/jobs/sources.ts`, `src/lib/jobs/global-provider-adapters.ts`, `tests/workable-public-jobs-adapter.test.ts` |
 | Operator source registry (validate, register, resolve) | Implemented + tested | `src/lib/jobs/source-registry.ts`, `tests/mission12-source-registry.test.ts` |
 | **Persistent Supabase store** (fail-closed, real UUID FKs, indexed candidate lookup, bounded source-board pagination) | Implemented + mock-tested | `src/lib/jobs/store-supabase.ts`, `tests/mission12-store.test.ts` |
 | **Durable Mission012 worker** (`runMission12Ingestion`: claim → registry → adapter → pipeline → lease-fenced commit → health event) | Implemented + mock-tested | `src/lib/jobs/worker.ts`, `tests/mission12-worker.test.ts` |

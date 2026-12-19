@@ -54,6 +54,10 @@ function mockDb() {
         return { full_name: 'Test', headline: 'Eng', summary: 'A summary.', skills: 'Python', desired_roles: 'Eng', work_preferences: '', location: 'DE' };
       }
       if (table === 'career_entries') return [];
+      if (table === 'profile_field_sources') return [
+        { field: 'summary', review_state: 'accepted', verification_level: 'user_confirmed' },
+        { field: 'skills', review_state: 'accepted', verification_level: 'user_confirmed' },
+      ];
       if (table === 'application_documents') return [];
       return [];
     };
@@ -97,7 +101,7 @@ beforeEach(() => {
   m.loadProfileEvidence.mockResolvedValue({
     skills: ['Python', 'AWS'],
     licenses: [],
-    languages: ['en'],
+    languages: [{ code: 'en', level: 'C1' }],
     workAuthorizations: ['DE'],
   });
   m.parseDocumentClaims.mockImplementation((input: unknown) => input ?? {
@@ -121,8 +125,36 @@ describe('generateDocument — versioned document store wiring', () => {
     // Claims are derived from the loaded profile evidence.
     expect(call.claims).toBeDefined();
     expect(call.claims.skills).toEqual(['Python', 'AWS']);
-    expect(call.claims.languages).toEqual([{ code: 'en', level: 'unknown' }]);
+    expect(call.claims.languages).toEqual([{ code: 'en', level: 'C1' }]);
     expect(call.claims.authorizations).toEqual(['DE']);
+  });
+
+  it('normalizes legacy language-code strings before creating claims', async () => {
+    m.loadProfileEvidence.mockResolvedValue({
+      skills: ['Python'],
+      licenses: [],
+      languages: ['en'],
+      workAuthorizations: ['DE'],
+      experience: [],
+      education: [],
+    });
+
+    await expect(generateDocument(formWith(APP_ID, 'cv'))).rejects.toThrow(/REDIRECT.*saved=1/);
+
+    const call = m.createDocumentVersion.mock.calls[0][1];
+    expect(call.claims.languages).toEqual([{ code: 'en', level: 'unknown' }]);
+  });
+
+  it('does not save a generated document when structured claims fail validation', async () => {
+    m.parseDocumentClaims.mockImplementation(() => {
+      throw new Error('Document claims are invalid.');
+    });
+
+    await expect(generateDocument(formWith(APP_ID, 'cv'))).rejects.toThrow(
+      'REDIRECT /applications/' + APP_ID + '?error=Profile%20evidence%20could%20not%20be%20validated.%20Review%20your%20career%20entries%20and%20try%20again',
+    );
+
+    expect(m.createDocumentVersion).not.toHaveBeenCalled();
   });
 
   it('loads profile evidence before persisting', async () => {
@@ -138,6 +170,7 @@ describe('saveDocumentVersion — versioned document store wiring', () => {
     f.set('application_id', APP_ID);
     f.set('kind', 'cv');
     f.set('content', 'Manually edited CV.');
+    f.set('facts_confirmed', 'yes');
 
     await expect(saveDocumentVersion(f)).rejects.toThrow(/REDIRECT.*saved=1.*v=3.*doc=doc-1/);
 
@@ -148,7 +181,7 @@ describe('saveDocumentVersion — versioned document store wiring', () => {
     expect(call.content).toBe('Manually edited CV.');
     expect(call.provider).toBe('manual');
     expect(call.model).toBe('manual');
-    // Manual versions carry empty claims (nothing asserted, nothing to mismatch).
-    expect(call.claims).toEqual({ skills: [], experience: [], education: [], languages: [], licenses: [], authorizations: [] });
+    // Manual edits are saved with an explicit factual-accuracy attestation.
+    expect(call.claims).toEqual({ skills: [], experience: [], education: [], languages: [], licenses: [], authorizations: [], attestation: 'user_confirmed' });
   });
 });

@@ -123,7 +123,7 @@ export interface EligibilityResult {
   recommendation: Recommendation;
   /** True when requirement extraction was complete (no unassessed statements). */
   extractionComplete: boolean;
-  /** Months of verified experience calculated from actual dates. */
+  /** Months of candidate-confirmed experience calculated from actual dates. */
   experienceMonths: number;
 }
 
@@ -266,7 +266,7 @@ function checkExperienceYears(
     return {
       state: 'UNKNOWN',
       months,
-      fact: 'No dated employment history available to verify the required duration.',
+      fact: 'No dated, candidate-confirmed employment history is available to assess the required duration.',
     };
   }
   const requiredMonths = years * 12;
@@ -274,13 +274,13 @@ function checkExperienceYears(
     return {
       state: 'SATISFIED',
       months,
-      fact: `Verified experience of ${months} months meets the required ${years} year(s).`,
+      fact: `Candidate-confirmed work history totals ${months} months, meeting the ${years}-year duration stated in the requirement.`,
     };
   }
   return {
     state: 'NOT_SATISFIED',
     months,
-    fact: `Verified experience of ${months} months is below the required ${years} year(s).`,
+    fact: `Candidate-confirmed work history totals ${months} months, below the ${years}-year duration stated in the requirement.`,
   };
 }
 
@@ -689,7 +689,7 @@ export function assessEligibility(input: EligibilityInput): EligibilityResult {
   }
   const experienceMonths = uniqueExperienceMonths(profile.experience, now);
   if (experienceMonths > 0) {
-    attractive.push(`${experienceMonths} months of verified experience from dated employment history.`);
+    attractive.push(`${experienceMonths} months of candidate-confirmed experience from dated employment history.`);
   }
   for (const r of mandatoryConflicted) {
     disadvantages.push(`"${r.text}" is contradicted by your profile.`);

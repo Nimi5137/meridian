@@ -3,6 +3,7 @@ import { requireUser } from '@/lib/auth';
 import { Shell } from '@/components/Shell';
 import { uploadOriginal } from '@/app/actions';
 import { ProfileForm } from './ProfileForm';
+import { ProfileSectionsForm } from '@/components/ProfileSectionsForm';
 import { profileFields } from '@/lib/cv/profile-form';
 import type { ProfileValues } from '@/lib/cv/profile-form';
 import { extractProfile } from './import-actions';
@@ -23,9 +24,9 @@ export default async function Profile({
     tailoredCvs,
   ] = await Promise.all([
     db.from('profiles').select('*').eq('user_id', user.id).maybeSingle(),
-    db.from('profile_field_sources').select('field,source,import_id,recorded_at').eq('user_id', user.id),
+    db.from('profile_field_sources').select('field,source,import_id,recorded_at,review_state,verification_level').eq('user_id', user.id),
     db.from('original_cvs').select('id,filename,created_at').order('created_at', { ascending: false }),
-    db.from('career_entries').select('id,kind,title,organization,start_date,end_date').order('start_date', { ascending: false, nullsFirst: false }),
+    db.from('career_entries').select('id,kind,title,organization,start_date,end_date,provenance_source,review_state,verification_level').order('start_date', { ascending: false, nullsFirst: false }),
     db.from('profile_imports').select('id,status,created_at').order('created_at', { ascending: false }).limit(10),
     db.from('application_documents')
       .select('id,application_id,created_at,provider,model')
@@ -42,6 +43,7 @@ export default async function Profile({
 
   const p = await searchParams;
   const structuredProfile = profileFromRaw((data ?? null) as Record<string, unknown> | null);
+
 
   return (
     <Shell active="/profile" email={user.email || ''}>
@@ -64,23 +66,7 @@ export default async function Profile({
         disabled={!!error}
       />
 
-      <section className="panel form-section">
-        <div className="overline">YOUR LANGUAGES</div>
-        <h3>Languages and proficiency.</h3>
-        <p>These are the language levels Meridian uses when assessing opportunities. New levels suggested by Meridian are only saved after you confirm them.</p>
-        {structuredProfile.languages.length ? (
-          <div className="profile-language-list">
-            {structuredProfile.languages.map((language) => (
-              <div className="original-row" key={language.language.toLowerCase()}>
-                <span><strong>{language.language}</strong></span>
-                <span className="profile-language-level">{language.level}</span>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="muted">No languages recorded yet. Tell Meridian about a language level and it can prepare an update for your confirmation.</p>
-        )}
-      </section>
+      <ProfileSectionsForm initial={structuredProfile} version={data?.updated_at || null} disabled={!!error} sources={sources.data || []} />
 
       <section className="panel form-section cv-upload">
         <div className="overline">YOUR CAREER STORY</div>
@@ -91,7 +77,7 @@ export default async function Profile({
           <div className="alert error">Could not load career entries.</div>
         ) : entries.data?.map((entry) => (
           <div className="original-row" key={entry.id}>
-            <span><strong>{entry.title}</strong><small> · {entry.kind}{entry.organization ? ` · ${entry.organization}` : ''}</small></span>
+            <span><strong>{entry.title}</strong><small> · {entry.kind}{entry.organization ? ` · ${entry.organization}` : ''} · {entry.review_state === 'accepted' ? (entry.verification_level === 'independently_verified' ? 'Independently verified' : 'Confirmed by you') : entry.review_state === 'pending' ? 'Needs review' : 'Not used for matching'}</small></span>
             <Link href={`/profile/entries/${entry.id}`}>Edit ↗</Link>
           </div>
         ))}

@@ -113,9 +113,9 @@ export default async function Dashboard() {
           Icon={Compass}
         />
         <MetricCard
-          label="ASSESSED OPPORTUNITIES"
+          label="SAVED ASSESSMENTS"
           value={matches.error || matches.count === null ? '—' : matches.count}
-          note="Matched against your profile"
+          note="Stored results; some may need re-analysis"
           Icon={Target}
         />
         <MetricCard

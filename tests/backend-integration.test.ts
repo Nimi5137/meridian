@@ -163,16 +163,16 @@ describe('application status transition', () => {
 
 describe('AI quota status', () => {
   it('reads spend and computes the ratio', async () => {
-    const db = dbWithRpc({ user_ai_spend_usd: vi.fn().mockResolvedValue({ data: 12, error: null }) });
-    const status = await getQuotaStatus(db, UID, { AI_MONTHLY_SPEND_CAP_USD: '15' });
+    const db = dbWithRpc({ user_ai_quota_status: vi.fn().mockResolvedValue({ data: { spent_usd: 12, cap_usd: 15 }, error: null }) });
+    const status = await getQuotaStatus(db, UID);
     expect(status.spentUsd).toBe(12);
     expect(status.capUsd).toBe(15);
     expect(status.warned).toBe(true);
     expect(status.exceeded).toBe(false);
   });
   it('flags exceeded at/over cap', async () => {
-    const db = dbWithRpc({ user_ai_spend_usd: vi.fn().mockResolvedValue({ data: 20, error: null }) });
-    const status = await getQuotaStatus(db, UID, { AI_MONTHLY_SPEND_CAP_USD: '15' });
+    const db = dbWithRpc({ user_ai_quota_status: vi.fn().mockResolvedValue({ data: { spent_usd: 20, cap_usd: 15 }, error: null }) });
+    const status = await getQuotaStatus(db, UID);
     expect(status.exceeded).toBe(true);
   });
 });
@@ -184,11 +184,15 @@ describe('notifications', () => {
     expect(result.inApp).toBe(true);
     expect(result.email).toBe(false);
   });
-  it('defaults preferences to enabled when no row exists', async () => {
+  it('defaults every email category to disabled when no row exists', async () => {
     const db = dbWithRpc({}, { data: null, error: null });
     const prefs = await getNotificationPreferences(db, UID);
-    expect(prefs.match_alerts).toBe(true);
-    expect(prefs.security_alerts).toBe(true);
+    expect(prefs).toEqual({
+      match_alerts: false,
+      subscription_reminders: false,
+      security_alerts: false,
+      application_updates: false,
+    });
   });
 });
 
