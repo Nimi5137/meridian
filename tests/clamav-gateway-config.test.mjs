@@ -46,6 +46,13 @@ describe('Cloud Run ClamAV deployment configuration', () => {
     expect(deployScript).toContain("if ($ProjectId -notmatch '^[a-z][a-z0-9-]{4,28}[a-z0-9]$')");
   });
 
+  it('creates the Artifact Registry Docker repository when it is missing and verifies its format', () => {
+    expect(deployScript).toContain('gcloud artifacts repositories describe $RepositoryName --location $Region');
+    expect(deployScript).toContain('gcloud artifacts repositories create $RepositoryName --repository-format=docker --location $Region');
+    expect(deployScript).toContain('$RepositoryFormat.Trim() -ne "DOCKER"');
+    expect(deployScript).toContain('$($RepositoryName)/clamav-gateway:$($ImageTag)');
+  });
+
   it('enables the required APIs before attempting deployment', () => {
     for (const api of [
       'run.googleapis.com',
