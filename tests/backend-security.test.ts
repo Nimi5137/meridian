@@ -62,7 +62,7 @@ describe('document claims validation', () => {
     expect(parsed.skills).toEqual(['React']);
     expect(parsed.experience).toEqual([]);
     expect(parseDocumentClaims(null)).toEqual(EMPTY_CLAIMS);
-    expect(parseDocumentClaims('garbage')).toEqual(EMPTY_CLAIMS);
+    expect(() => parseDocumentClaims('garbage')).toThrow('Document claims are invalid.');
   });
 
   it('flags claims not backed by profile evidence', () => {
