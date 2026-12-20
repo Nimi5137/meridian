@@ -38,8 +38,8 @@ async function startClamd(scanReply, versionReply, { reloadToVersion, acceptRelo
       }
 
       if (received.subarray(0, 8).equals(Buffer.from('zRELOAD\0'))) {
-        if (reloadToVersion) {
-          currentVersionReply = reloadToVersion;
+        if (reloadToVersion || acceptReload) {
+          if (reloadToVersion) currentVersionReply = reloadToVersion;
           socket.end(Buffer.from('RELOADING\0'));
         } else {
           socket.end(Buffer.from('COMMAND UNAVAILABLE\0'));
