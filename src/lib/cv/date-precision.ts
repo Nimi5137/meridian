@@ -142,7 +142,8 @@ export function formatCareerDate(
   locale = 'en',
 ): string {
   if (precision === 'present_at_document_date') return 'Present (as stated on CV)';
-  if (!value || !precision || precision === 'unknown') return '';
+  if (!value) return '';
+  if (!precision || precision === 'unknown') return 'Date found; precision unknown';
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return '';
   const year = Number(match[1]);
