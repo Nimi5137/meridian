@@ -18,13 +18,32 @@ function Invoke-Gcloud {
   )
 
   $previousErrorActionPreference = $ErrorActionPreference
+  $stderrPath = [System.IO.Path]::GetTempFileName()
   try {
     $ErrorActionPreference = "Continue"
-    $output = & $script:Gcloud @GcloudArgs 2>$null
+    $output = & $script:Gcloud @GcloudArgs 2> $stderrPath
     $script:GcloudExitCode = $LASTEXITCODE
+    $stderr = [System.IO.File]::ReadAllText($stderrPath)
   }
   finally {
+    if (Test-Path -LiteralPath $stderrPath) {
+      Remove-Item -LiteralPath $stderrPath -Force -ErrorAction SilentlyContinue
+    }
     $ErrorActionPreference = $previousErrorActionPreference
+  }
+
+  # Suppress informational stderr on successful commands, but preserve the
+  # actual gcloud diagnostics when a native command fails.
+  if ($script:GcloudExitCode -ne 0) {
+    Write-Host "gcloud exited with code $($script:GcloudExitCode)." -ForegroundColor Red
+    if ($output) {
+      Write-Host "gcloud standard output:" -ForegroundColor Red
+      foreach ($line in $output) { Write-Host $line -ForegroundColor Red }
+    }
+    if (-not [string]::IsNullOrWhiteSpace($stderr)) {
+      Write-Host "gcloud error output:" -ForegroundColor Red
+      Write-Host $stderr -ForegroundColor Red
+    }
   }
 
   return $output
@@ -38,7 +57,7 @@ if (-not $GcloudCommand) {
 $Gcloud = $GcloudCommand.Source
 
 if (-not $ProjectId) {
-  $ProjectId = (Invoke-Gcloud config get-value project 2>$null).Trim()
+  $ProjectId = (Invoke-Gcloud config get-value project).Trim()
 }
 if (-not $ProjectId) {
   throw "No Google Cloud project selected. Set it in gcloud or pass -ProjectId."
@@ -53,7 +72,7 @@ if ($Region -notmatch '^[a-z]+(?:-[a-z]+)+[0-9]+$') {
 }
 
 Write-Host "Looking up the Google Cloud project number required by Cloud Run service YAML..."
-$ProjectNumber = (Invoke-Gcloud projects describe $ProjectId --format="value(projectNumber)" 2>$null).Trim()
+$ProjectNumber = (Invoke-Gcloud projects describe $ProjectId --format="value(projectNumber)").Trim()
 if (-not $ProjectNumber -or $ProjectNumber -notmatch '^\d+$') {
   throw "Could not retrieve a valid Google Cloud project number for project '$ProjectId'."
 }
@@ -78,7 +97,7 @@ $ServiceAccount = "meridian-cv-scanner@$($ProjectId).iam.gserviceaccount.com"
 
 Write-Host "Checking the Artifact Registry Docker repository..."
 $RepositoryName = "meridian-services"
-$RepositoryFormatOutput = Invoke-Gcloud artifacts repositories describe $RepositoryName --location $Region --project $ProjectId --format="value(format)" --quiet 2>$null
+$RepositoryFormatOutput = Invoke-Gcloud artifacts repositories describe $RepositoryName --location $Region --project $ProjectId --format="value(format)" --quiet
 $RepositoryDescribeExitCode = $script:GcloudExitCode
 $RepositoryFormat = [string]($RepositoryFormatOutput | Select-Object -First 1)
 if ($RepositoryDescribeExitCode -ne 0) {
@@ -87,7 +106,7 @@ if ($RepositoryDescribeExitCode -ne 0) {
   if ($script:GcloudExitCode -ne 0) {
     throw "Could not create Artifact Registry repository '$RepositoryName' in '$Region'. Check billing and Artifact Registry permissions."
   }
-  $RepositoryFormatOutput = Invoke-Gcloud artifacts repositories describe $RepositoryName --location $Region --project $ProjectId --format="value(format)" --quiet 2>$null
+  $RepositoryFormatOutput = Invoke-Gcloud artifacts repositories describe $RepositoryName --location $Region --project $ProjectId --format="value(format)" --quiet
   if ($script:GcloudExitCode -ne 0) {
     throw "Artifact Registry repository '$RepositoryName' was created but could not be verified."
   }
@@ -100,20 +119,20 @@ if ($RepositoryFormat.Trim() -ne "DOCKER") {
 $Image = "$($Region)-docker.pkg.dev/$($ProjectId)/$($RepositoryName)/clamav-gateway:$($ImageTag)"
 
 Write-Host "Checking the required scanner secret..."
-Invoke-Gcloud secrets describe $SecretName --project $ProjectId --quiet 2>$null | Out-Null
+Invoke-Gcloud secrets describe $SecretName --project $ProjectId --quiet | Out-Null
 if ($script:GcloudExitCode -ne 0) {
   throw "Create Secret Manager secret '$SecretName' and add a 64-character random token before deploying."
 }
 
 Write-Host "Checking that the scanner secret has an enabled version..."
-$SecretVersionOutput = Invoke-Gcloud secrets versions list $SecretName --project $ProjectId --filter="state=ENABLED" --limit=1 --format="value(name)" 2>$null
+$SecretVersionOutput = Invoke-Gcloud secrets versions list $SecretName --project $ProjectId --filter="state=ENABLED" --limit=1 --format="value(name)"
 $SecretVersion = [string]($SecretVersionOutput | Select-Object -First 1)
 if ([string]::IsNullOrWhiteSpace($SecretVersion)) {
   throw "Secret Manager secret '$SecretName' has no enabled version. Add the scanner token as version 1 before deploying."
 }
 
 Write-Host "Creating the dedicated runtime identity if it does not exist..."
-Invoke-Gcloud iam service-accounts describe $ServiceAccount --project $ProjectId --quiet 2>$null | Out-Null
+Invoke-Gcloud iam service-accounts describe $ServiceAccount --project $ProjectId --quiet | Out-Null
 if ($script:GcloudExitCode -ne 0) {
   Invoke-Gcloud iam service-accounts create meridian-cv-scanner --project $ProjectId --display-name "Meridian CV scanner runtime"
   if ($script:GcloudExitCode -ne 0) { throw "Could not create the scanner service account." }
