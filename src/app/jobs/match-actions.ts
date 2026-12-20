@@ -45,7 +45,7 @@ export async function analyzeMatch(form: FormData) {
       .eq('user_id', user.id)
       .maybeSingle(),
     db.from('career_entries')
-      .select('kind,title,organization,start_date,end_date,description,review_state,verification_level')
+      .select('kind,title,organization,start_date,start_date_precision,end_date,end_date_precision,description,review_state,verification_level')
       .eq('user_id', user.id)
       .order('start_date', { ascending: false, nullsFirst: false })
       .eq('review_state', 'accepted')
@@ -107,7 +107,9 @@ export async function analyzeMatch(form: FormData) {
         title: entry.title,
         organization: entry.organization,
         start_date: entry.start_date,
+        start_date_precision: entry.start_date_precision,
         end_date: entry.end_date,
+        end_date_precision: entry.end_date_precision,
         description: entry.description,
         verified: isCandidateConfirmedStatus(entry.review_state, entry.verification_level),
       })),
@@ -118,7 +120,9 @@ export async function analyzeMatch(form: FormData) {
         title: entry.title,
         organization: entry.organization,
         start_date: entry.start_date,
+        start_date_precision: entry.start_date_precision,
         end_date: entry.end_date,
+        end_date_precision: entry.end_date_precision,
         description: entry.description,
         verified: isCandidateConfirmedStatus(entry.review_state, entry.verification_level),
       })),
