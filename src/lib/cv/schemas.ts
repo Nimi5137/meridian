@@ -34,19 +34,16 @@ const careerEntryFields = {
   evidence_excerpt: z.string().trim().min(12).max(1200),
 };
 
-const careerEntryDateRange = <T extends z.ZodType<{ start_date: string; end_date: string }>>(schema: T) =>
-  schema.refine(
-    (entry) =>
-      !entry.start_date ||
-      !entry.end_date ||
-      entry.end_date >= entry.start_date,
-    { message: 'End date must not precede start date' },
-  );
+const validCareerEntryDateRange = (entry: { start_date: string; end_date: string }) =>
+  !entry.start_date || !entry.end_date || entry.end_date >= entry.start_date;
+
+const careerEntryDateRangeMessage = { message: 'End date must not precede start date' };
 
 /** Canonical category set persisted in profile imports. */
-export const careerEntryProposalSchema = careerEntryDateRange(
-  z.object({ kind: z.enum(careerKinds), ...careerEntryFields }).strict(),
-);
+export const careerEntryProposalSchema = z
+  .object({ kind: z.enum(careerKinds), ...careerEntryFields })
+  .strict()
+  .refine(validCareerEntryDateRange, careerEntryDateRangeMessage);
 
 /**
  * Provider-facing schema deliberately accepts a bounded category string.
@@ -55,9 +52,10 @@ export const careerEntryProposalSchema = careerEntryDateRange(
  * drops unknown categories before persistence; evidence validation remains
  * mandatory. This avoids rejecting an otherwise useful entire CV extraction.
  */
-export const careerEntryProviderSchema = careerEntryDateRange(
-  z.object({ kind: z.string().trim().min(1).max(40), ...careerEntryFields }).strict(),
-);
+export const careerEntryProviderSchema = z
+  .object({ kind: z.string().trim().min(1).max(40), ...careerEntryFields })
+  .strict()
+  .refine(validCareerEntryDateRange, careerEntryDateRangeMessage);
 
 const careerKindAliases: Record<string, (typeof careerKinds)[number]> = {
   experience: 'experience',
@@ -93,7 +91,7 @@ const careerKindAliases: Record<string, (typeof careerKinds)[number]> = {
 };
 
 export function normalizeCareerEntryKind(value: string): (typeof careerKinds)[number] | null {
-  const normalized = value.trim().toLowerCase().replace(/[\\s-]+/g, '_');
+  const normalized = value.trim().toLowerCase().replace(/[\s-]+/g, '_');
   return careerKindAliases[normalized] ?? null;
 }
 
