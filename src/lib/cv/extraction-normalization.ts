@@ -56,6 +56,7 @@ function inferCareerEntryKind(entry: CareerEntryProvider, sourceText: string): R
 
   if (/membership|professional affiliation|affiliations/.test(heading)) return 'membership';
   if (/papers presented|conference presentations|presentations/.test(heading)) return 'presentation';
+  if (/\\b(thesis|capstone|dissertation)\\b/.test(title) && initial !== 'presentation') return 'project';
 
   if (
     /student affiliate|professional member|membership/.test(title) &&
