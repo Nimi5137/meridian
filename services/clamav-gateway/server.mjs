@@ -248,7 +248,7 @@ export function createGatewayServer({
   token = process.env.SCANNER_SHARED_TOKEN,
   clamavPort = Number(process.env.CLAMAV_PORT || '3310'),
   timeoutMs = 20_000,
-  reloadTimeoutMs = 30_000,
+  reloadTimeoutMs = Number(process.env.CLAMD_RELOAD_TIMEOUT_MS || '30000'),
 } = {}) {
   const tokenBytes = Buffer.from(typeof token === 'string' ? token : '', 'utf8');
   if (tokenBytes.byteLength < 32 || tokenBytes.byteLength > 256) {
@@ -257,8 +257,8 @@ export function createGatewayServer({
   if (!Number.isInteger(clamavPort) || clamavPort < 1 || clamavPort > 65535) {
     throw new Error('CLAMAV_PORT is invalid');
   }
-  if (!Number.isInteger(reloadTimeoutMs) || reloadTimeoutMs < 1000 || reloadTimeoutMs > 45_000) {
-    throw new Error('reloadTimeoutMs must be an integer between 1000 and 45000');
+  if (!Number.isInteger(reloadTimeoutMs) || reloadTimeoutMs < 1000 || reloadTimeoutMs > 30_000) {
+    throw new Error('reloadTimeoutMs must be an integer between 1000 and 30000');
   }
 
   let scanInProgress = false;
