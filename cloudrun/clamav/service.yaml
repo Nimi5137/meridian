@@ -48,8 +48,6 @@ spec:
               value: "3310"
             - name: CLAMD_CONF_ConcurrentDatabaseReload
               value: "no"
-            - name: CLAMD_CONF_EnableReloadCommand
-              value: "yes"
             - name: CLAMD_CONF_StreamMaxLength
               value: "5M"
             - name: FRESHCLAM_CHECKS
