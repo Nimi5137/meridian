@@ -249,8 +249,8 @@ begin
       or length(item->>'organization') > 200
       or jsonb_typeof(item->'start_date') is distinct from 'string'
       or jsonb_typeof(item->'end_date') is distinct from 'string'
-      or jsonb_typeof(item->'start_date_precision') is distinct from 'string'
-      or jsonb_typeof(item->'end_date_precision') is distinct from 'string'
+      or (item ? 'start_date_precision' and jsonb_typeof(item->'start_date_precision') is distinct from 'string')
+      or (item ? 'end_date_precision' and jsonb_typeof(item->'end_date_precision') is distinct from 'string')
       or not public.cv_import_date_is_valid(item->>'start_date')
       or not public.cv_import_date_is_valid(item->>'end_date')
       or jsonb_typeof(item->'description') is distinct from 'string'
@@ -263,15 +263,14 @@ begin
 
     start_value := item->>'start_date';
     end_value := item->>'end_date';
-    start_precision := item->>'start_date_precision';
-    end_precision := item->>'end_date_precision';
+    start_precision := coalesce(item->>'start_date_precision', 'unknown');
+    end_precision := coalesce(item->>'end_date_precision', 'unknown');
 
     if start_precision not in ('unknown','day','month','year')
       or end_precision not in ('unknown','day','month','year','present_at_document_date')
       or (start_value = '' and start_precision <> 'unknown')
-      or (start_value <> '' and start_precision = 'unknown')
       or (end_value = '' and end_precision not in ('unknown','present_at_document_date'))
-      or (end_value <> '' and end_precision in ('unknown','present_at_document_date'))
+      or (end_value <> '' and end_precision = 'present_at_document_date')
     then
       return 'invalid';
     end if;
