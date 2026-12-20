@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('server-only', () => ({}));
+
+import { toStructuredJsonSchema } from '../src/lib/ai/service';
 import { partitionSupportedCareerEntries } from '../src/lib/cv/evidence';
-import { careerEntryProposalSchema, storedExtractionSchema } from '../src/lib/cv/schemas';
+import { careerEntryProposalSchema, extractionSchema, storedExtractionSchema } from '../src/lib/cv/schemas';
 
 const supportedEntry = {
   kind: 'experience' as const,
@@ -32,6 +36,46 @@ describe('structured CV career entry extraction', () => {
         evidence_excerpt: 'Engineer',
       }).success,
     ).toBe(false);
+  });
+
+  it('rejects invalid calendar dates while allowing the empty date sentinel', () => {
+    expect(
+      careerEntryProposalSchema.safeParse({
+        ...supportedEntry,
+        start_date: '2021-02-29',
+      }).success,
+    ).toBe(false);
+
+    expect(
+      careerEntryProposalSchema.safeParse({
+        ...supportedEntry,
+        start_date: '2020-02-29',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      careerEntryProposalSchema.safeParse({
+        ...supportedEntry,
+        start_date: '',
+      }).success,
+    ).toBe(true);
+  });
+
+  it('generates one Groq-compatible string schema for optional career-entry dates', () => {
+    const jsonSchema = toStructuredJsonSchema(extractionSchema);
+    const topLevelProperties = jsonSchema.properties as Record<string, unknown>;
+    const careerEntries = topLevelProperties.career_entries as {
+      items?: { properties?: Record<string, unknown> };
+    };
+    const properties = careerEntries.items?.properties;
+    const startDateSchema = properties?.start_date as Record<string, unknown>;
+    const endDateSchema = properties?.end_date as Record<string, unknown>;
+
+    // The provider sanitizer strips maxLength but preserves the primitive type.
+    expect(startDateSchema).toEqual({ type: 'string' });
+    expect(endDateSchema).toEqual({ type: 'string' });
+    expect(startDateSchema).not.toHaveProperty('anyOf');
+    expect(endDateSchema).not.toHaveProperty('anyOf');
   });
 
   it('keeps only excerpts found in the parsed source text', () => {

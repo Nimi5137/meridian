@@ -12,7 +12,14 @@ const careerKinds = [
   'publication',
 ] as const;
 
-const optionalDate = z.union([z.literal(''), z.iso.date()]);
+// Keep the model-facing shape to one JSON Schema string type. A union of the
+// empty-string sentinel and ISO date becomes an anyOf with duplicate string
+// branches, which Groq strict Structured Outputs rejects. Runtime Zod
+// validation below still enforces a real ISO calendar date or an empty string.
+const optionalDate = z
+  .string()
+  .max(10)
+  .refine((value) => value === '' || z.iso.date().safeParse(value).success);
 
 /**
  * A CV-derived career entry is only a proposal. The excerpt is retained so
