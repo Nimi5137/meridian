@@ -133,7 +133,10 @@ export function normalizeExtractedCareerEntries(
       entry.evidence_excerpt,
       true,
     );
-    const description = entry.description.trim() || bulletDescription(entry.evidence_excerpt);
+    // Prefer exact CV bullet text whenever the evidence excerpt contains it.
+    // This prevents a fluent model paraphrase from introducing metrics or
+    // accomplishments that the quoted source never states.
+    const description = bulletDescription(entry.evidence_excerpt) || entry.description.trim();
     const canonical = careerEntryProposalSchema.safeParse({
       ...entry,
       kind,
