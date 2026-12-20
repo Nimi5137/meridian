@@ -44,7 +44,9 @@ const supportedEntry = {
   title: 'Software Engineer',
   organization: 'Example Ltd',
   start_date: '2021-01-01',
+  start_date_precision: 'day',
   end_date: '',
+  end_date_precision: 'unknown',
   description: 'Built internal tools.',
   evidence_excerpt: 'Software Engineer at Example Ltd',
 };
@@ -158,8 +160,17 @@ describe('CV extraction safety gate', () => {
         provider: 'groq',
         model: 'test-model',
         proposed: expect.objectContaining({
-          career_entries: [supportedEntry],
+          career_entries: [expect.objectContaining({
+            kind: 'experience',
+            title: 'Software Engineer',
+            organization: 'Example Ltd',
+            start_date: '',
+            start_date_precision: 'unknown',
+            end_date: '',
+            end_date_precision: 'unknown',
+          })],
           evidence_rejected_count: 1,
+          normalization_rejected_count: 0,
         }),
       }),
     );
