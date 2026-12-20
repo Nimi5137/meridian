@@ -236,7 +236,7 @@ describe('synthetic CV extraction quality fixtures', () => {
   });
 
   it('keeps the placement role when PDF punctuation differs but the quoted words match', () => {
-    const excerpt = 'Psycho Social Group Facilitator | January 2012 to April 2012 | Peel Halton Dufferin Acquired Brain Injury, Mississauga, ON • Assisted in the facilitation of group sessions for clients with acquired brain injury';
+    const excerpt = 'Psycho Social Group Facilitator | January 2012 April 2012 | Peel Halton Dufferin Acquired Brain Injury, Mississauga, ON • Assisted in the facilitation of group sessions for clients with acquired brain injury';
     const result = normalizeExtractedCareerEntries([
       providerEntry({
         kind: 'work_experience',
