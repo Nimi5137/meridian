@@ -32,7 +32,9 @@ describe('career entry date rules', () => {
       ...base,
       kind: 'publication',
       start_date: '2025-01-01',
+      start_date_precision: 'day',
       end_date: '',
+      end_date_precision: 'unknown',
     }).success).toBe(true);
     expect(careerEntrySchema.safeParse({
       ...base,
