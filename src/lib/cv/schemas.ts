@@ -29,9 +29,9 @@ const careerEntryFields = {
   title: z.string().trim().min(1).max(200),
   organization: z.string().trim().max(200),
   start_date: optionalDate,
-  start_date_precision: datePrecisionSchema,
+  start_date_precision: datePrecisionSchema.default('unknown'),
   end_date: optionalDate,
-  end_date_precision: endDatePrecisionSchema,
+  end_date_precision: endDatePrecisionSchema.default('unknown'),
   description: z.string().trim().max(6000),
   evidence_excerpt: z.string().trim().min(12).max(1200),
 };
@@ -40,6 +40,10 @@ function precisionMatchesDate(value: string, precision: string, allowPresent = f
   if (!value) {
     return precision === 'unknown' || (allowPresent && precision === 'present_at_document_date');
   }
+  // Legacy pending imports stored an ISO date sentinel without recording its
+  // precision. Accept it for review, but format it as unknown rather than
+  // presenting it as an exact day.
+  if (precision === 'unknown') return z.iso.date().safeParse(value).success;
   if (precision === 'day') return z.iso.date().safeParse(value).success;
   if (precision === 'month') return /^\d{4}-\d{2}-01$/.test(value);
   if (precision === 'year') return /^\d{4}-01-01$/.test(value);
