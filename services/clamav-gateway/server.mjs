@@ -66,7 +66,7 @@ async function pingClamd(port, timeoutMs = 1500) {
   return (await clamdCommand('zPING\0', port, timeoutMs)) === 'PONG';
 }
 
-async function scanWithClamd(bytes, port, timeoutMs = 20_000) {
+async function scanWithClamd(bytes, port, timeoutMs = 35_000) {
   const version = await clamdCommand('zVERSION\0', port, Math.min(timeoutMs, 3000));
   if (!databaseIsFresh(version)) return 'unavailable';
 
@@ -138,7 +138,7 @@ async function readExactBody(request, expectedLength) {
 export function createGatewayServer({
   token = process.env.SCANNER_SHARED_TOKEN,
   clamavPort = Number(process.env.CLAMAV_PORT || '3310'),
-  timeoutMs = 20_000,
+  timeoutMs = 35_000,
 } = {}) {
   const tokenBytes = Buffer.from(typeof token === 'string' ? token : '', 'utf8');
   if (tokenBytes.byteLength < 32 || tokenBytes.byteLength > 256) {
