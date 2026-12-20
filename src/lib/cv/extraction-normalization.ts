@@ -34,6 +34,8 @@ function bulletDescription(
 
   const meaningful = [...new Set(bullets)].filter((bullet) => {
     const normalized = normalize(bullet);
+    // An explicitly labelled thesis-title bullet repeats the project title; it is not a description.
+    if (kind === 'project' && /^(?:honou?rs?\\s+)?thesis\\s*[:—-]/iu.test(bullet)) return false;
     // These are bibliographic/academic metadata, not project descriptions.
     if (/^(?:(?:honou?rs?\s+)?thesis\s+)?(?:supervisor|advisor|adviser|mentor|referee|reference)\b/u.test(normalized)) return false;
     if (/^(?:relevant\s+)?courses?(?:\s+completed)?\b/u.test(normalized)) return false;
