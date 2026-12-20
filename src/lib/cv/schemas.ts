@@ -168,6 +168,7 @@ export const extractionProviderSchema = z
 export const storedExtractionSchema = extractionSchema
   .extend({
     evidence_rejected_count: z.number().int().min(0).max(50).default(0),
+    normalization_rejected_count: z.number().int().min(0).max(50).default(0),
   })
   .strict();
 
