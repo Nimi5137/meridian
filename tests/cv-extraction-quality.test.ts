@@ -209,7 +209,7 @@ describe('synthetic CV extraction quality fixtures', () => {
     ], 'Candidate CV without those claims.');
 
     expect(result.entries).toEqual([]);
-    expect(result.evidenceRejectedCount).toBe(0);
+    expect(result.evidenceRejectedCount).toBe(1);
     expect(result.rejectedCount).toBe(1);
   });
 
