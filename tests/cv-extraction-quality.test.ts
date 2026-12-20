@@ -96,6 +96,7 @@ describe('synthetic CV extraction quality fixtures', () => {
         start_date_precision: 'day',
         end_date: '2013-04-01',
         end_date_precision: 'day',
+        description: 'Improved mental health outcomes by 50% and managed a team of ten.',
         evidence_excerpt: excerpt,
       }),
     ], academicCv);
@@ -107,6 +108,8 @@ describe('synthetic CV extraction quality fixtures', () => {
     expect(result.entries[0].description).toContain('interviewing research participants');
     expect(result.entries[0].description).toContain('Excel documents');
     expect(result.entries[0].description).toContain('SPSS');
+    expect(result.entries[0].description).not.toContain('50%');
+    expect(result.entries[0].description).not.toContain('team of ten');
     expect(result.rejectedCount).toBe(0);
     expect(result.evidenceRejectedCount).toBe(0);
   });
@@ -186,7 +189,10 @@ describe('synthetic CV extraction quality fixtures', () => {
   });
 
   it('keeps repeated annual awards separate when the same title has different dates', () => {
-    const line = 'Academic Merit Scholarship, University of Guelph-Humber — September 2012, 2013';
+    const line = [
+      'Academic Merit Scholarship, University of Guelph-Humber — September 2012, 2013',
+      '• Awarded two consecutive years for attaining a minimum GPA of 80%',
+    ].join('\\n');
     const result = normalizeExtractedCareerEntries([
       providerEntry({
         kind: 'award',
