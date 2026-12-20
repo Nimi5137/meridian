@@ -192,7 +192,7 @@ describe('synthetic CV extraction quality fixtures', () => {
     const line = [
       'Academic Merit Scholarship, University of Guelph-Humber — September 2012, 2013',
       '• Awarded two consecutive years for attaining a minimum GPA of 80%',
-    ].join('\\n');
+    ].join('\n');
     const result = normalizeExtractedCareerEntries([
       providerEntry({
         kind: 'award',
