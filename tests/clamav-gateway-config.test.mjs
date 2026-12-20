@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs';
 
 const service = readFileSync(new URL('../cloudrun/clamav/service.yaml', import.meta.url), 'utf8');
 const deployScript = readFileSync(new URL('../scripts/deploy-clamav-gateway.ps1', import.meta.url), 'utf8');
+const gateway = readFileSync(new URL('../services/clamav-gateway/server.mjs', import.meta.url), 'utf8');
+const client = readFileSync(new URL('../src/lib/cv/malware-scan.ts', import.meta.url), 'utf8');
+const verifier = readFileSync(new URL('../scripts/verify-clamav-gateway.mjs', import.meta.url), 'utf8');
 
 describe('Cloud Run ClamAV deployment configuration', () => {
   it('pins the supported 1.4 LTS image and binds ClamAV on the private sidecar network without publishing its port', () => {
@@ -27,6 +30,13 @@ describe('Cloud Run ClamAV deployment configuration', () => {
     expect(service).toContain('run.googleapis.com/cpu-throttling: "false"');
     expect(service).toMatch(/memory: 512Mi/);
     expect(service).toMatch(/memory: 4Gi/);
+  });
+
+  it('keeps scan, client and Cloud Run deadlines in the correct order', () => {
+    expect(gateway.match(/timeoutMs = 35_000/g)).toHaveLength(2);
+    expect(client).toMatch(/timeoutMs = 45_000/);
+    expect(verifier).toContain('AbortSignal.timeout(45_000)');
+    expect(service).toMatch(/timeoutSeconds: 60/);
   });
 
   it('starts the ClamAV sidecar before the scanner gateway', () => {
