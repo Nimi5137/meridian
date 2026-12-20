@@ -52,7 +52,9 @@ describe('Cloud Run ClamAV deployment configuration', () => {
     expect(deployScript).toContain('Get-Command gcloud.cmd');
     expect(deployScript).toContain('$GcloudCommand.Source');
     expect(deployScript).toContain('function Invoke-Gcloud');
-    expect(deployScript).toContain('& $script:Gcloud @GcloudArgs 2>$null');
+    expect(deployScript).toContain('& $script:Gcloud @GcloudArgs 2> $stderrPath');
+    expect(deployScript).toContain('[System.IO.File]::ReadAllText($stderrPath)');
+    expect(deployScript).toContain('Write-Host "gcloud error output:"');
     expect(deployScript).toContain('$script:GcloudExitCode = $LASTEXITCODE');
     expect(deployScript).toContain('Invoke-Gcloud @EnableApiArgs');
   });
