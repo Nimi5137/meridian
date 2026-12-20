@@ -20,6 +20,7 @@ function precisionMatchesDate(value: string, precision: string, allowPresent = f
   if (!value) {
     return precision === 'unknown' || (allowPresent && precision === 'present_at_document_date');
   }
+  if (precision === 'unknown') return z.iso.date().safeParse(value).success;
   if (precision === 'day') return z.iso.date().safeParse(value).success;
   if (precision === 'month') return /^\d{4}-\d{2}-01$/.test(value);
   if (precision === 'year') return /^\d{4}-01-01$/.test(value);
