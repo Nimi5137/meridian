@@ -194,6 +194,69 @@ describe('synthetic CV extraction quality fixtures', () => {
     expect(result.entries[0].description).toContain('summarized 120 responses');
   });
 
+  it('recovers every inline PDF bullet and ignores an unsupported model summary', () => {
+    const excerpt = 'Research Assistant to Dr. Russell Walsh — September 2012-April 2013 University of Guelph-Humber, Toronto, ON • Study on spirituality in youth and the correlation between different types of spirituality and its effect on mental health • Collected data by interviewing research participants, controlling for confounding variables by closely following interview guidelines set out by Dr. Walsh • Recorded all data obtained in interviews in Excel documents, ensuring accuracy and maintaining consistent formatting so data could be transferred to SPSS upon completion of data collection';
+
+    const result = normalizeExtractedCareerEntries([
+      providerEntry({
+        kind: 'work_experience',
+        title: 'Research Assistant to Dr. Russell Walsh',
+        organization: 'University of Guelph-Humber',
+        start_date: '2012-09-01',
+        start_date_precision: 'month',
+        end_date: '2013-04-01',
+        end_date_precision: 'month',
+        description: 'Study on spirituality in youth and its Collected data by interviewing research participants.',
+        evidence_excerpt: excerpt,
+      }),
+    ], academicCv);
+
+    expect(result.entries).toHaveLength(1);
+    expect(result.entries[0].description).toContain('its effect on mental health');
+    expect(result.entries[0].description).toContain('interview guidelines set out by Dr. Walsh');
+    expect(result.entries[0].description).toContain('consistent formatting so data could be transferred to SPSS');
+    expect(result.entries[0].description).not.toContain('its Collected');
+  });
+
+  it('does not retain an unsupported description when the source only names an award', () => {
+    const result = normalizeExtractedCareerEntries([
+      providerEntry({
+        kind: 'award',
+        title: 'Student Leadership Scholarship',
+        organization: 'University of Guelph-Humber',
+        start_date: '2013-09-01',
+        start_date_precision: 'month',
+        description: 'Awarded for leadership contributions within the university community.',
+        evidence_excerpt: 'Student Leadership Scholarship, University of Guelph-Humber — September 2013',
+      }),
+    ], academicCv);
+
+    expect(result.entries).toHaveLength(1);
+    expect(result.entries[0].description).toBe('');
+  });
+
+  it('keeps the placement role when PDF punctuation differs but the quoted words match', () => {
+    const excerpt = 'Psycho Social Group Facilitator | January 2012 April 2012 | Peel Halton Dufferin Acquired Brain Injury, Mississauga, ON • Assisted in the facilitation of group sessions for clients with acquired brain injury';
+    const result = normalizeExtractedCareerEntries([
+      providerEntry({
+        kind: 'work_experience',
+        title: 'Psycho Social Group Facilitator',
+        organization: 'Peel Halton Dufferin Acquired Brain Injury',
+        start_date: '2012-01-01',
+        start_date_precision: 'month',
+        end_date: '2012-04-01',
+        end_date_precision: 'month',
+        description: 'Assisted in group sessions.',
+        evidence_excerpt: excerpt,
+      }),
+    ], academicCv);
+
+    expect(result.entries).toHaveLength(1);
+    expect(result.entries[0].kind).toBe('experience');
+    expect(result.entries[0].description).toContain('Assisted in the facilitation of group sessions');
+    expect(result.evidenceRejectedCount).toBe(0);
+  });
+
   it('keeps repeated annual awards separate when the same title has different dates', () => {
     const line = [
       'Academic Merit Scholarship, University of Guelph-Humber — September 2012, 2013',
