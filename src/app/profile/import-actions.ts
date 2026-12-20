@@ -92,7 +92,8 @@ export async function extractProfile(form: FormData) {
   const proposed = storedExtractionSchema.parse({
     ...output.value,
     career_entries: normalized.entries,
-    evidence_rejected_count: normalized.evidenceRejectedCount + normalized.rejectedCount,
+    evidence_rejected_count: normalized.evidenceRejectedCount,
+    normalization_rejected_count: normalized.rejectedCount,
   });
 
   // Extraction output is trusted only because it was produced server-side
