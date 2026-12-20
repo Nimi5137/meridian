@@ -17,7 +17,9 @@ const supportedEntry = {
   title: 'Software Engineer',
   organization: 'Example Ltd',
   start_date: '2021-01-01',
+  start_date_precision: 'day' as const,
   end_date: '',
+  end_date_precision: 'unknown' as const,
   description: 'Built internal tools.',
   evidence_excerpt: 'Software Engineer at Example Ltd',
 };
@@ -163,6 +165,7 @@ describe('structured CV career entry extraction', () => {
 
     expect(legacy.career_entries).toEqual([]);
     expect(legacy.evidence_rejected_count).toBe(0);
+    expect(legacy.normalization_rejected_count).toBe(0);
   });
 
   it('rejects more than the supported number of career entries', () => {
