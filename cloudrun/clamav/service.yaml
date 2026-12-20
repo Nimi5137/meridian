@@ -28,6 +28,8 @@ spec:
                 secretKeyRef:
                   name: meridian-cv-scanner-token
                   key: latest
+            - name: CLAMD_RELOAD_TIMEOUT_MS
+              value: "30000"
           resources:
             limits:
               cpu: "1"
