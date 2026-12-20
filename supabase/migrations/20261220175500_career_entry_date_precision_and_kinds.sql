@@ -333,6 +333,8 @@ begin
           and current_entry.kind = entry_kind
           and lower(btrim(current_entry.title)) = lower(entry_title)
           and lower(btrim(current_entry.organization)) = lower(entry_organization)
+          and current_entry.start_date is not distinct from nullif(item->>'start_date', '')::date
+          and current_entry.end_date is not distinct from nullif(item->>'end_date', '')::date
       ) then
         insert into public.career_entries (
           user_id,
