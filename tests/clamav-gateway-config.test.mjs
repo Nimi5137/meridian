@@ -21,7 +21,8 @@ describe('Cloud Run ClamAV deployment configuration', () => {
     expect(service).toMatch(/CLAMD_CONF_StreamMaxLength[\s\S]*?value: "5M"/);
     expect(service).toMatch(/FRESHCLAM_CHECKS[\s\S]*?value: "24"/);
     expect(service).toMatch(/CLAMD_CONF_ConcurrentDatabaseReload[\s\S]*?value: "no"/);
-    expect(service).toMatch(/CLAMD_CONF_EnableReloadCommand[\s\S]*?value: "yes"/);
+    // EnableReloadCommand was added in ClamAV 1.5.0; the pinned 1.4.7 LTS image supports RELOAD by default.
+    expect(service).not.toContain('CLAMD_CONF_EnableReloadCommand');
   });
 
   it('keeps Cloud Run concurrency, scaling and memory bounded', () => {
