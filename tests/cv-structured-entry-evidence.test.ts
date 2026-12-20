@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('server-only', () => ({}));
+
 import { toStructuredJsonSchema } from '../src/lib/ai/service';
 import { partitionSupportedCareerEntries } from '../src/lib/cv/evidence';
 import { careerEntryProposalSchema, extractionSchema, storedExtractionSchema } from '../src/lib/cv/schemas';
@@ -67,8 +70,9 @@ describe('structured CV career entry extraction', () => {
     const startDateSchema = properties?.start_date as Record<string, unknown>;
     const endDateSchema = properties?.end_date as Record<string, unknown>;
 
-    expect(startDateSchema).toMatchObject({ type: 'string', maxLength: 10 });
-    expect(endDateSchema).toMatchObject({ type: 'string', maxLength: 10 });
+    // The provider sanitizer strips maxLength but preserves the primitive type.
+    expect(startDateSchema).toEqual({ type: 'string' });
+    expect(endDateSchema).toEqual({ type: 'string' });
     expect(startDateSchema).not.toHaveProperty('anyOf');
     expect(endDateSchema).not.toHaveProperty('anyOf');
   });
