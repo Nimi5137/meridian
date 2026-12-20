@@ -4,7 +4,13 @@ vi.mock('server-only', () => ({}));
 
 import { toStructuredJsonSchema } from '../src/lib/ai/service';
 import { partitionSupportedCareerEntries } from '../src/lib/cv/evidence';
-import { careerEntryProposalSchema, extractionSchema, storedExtractionSchema } from '../src/lib/cv/schemas';
+import {
+  careerEntryProposalSchema,
+  extractionProviderSchema,
+  extractionSchema,
+  normalizeCareerEntryKind,
+  storedExtractionSchema,
+} from '../src/lib/cv/schemas';
 
 const supportedEntry = {
   kind: 'experience' as const,
@@ -76,6 +82,48 @@ describe('structured CV career entry extraction', () => {
     expect(endDateSchema).toEqual({ type: 'string' });
     expect(startDateSchema).not.toHaveProperty('anyOf');
     expect(endDateSchema).not.toHaveProperty('anyOf');
+  });
+
+
+  it('accepts provider category aliases and normalizes them to canonical storage values', () => {
+    expect(normalizeCareerEntryKind('work_experience')).toBe('experience');
+    expect(normalizeCareerEntryKind('Professional Experience')).toBe('experience');
+    expect(normalizeCareerEntryKind('certificate')).toBe('certification');
+    expect(normalizeCareerEntryKind('volunteer-work')).toBe('volunteering');
+    expect(normalizeCareerEntryKind('unknown_category')).toBeNull();
+
+    expect(
+      careerEntryProposalSchema.safeParse({
+        ...supportedEntry,
+        kind: normalizeCareerEntryKind('work_experience'),
+      }).success,
+    ).toBe(true);
+    expect(
+      careerEntryProposalSchema.safeParse({
+        ...supportedEntry,
+        kind: 'unknown_category',
+      }).success,
+    ).toBe(false);
+  });
+
+  it('uses a bounded string for provider category output while keeping canonical storage strict', () => {
+    const jsonSchema = toStructuredJsonSchema(extractionProviderSchema);
+    const properties = jsonSchema.properties as Record<string, unknown>;
+    const careerEntries = properties.career_entries as {
+      items?: { properties?: Record<string, unknown> };
+    };
+    const kindSchema = careerEntries.items?.properties?.kind as Record<string, unknown>;
+
+    expect(kindSchema).toEqual({ type: 'string' });
+    expect(kindSchema).not.toHaveProperty('enum');
+    expect(extractionSchema.safeParse({
+      full_name: '',
+      headline: '',
+      location: '',
+      summary: '',
+      skills: '',
+      career_entries: [{ ...supportedEntry, kind: 'work_experience' }],
+    }).success).toBe(false);
   });
 
   it('keeps only excerpts found in the parsed source text', () => {
