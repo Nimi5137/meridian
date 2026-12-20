@@ -25,24 +25,77 @@ const optionalDate = z
  * A CV-derived career entry is only a proposal. The excerpt is retained so
  * the candidate can compare the suggestion with the original document.
  */
-export const careerEntryProposalSchema = z
-  .object({
-    kind: z.enum(careerKinds),
-    title: z.string().trim().min(1).max(200),
-    organization: z.string().trim().max(200),
-    start_date: optionalDate,
-    end_date: optionalDate,
-    description: z.string().trim().max(6000),
-    evidence_excerpt: z.string().trim().min(12).max(1200),
-  })
-  .strict()
-  .refine(
+const careerEntryFields = {
+  title: z.string().trim().min(1).max(200),
+  organization: z.string().trim().max(200),
+  start_date: optionalDate,
+  end_date: optionalDate,
+  description: z.string().trim().max(6000),
+  evidence_excerpt: z.string().trim().min(12).max(1200),
+};
+
+const careerEntryDateRange = <T extends z.ZodType<{ start_date: string; end_date: string }>>(schema: T) =>
+  schema.refine(
     (entry) =>
       !entry.start_date ||
       !entry.end_date ||
       entry.end_date >= entry.start_date,
     { message: 'End date must not precede start date' },
   );
+
+/** Canonical category set persisted in profile imports. */
+export const careerEntryProposalSchema = careerEntryDateRange(
+  z.object({ kind: z.enum(careerKinds), ...careerEntryFields }).strict(),
+);
+
+/**
+ * Provider-facing schema deliberately accepts a bounded category string.
+ * Some otherwise schema-constrained models still emit category aliases (for
+ * example "work_experience"). The server canonicalizes known aliases and
+ * drops unknown categories before persistence; evidence validation remains
+ * mandatory. This avoids rejecting an otherwise useful entire CV extraction.
+ */
+export const careerEntryProviderSchema = careerEntryDateRange(
+  z.object({ kind: z.string().trim().min(1).max(40), ...careerEntryFields }).strict(),
+);
+
+const careerKindAliases: Record<string, (typeof careerKinds)[number]> = {
+  experience: 'experience',
+  employment: 'experience',
+  work: 'experience',
+  job: 'experience',
+  role: 'experience',
+  internship: 'experience',
+  work_experience: 'experience',
+  professional_experience: 'experience',
+  education: 'education',
+  academic: 'education',
+  degree: 'education',
+  qualification: 'education',
+  course: 'education',
+  project: 'project',
+  personal_project: 'project',
+  professional_project: 'project',
+  certification: 'certification',
+  certificate: 'certification',
+  licence: 'certification',
+  license: 'certification',
+  volunteering: 'volunteering',
+  volunteer: 'volunteering',
+  volunteer_work: 'volunteering',
+  award: 'award',
+  honour: 'award',
+  honor: 'award',
+  publication: 'publication',
+  research: 'publication',
+  paper: 'publication',
+  article: 'publication',
+};
+
+export function normalizeCareerEntryKind(value: string): (typeof careerKinds)[number] | null {
+  const normalized = value.trim().toLowerCase().replace(/[\\s-]+/g, '_');
+  return careerKindAliases[normalized] ?? null;
+}
 
 export const extractionSchema = z
   .object({
