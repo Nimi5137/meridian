@@ -4,7 +4,15 @@ import { careerEntryProposalSchema } from './schemas';
 export type CareerEntryProposal = z.infer<typeof careerEntryProposalSchema>;
 
 function normalizeEvidenceText(value: string): string {
-  return value.normalize('NFKC').replace(/\s+/gu, ' ').trim().toLocaleLowerCase('en-US');
+  return value
+    .normalize('NFKC')
+    .replace(/[\u00ad\u200b\uFEFF]/gu, '')
+    .toLocaleLowerCase('en-US')
+    // Treat typographic dashes and punctuation differences as separators.
+    // The ordered word sequence still has to match exactly.
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .replace(/\s+/gu, ' ')
+    .trim();
 }
 
 /**
