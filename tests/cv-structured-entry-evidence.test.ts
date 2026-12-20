@@ -168,6 +168,21 @@ describe('structured CV career entry extraction', () => {
     expect(legacy.normalization_rejected_count).toBe(0);
   });
 
+
+  it('keeps legacy pending imports reviewable without inventing date precision', () => {
+    const { start_date_precision: _startPrecision, end_date_precision: _endPrecision, ...legacyEntry } = supportedEntry;
+    const parsed = storedExtractionSchema.parse({
+      full_name: 'John Doe',
+      headline: '',
+      location: 'Toronto, ON',
+      summary: '',
+      skills: '',
+      career_entries: [legacyEntry],
+    });
+    expect(parsed.career_entries[0].start_date_precision).toBe('unknown');
+    expect(parsed.career_entries[0].end_date_precision).toBe('unknown');
+  });
+
   it('rejects more than the supported number of career entries', () => {
     const result = storedExtractionSchema.safeParse({
       full_name: '',
