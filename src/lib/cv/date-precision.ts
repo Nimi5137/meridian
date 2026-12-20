@@ -7,7 +7,7 @@ const MONTHS = [
   ['february', 'feb'],
   ['march', 'mar'],
   ['april', 'apr'],
-  ['may', 'may'],
+  ['may'],
   ['june', 'jun'],
   ['july', 'jul'],
   ['august', 'aug'],
@@ -17,22 +17,20 @@ const MONTHS = [
   ['december', 'dec'],
 ] as const;
 
-const MONTH_PATTERN = MONTHS.flat().map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
-
 function evidenceText(value: string): string {
-  return value.normalize('NFKC').replace(/\\s+/gu, ' ').trim().toLocaleLowerCase('en-US');
+  return value.normalize('NFKC').replace(/\s+/gu, ' ').trim().toLocaleLowerCase('en-US');
 }
 
 function hasYearEvidence(year: number, evidence: string): boolean {
-  return new RegExp(`(?:^|\\D)${year}(?:$|\\D)`).test(evidence);
+  return new RegExp('(?:^|\\D)' + year + '(?:$|\\D)').test(evidence);
 }
 
 function hasMonthYearEvidence(year: number, month: number, evidence: string): boolean {
   const aliases = MONTHS[month - 1].join('|');
-  const namedMonthBeforeYear = new RegExp(`\\b(?:${aliases})\\.?\\s*,?\\s+${year}\\b`, 'i');
-  const namedMonthAfterYear = new RegExp(`\\b${year}\\s+(?:${aliases})\\.?\\b`, 'i');
-  const numericYearMonth = new RegExp(`\\b${year}[-/.]${String(month).padStart(2, '0')}\\b`);
-  const numericMonthYear = new RegExp(`\\b${String(month).padStart(2, '0')}[-/.]${year}\\b`);
+  const namedMonthBeforeYear = new RegExp('\\b(?:' + aliases + ')\\.?\\s*,?\\s+' + year + '\\b', 'i');
+  const namedMonthAfterYear = new RegExp('\\b' + year + '\\s+(?:' + aliases + ')\\.?\\b', 'i');
+  const numericYearMonth = new RegExp('\\b' + year + '[-/.]' + String(month).padStart(2, '0') + '\\b');
+  const numericMonthYear = new RegExp('\\b' + String(month).padStart(2, '0') + '[-/.]' + year + '\\b');
   return namedMonthBeforeYear.test(evidence) || namedMonthAfterYear.test(evidence) ||
     numericYearMonth.test(evidence) || numericMonthYear.test(evidence);
 }
@@ -40,16 +38,16 @@ function hasMonthYearEvidence(year: number, month: number, evidence: string): bo
 function hasDayEvidence(year: number, month: number, day: number, evidence: string): boolean {
   const aliases = MONTHS[month - 1].join('|');
   const namedBeforeYear = new RegExp(
-    `\\b(?:${aliases})\\.?\\s+${day}(?:st|nd|rd|th)?[,]?\\s+${year}\\b`,
+    '\\b(?:' + aliases + ')\\.?\\s+' + day + '(?:st|nd|rd|th)?[,]?\\s+' + year + '\\b',
     'i',
   );
   const namedAfterYear = new RegExp(
-    `\\b${day}(?:st|nd|rd|th)?\\s+(?:${aliases})\\.?[,]?\\s+${year}\\b`,
+    '\\b' + day + '(?:st|nd|rd|th)?\\s+(?:' + aliases + ')\\.?[,]?\\s+' + year + '\\b',
     'i',
   );
-  const iso = new RegExp(`\\b${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}\\b`);
+  const iso = new RegExp('\\b' + year + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0') + '\\b');
   const monthDayYear = new RegExp(
-    `\\b0?${month}[-/.]0?${day}[-/.]${year}\\b|\\b0?${day}[-/.]0?${month}[-/.]${year}\\b`,
+    '\\b0?' + month + '[-/.]0?' + day + '[-/.]' + year + '\\b|\\b0?' + day + '[-/.]0?' + month + '[-/.]' + year + '\\b',
   );
   return namedBeforeYear.test(evidence) || namedAfterYear.test(evidence) ||
     iso.test(evidence) || monthDayYear.test(evidence);
@@ -57,11 +55,16 @@ function hasDayEvidence(year: number, month: number, day: number, evidence: stri
 
 function parseDateParts(value: string): { year: number; month: number; day: number; representedPrecision: CareerDatePrecision } | null {
   const raw = value.trim();
-  let match = /^(\\d{4})$/.exec(raw);
+  let match = /^(\d{4})$/.exec(raw);
   if (match) return { year: Number(match[1]), month: 1, day: 1, representedPrecision: 'year' };
-  match = /^(\\d{4})-(\\d{2})$/.exec(raw);
-  if (match) return { year: Number(match[1]), month: Number(match[2]), day: 1, representedPrecision: 'month' };
-  match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(raw);
+  match = /^(\d{4})-(\d{2})$/.exec(raw);
+  if (match) {
+    const year = Number(match[1]), month = Number(match[2]);
+    return month >= 1 && month <= 12
+      ? { year, month, day: 1, representedPrecision: 'month' }
+      : null;
+  }
+  match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
   if (!match) return null;
   const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
   const check = new Date(Date.UTC(year, month - 1, day));
@@ -77,9 +80,9 @@ const PRECISION_RANK: Record<CareerDatePrecision, number> = {
 };
 
 function isoForPrecision(year: number, month: number, day: number, precision: CareerDatePrecision): string {
-  if (precision === 'year') return `${year}-01-01`;
-  if (precision === 'month') return `${year}-${String(month).padStart(2, '0')}-01`;
-  if (precision === 'day') return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  if (precision === 'year') return year + '-01-01';
+  if (precision === 'month') return year + '-' + String(month).padStart(2, '0') + '-01';
+  if (precision === 'day') return year + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
   return '';
 }
 
@@ -97,7 +100,7 @@ export function normalizeExtractedDate(
   const evidence = evidenceText(excerpt);
 
   if (allowPresent && (raw === 'present' || requestedPrecision === 'present_at_document_date')) {
-    const presentEvidence = /\\b(present|currently|current|ongoing|to date|until now)\\b/i.test(evidence);
+    const presentEvidence = /\b(present|currently|current|ongoing|to date|until now)\b/i.test(evidence);
     return presentEvidence
       ? { value: '', precision: 'present_at_document_date' }
       : { value: '', precision: 'unknown' };
@@ -137,7 +140,7 @@ export function formatCareerDate(
 ): string {
   if (precision === 'present_at_document_date') return 'Present (as stated on CV)';
   if (!value || !precision || precision === 'unknown') return '';
-  const match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return '';
   const year = Number(match[1]);
   if (precision === 'year') return String(year);
