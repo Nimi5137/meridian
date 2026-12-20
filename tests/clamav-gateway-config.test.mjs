@@ -10,6 +10,8 @@ const verifier = readFileSync(new URL('../scripts/verify-clamav-gateway.mjs', im
 describe('Cloud Run ClamAV deployment configuration', () => {
   it('pins the supported 1.4 LTS image and binds ClamAV on the private sidecar network without publishing its port', () => {
     expect(service).toContain('image: clamav/clamav:1.4.7');
+    // VERSION is part of clamd's protocol; this image rejects EnableVersionCommand as an unknown config directive.
+    expect(service).not.toContain('CLAMD_CONF_EnableVersionCommand');
     expect(service).toContain('namespace: PROJECT_NUMBER');
     expect(service).toMatch(/CLAMD_CONF_TCPAddr[\s\S]*?value: 0\.0\.0\.0/);
     const sidecar = service.split('        - name: clamav\n')[1];
