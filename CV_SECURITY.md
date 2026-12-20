@@ -62,7 +62,7 @@ The standard ClamAV Docker image includes signature databases and runs FreshClam
 
 The official ClamAV Docker documentation recommends at least 3 GiB RAM and prefers 4 GiB. Database reloads can temporarily use about 2.4 GiB; insufficient memory may make ClamAV unresponsive or cause it to be killed. The Cloud Run sidecar therefore receives 4 GiB independently of the gateway container.
 
-The template sets `ConcurrentDatabaseReload no` to reduce peak memory during database reloads and sets `StreamMaxLength 5M`, above Meridian's 4 MiB upload cap. New scans may temporarily be unavailable during a reload; this is intentional and fails closed. FreshClam is configured to check for updates hourly while the instance is active. The gateway checks the loaded `VERSION` date, not just whether the TCP port is open.
+The template sets `ConcurrentDatabaseReload no` to reduce peak memory during database reloads and sets `StreamMaxLength 5M`, above Meridian's 4 MiB upload cap. The pinned ClamAV 1.4.7 LTS daemon exposes its `RELOAD` protocol command by default; do not inject the `EnableReloadCommand` option, which was introduced in ClamAV 1.5.0 and is unknown to the 1.4.7 parser. New scans may temporarily be unavailable during a reload; this is intentional and fails closed. FreshClam is configured to check for updates hourly while the instance is active. The gateway checks the loaded `VERSION` date, not just whether the TCP port is open.
 
 ## Parser container restrictions
 
