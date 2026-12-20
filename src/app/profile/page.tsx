@@ -8,6 +8,7 @@ import { profileFields } from '@/lib/cv/profile-form';
 import type { ProfileValues } from '@/lib/cv/profile-form';
 import { extractProfile } from './import-actions';
 import { profileFromRaw } from '@/lib/jobs/profile-model';
+import { formatCareerDate } from '@/lib/cv/date-precision';
 
 export default async function Profile({
   searchParams,
@@ -26,7 +27,7 @@ export default async function Profile({
     db.from('profiles').select('*').eq('user_id', user.id).maybeSingle(),
     db.from('profile_field_sources').select('field,source,import_id,recorded_at,review_state,verification_level').eq('user_id', user.id),
     db.from('original_cvs').select('id,filename,created_at').order('created_at', { ascending: false }),
-    db.from('career_entries').select('id,kind,title,organization,start_date,end_date,provenance_source,review_state,verification_level').order('start_date', { ascending: false, nullsFirst: false }),
+    db.from('career_entries').select('id,kind,title,organization,start_date,start_date_precision,end_date,end_date_precision,provenance_source,review_state,verification_level').order('start_date', { ascending: false, nullsFirst: false }),
     db.from('profile_imports').select('id,status,created_at').order('created_at', { ascending: false }).limit(10),
     db.from('application_documents')
       .select('id,application_id,created_at,provider,model')
@@ -77,7 +78,21 @@ export default async function Profile({
           <div className="alert error">Could not load career entries.</div>
         ) : entries.data?.map((entry) => (
           <div className="original-row" key={entry.id}>
-            <span><strong>{entry.title}</strong><small> · {entry.kind}{entry.organization ? ` · ${entry.organization}` : ''} · {entry.review_state === 'accepted' ? (entry.verification_level === 'independently_verified' ? 'Independently verified' : 'Confirmed by you') : entry.review_state === 'pending' ? 'Needs review' : 'Not used for matching'}</small></span>
+            <span>
+              <strong>{entry.title}</strong>
+              <small> · {entry.kind}{entry.organization ? ` · ${entry.organization}` : ''}</small>
+              <small>
+                {[
+                  formatCareerDate(entry.start_date, entry.start_date_precision),
+                  formatCareerDate(entry.end_date, entry.end_date_precision),
+                ].filter(Boolean).join(' — ')}
+                {[
+                  entry.review_state === 'accepted'
+                    ? (entry.verification_level === 'independently_verified' ? 'Independently verified' : 'Confirmed by you')
+                    : entry.review_state === 'pending' ? 'Needs review' : 'Not used for matching',
+                ].map((status) => ` · ${status}`)}
+              </small>
+            </span>
             <Link href={`/profile/entries/${entry.id}`}>Edit ↗</Link>
           </div>
         ))}

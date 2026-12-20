@@ -146,7 +146,7 @@ export async function askCareerAgent(
       .maybeSingle(),
     db
       .from('career_entries')
-      .select('kind,title,organization,start_date,end_date,description,review_state,verification_level')
+      .select('kind,title,organization,start_date,start_date_precision,end_date,end_date_precision,description,review_state,verification_level')
       .eq('user_id', user.id)
       .order('start_date', { ascending: false, nullsFirst: false })
       .limit(51),

@@ -7,7 +7,7 @@ import {careerEntrySchema,careerEntryVersion,type CareerEntryFormState} from '@/
 const uuid=z.string().uuid();
 export async function saveCareerEntry(_previous:CareerEntryFormState,form:FormData):Promise<CareerEntryFormState> {
  const {db,user}=await requireUser();
- const raw=Object.fromEntries(['kind','title','organization','start_date','end_date','description'].map(k=>[k,String(form.get(k)||'')]));
+ const raw=Object.fromEntries(['kind','title','organization','start_date','start_date_precision','end_date','end_date_precision','description'].map(k=>[k,String(form.get(k)||'')]));
  const parsed=careerEntrySchema.safeParse(raw);const id=String(form.get('id')||'');
  if(id&&!uuid.safeParse(id).success)return {kind:'error',message:'Invalid entry.'};
  const version=id?careerEntryVersion(form.get('version')):null;
@@ -15,7 +15,7 @@ export async function saveCareerEntry(_previous:CareerEntryFormState,form:FormDa
  if(id&&!version)return {kind:'conflict',message:'Entry version is missing or invalid. Copy your edits, then reload.'};
  const entry={...parsed.data,start_date:parsed.data.start_date||null,end_date:parsed.data.end_date||null};
  if(id&&version){
-  const result=await db.rpc('update_career_entry_if_unchanged',{p_id:id,p_expected:version,p_kind:entry.kind,p_title:entry.title,p_organization:entry.organization,p_start_date:entry.start_date,p_end_date:entry.end_date,p_description:entry.description});
+  const result=await db.rpc('update_career_entry_if_unchanged',{p_id:id,p_expected:version,p_kind:entry.kind,p_title:entry.title,p_organization:entry.organization,p_start_date:entry.start_date,p_end_date:entry.end_date,p_description:entry.description,p_start_date_precision:entry.start_date_precision,p_end_date_precision:entry.end_date_precision});
   if(result.error||result.data==='invalid')return {kind:'error',message:'Could not save entry. Your edits remain in the form.'};
   if(result.data!=='updated')return {kind:'conflict',message:'Entry changed or is unavailable. Your edits remain below; copy them, then reload to review the current entry.'};
  }else{

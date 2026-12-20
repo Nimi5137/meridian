@@ -17,7 +17,9 @@ const supportedEntry = {
   title: 'Software Engineer',
   organization: 'Example Ltd',
   start_date: '2021-01-01',
+  start_date_precision: 'day' as const,
   end_date: '',
+  end_date_precision: 'unknown' as const,
   description: 'Built internal tools.',
   evidence_excerpt: 'Software Engineer at Example Ltd',
 };
@@ -63,6 +65,7 @@ describe('structured CV career entry extraction', () => {
       careerEntryProposalSchema.safeParse({
         ...supportedEntry,
         start_date: '',
+        start_date_precision: 'unknown',
       }).success,
     ).toBe(true);
   });
@@ -163,6 +166,22 @@ describe('structured CV career entry extraction', () => {
 
     expect(legacy.career_entries).toEqual([]);
     expect(legacy.evidence_rejected_count).toBe(0);
+    expect(legacy.normalization_rejected_count).toBe(0);
+  });
+
+
+  it('keeps legacy pending imports reviewable without inventing date precision', () => {
+    const { start_date_precision: _startPrecision, end_date_precision: _endPrecision, ...legacyEntry } = supportedEntry;
+    const parsed = storedExtractionSchema.parse({
+      full_name: 'John Doe',
+      headline: '',
+      location: 'Toronto, ON',
+      summary: '',
+      skills: '',
+      career_entries: [legacyEntry],
+    });
+    expect(parsed.career_entries[0].start_date_precision).toBe('unknown');
+    expect(parsed.career_entries[0].end_date_precision).toBe('unknown');
   });
 
   it('rejects more than the supported number of career entries', () => {

@@ -6,14 +6,12 @@ import { z } from 'zod';
 import { requireUser } from '@/lib/auth';
 import { adminClient } from '@/lib/supabase/admin';
 import {
-  careerEntryProposalSchema,
   extractionFields,
   extractionInstruction,
   extractionProviderSchema,
-  normalizeCareerEntryKind,
   storedExtractionSchema,
 } from '@/lib/cv/schemas';
-import { partitionSupportedCareerEntries } from '@/lib/cv/evidence';
+import { normalizeExtractedCareerEntries } from '@/lib/cv/extraction-normalization';
 import { runAiStructuredTask, AiSpendCapError } from '@/lib/ai/task-runner';
 import { wrapAsData } from '@/lib/security/prompt-injection';
 import { extractIsolated } from '@/lib/cv/isolated-parser';
@@ -90,23 +88,12 @@ export async function extractProfile(form: FormData) {
     redirect('/profile?error=AI%20extraction%20returned%20no%20structured%20result.%20Nothing%20was%20saved');
   }
 
-  // Normalize common model-generated category aliases into the canonical
-  // storage enum. Unknown categories are omitted rather than causing the
-  // otherwise valid scalar extraction to fail as a whole.
-  const canonicalEntries = output.value.career_entries.flatMap((entry) => {
-    const kind = normalizeCareerEntryKind(entry.kind);
-    if (!kind) return [];
-    const parsed = careerEntryProposalSchema.safeParse({ ...entry, kind });
-    return parsed.success ? [parsed.data] : [];
-  });
-
-  // Never persist an AI-generated career entry unless its quoted evidence is
-  // present in the text returned by the isolated parser.
-  const evidence = partitionSupportedCareerEntries(canonicalEntries, text);
+  const normalized = normalizeExtractedCareerEntries(output.value.career_entries, text);
   const proposed = storedExtractionSchema.parse({
     ...output.value,
-    career_entries: evidence.supported,
-    evidence_rejected_count: evidence.unsupported.length,
+    career_entries: normalized.entries,
+    evidence_rejected_count: normalized.evidenceRejectedCount,
+    normalization_rejected_count: normalized.rejectedCount,
   });
 
   // Extraction output is trusted only because it was produced server-side

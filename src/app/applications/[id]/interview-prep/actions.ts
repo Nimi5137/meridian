@@ -15,7 +15,7 @@ export async function generateInterviewCoach(_previous:CoachState,form:FormData)
  const [app,profile,entries]=await Promise.all([
   db.from('applications').select('id,jobs(title,company,description)').eq('id',id.data).eq('user_id',user.id).maybeSingle(),
   db.from('profiles').select('headline,summary,skills,desired_roles,work_preferences').eq('user_id',user.id).maybeSingle(),
-  db.from('career_entries').select('kind,title,organization,start_date,end_date,description').eq('user_id',user.id).order('start_date',{ascending:false,nullsFirst:false}).limit(51),
+  db.from('career_entries').select('kind,title,organization,start_date,start_date_precision,end_date,end_date_precision,description').eq('user_id',user.id).order('start_date',{ascending:false,nullsFirst:false}).limit(51),
  ]);
  const job=Array.isArray(app.data?.jobs)?app.data.jobs[0]:app.data?.jobs;
  if(app.error||profile.error||entries.error||!job||!profile.data)return failure('Could not load the application and profile. Try again.');
