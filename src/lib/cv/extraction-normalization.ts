@@ -8,7 +8,11 @@ import {
 import { normalizeExtractedDate } from './date-precision';
 import { partitionSupportedCareerEntries } from './evidence';
 
-function bulletDescription(evidenceExcerpt: string): string {
+function bulletDescription(
+  evidenceExcerpt: string,
+  entryTitle: string,
+  kind: ReturnType<typeof normalizeCareerEntryKind>,
+): { found: boolean; text: string } {
   // PDF text extraction can place several visual bullet points on one line.
   // Split on bullet glyphs anywhere, while treating hyphen/asterisk bullets
   // as bullets only at the beginning of a parsed line.
@@ -21,12 +25,38 @@ function bulletDescription(evidenceExcerpt: string): string {
     const end = starts[index + 1]?.markerStart ?? evidenceExcerpt.length;
     return evidenceExcerpt.slice(marker.start, end).replace(/\s+/gu, ' ').trim();
   }).filter(Boolean);
-  return [...new Set(bullets)].join(' ');
+
+  if (starts.length === 0) return { found: false, text: '' };
+
+  const normalize = (value: string) =>
+    value.normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/\s+/gu, ' ').trim().toLocaleLowerCase('en-US');
+  const title = normalize(entryTitle.replace(/^(?:honou?rs?\s+)?thesis\s*[:—-]\s*/iu, ''));
+
+  const meaningful = [...new Set(bullets)].filter((bullet) => {
+    const normalized = normalize(bullet);
+    // An explicitly labelled thesis-title bullet repeats the project title; it is not a description.
+    if (kind === 'project' && /^(?:honou?rs?\s+)?thesis\s*[:—-]/iu.test(bullet)) return false;
+    // These are bibliographic/academic metadata, not project descriptions.
+    if (/^(?:(?:honou?rs?\s+)?thesis\s+)?(?:supervisor|advisor|adviser|mentor|referee|reference)\b/u.test(normalized)) return false;
+    if (/^(?:relevant\s+)?courses?(?:\s+completed)?\b/u.test(normalized)) return false;
+    // Do not repeat a thesis/project title as its own description.
+    if (kind === 'project' && title.length >= 16 && normalized === title) return false;
+    return true;
+  });
+
+  return { found: true, text: meaningful.join(' ') };
 }
 
-function sourceBackedDescription(evidenceExcerpt: string, proposedDescription: string): string {
-  const bullets = bulletDescription(evidenceExcerpt);
-  if (bullets) return bullets;
+function sourceBackedDescription(
+  evidenceExcerpt: string,
+  proposedDescription: string,
+  entryTitle: string,
+  kind: ReturnType<typeof normalizeCareerEntryKind>,
+): string {
+  const bullets = bulletDescription(evidenceExcerpt, entryTitle, kind);
+  // If the quote has bullets but all are metadata or title repetition, keep
+  // the description empty instead of falling back to a model summary.
+  if (bullets.found) return bullets.text;
 
   const description = proposedDescription.trim();
   if (!description) return '';
@@ -39,6 +69,17 @@ function sourceBackedDescription(evidenceExcerpt: string, proposedDescription: s
   // With no quoted bullets, only retain a description that is itself present
   // in the quote. Do not infer award criteria or completion status from titles.
   return proposed.length >= 12 && excerpt.includes(proposed) ? description : '';
+}
+
+export function normalizeExtractedLocation(value: string): string {
+  let location = value.normalize('NFKC').replace(/\s+/gu, ' ').trim();
+  // Keep profile location at city/region/country granularity. Postal codes and
+  // street addresses are unnecessary for career matching and overly precise.
+  location = location
+    .replace(/\b[A-Z]\d[A-Z][ -]?\d[A-Z]\d\b/giu, ' ')
+    .replace(/\b\d{5}(?:-\d{4})?\b/gu, ' ')
+    .replace(/^\s*\d{1,6}\s+[\p{L}\p{N}.'#/-]+(?:\s+[\p{L}\p{N}.'#/-]+){0,5}\s+(?:street|st|avenue|ave|road|rd|drive|dr|boulevard|blvd|lane|ln|court|ct|crescent|cres|terrace|ter|trail|trl|highway|hwy)\.?\s*,?\s*/iu, '');
+  return location.replace(/\s+/gu, ' ').replace(/^[,\s]+|[,\s]+$/gu, '').trim();
 }
 
 function normalizedText(value: string): string {
@@ -158,7 +199,7 @@ export function normalizeExtractedCareerEntries(
     // Prefer exact CV bullet text whenever the quote contains bullets. When
     // it does not, retain provider wording only if it is literally present in
     // the source excerpt; unsupported paraphrases are not persisted.
-    const description = sourceBackedDescription(entry.evidence_excerpt, entry.description);
+    const description = sourceBackedDescription(entry.evidence_excerpt, entry.description, entry.title, kind);
     const canonical = careerEntryProposalSchema.safeParse({
       ...entry,
       kind,

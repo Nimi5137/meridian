@@ -11,7 +11,7 @@ import {
   extractionProviderSchema,
   storedExtractionSchema,
 } from '@/lib/cv/schemas';
-import { normalizeExtractedCareerEntries } from '@/lib/cv/extraction-normalization';
+import { normalizeExtractedCareerEntries, normalizeExtractedLocation } from '@/lib/cv/extraction-normalization';
 import { runAiStructuredTask, AiSpendCapError } from '@/lib/ai/task-runner';
 import { wrapAsData } from '@/lib/security/prompt-injection';
 import { extractIsolated } from '@/lib/cv/isolated-parser';
@@ -91,6 +91,7 @@ export async function extractProfile(form: FormData) {
   const normalized = normalizeExtractedCareerEntries(output.value.career_entries, text);
   const proposed = storedExtractionSchema.parse({
     ...output.value,
+    location: normalizeExtractedLocation(output.value.location),
     career_entries: normalized.entries,
     evidence_rejected_count: normalized.evidenceRejectedCount,
     normalization_rejected_count: normalized.rejectedCount,

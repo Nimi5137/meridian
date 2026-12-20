@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { normalizeExtractedDate, formatCareerDate } from '../src/lib/cv/date-precision';
-import { normalizeExtractedCareerEntries } from '../src/lib/cv/extraction-normalization';
+import { normalizeExtractedCareerEntries, normalizeExtractedLocation } from '../src/lib/cv/extraction-normalization';
 import type { CareerEntryProvider } from '../src/lib/cv/schemas';
 
 const academicCv = readFileSync(new URL('./fixtures/cv-extraction/guelph-humber-sample.txt', import.meta.url), 'utf8');
@@ -23,6 +23,15 @@ function providerEntry(
     evidence_excerpt: overrides.evidence_excerpt,
   };
 }
+
+describe('CV profile location normalization', () => {
+  it('keeps extracted profile location at city/region granularity', () => {
+    expect(normalizeExtractedLocation('123 First St. Toronto, ON N0N 0N0')).toBe('Toronto, ON');
+    expect(normalizeExtractedLocation('Toronto, ON N0N 0N0')).toBe('Toronto, ON');
+    expect(normalizeExtractedLocation('123 Main Avenue, New York, NY 10001')).toBe('New York, NY');
+    expect(normalizeExtractedLocation('Toronto, ON')).toBe('Toronto, ON');
+  });
+});
 
 describe('CV date precision normalization', () => {
   it('downgrades a model-invented first-of-month day to month precision', () => {
@@ -121,7 +130,7 @@ describe('synthetic CV extraction quality fixtures', () => {
   });
 
 
-  it('keeps an honours thesis as a project while retaining its supporting supervisor detail', () => {
+  it('keeps an honours thesis as a project without using supervisor metadata as its description', () => {
     const excerpt = [
       '• Honours Thesis: Aboriginal Community Mental Health in James Bay: Factors That Contribute to Positive Mental Health Outcomes in a Cree community in northern Ontario',
       '• Honours Thesis Supervisor: Dr. David Danto, University of Guelph-Humber',
@@ -138,7 +147,7 @@ describe('synthetic CV extraction quality fixtures', () => {
 
     expect(result.entries).toHaveLength(1);
     expect(result.entries[0].kind).toBe('project');
-    expect(result.entries[0].description).toContain('Dr. David Danto');
+    expect(result.entries[0].description).toBe('');
     expect(result.evidenceRejectedCount).toBe(0);
   });
 

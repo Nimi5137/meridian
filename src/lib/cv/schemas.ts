@@ -178,7 +178,7 @@ export const storedExtractionSchema = extractionSchema
 
 export const extractionInstruction = [
   'Return a JSON object with exactly these keys: full_name, headline, location, summary, skills, career_entries.',
-  'Use an empty string when a scalar field is not explicitly stated.',
+  'Use an empty string when a scalar field is not explicitly stated. For location, return only city, region/state/province and country; do not include street addresses or postal/ZIP codes.',
   'Use only facts that are stated or directly demonstrated in the CV. Never invent qualifications, employers, dates, achievements, metrics, seniority, or education.',
   'Skills may include concrete tools and tasks directly demonstrated in role descriptions (for example, recording research data in Excel); do not infer generic traits from a job title.',
   'career_entries must include every distinct, clearly supported education credential, job, project or thesis, certification, volunteer role, award, publication, conference presentation, and professional membership. Return at most 50.',
