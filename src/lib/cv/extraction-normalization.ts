@@ -1,19 +1,19 @@
-import type { z } from 'zod';
 import {
   careerEntryProposalSchema,
   careerEntryProviderSchema,
   normalizeCareerEntryKind,
   type CareerEntryProvider,
+  type CareerEntryProposal,
 } from './schemas';
 import { normalizeExtractedDate } from './date-precision';
-import type { CareerEntryProposal } from './schemas';
+import { partitionSupportedCareerEntries } from './evidence';
 
 function bulletDescription(evidenceExcerpt: string): string {
-  const lines = evidenceExcerpt.split(/\\r?\\n/u);
+  const lines = evidenceExcerpt.split(/\r?\n/u);
   const bullets = lines.flatMap((line) => {
-    const match = /^\\s*[•●▪◦*-]\\s*(.+?)\\s*$/u.exec(line);
+    const match = /^\s*[•●▪◦*-]\s*(.+?)\s*$/u.exec(line);
     if (!match) return [];
-    const value = match[1].replace(/\\s+/gu, ' ').trim();
+    const value = match[1].replace(/\s+/gu, ' ').trim();
     return value ? [value] : [];
   });
   return [...new Set(bullets)].join(' ');
@@ -30,19 +30,17 @@ function mergeDuplicateEntries(entries: CareerEntryProposal[]): CareerEntryPropo
       byKey.set(key, entry);
       continue;
     }
+
     const descriptions = [...new Set([previous.description, entry.description].filter(Boolean))];
-    const excerpts = [previous.evidence_excerpt, entry.evidence_excerpt]
-      .sort((a, b) => b.length - a.length);
-    const earlierDate = [previous.start_date, entry.start_date].filter(Boolean).sort()[0] ?? '';
-    const earlierPrecision = earlierDate
-      ? (previous.start_date === earlierDate ? previous.start_date_precision : entry.start_date_precision)
-      : 'unknown';
+    const excerpts = [previous.evidence_excerpt, entry.evidence_excerpt].sort((a, b) => b.length - a.length);
+    const datedEntries = [previous, entry].filter((candidate) => candidate.start_date);
+    datedEntries.sort((a, b) => a.start_date.localeCompare(b.start_date));
+    const earliest = datedEntries[0];
+
     byKey.set(key, {
       ...previous,
-      start_date: earlierDate,
-      start_date_precision: earlierPrecision,
-      // Repeated awards/memberships are represented as one entry; all dates
-      // and the repeated-event context are retained in the combined details.
+      start_date: earliest?.start_date ?? '',
+      start_date_precision: earliest?.start_date_precision ?? 'unknown',
       end_date: '',
       end_date_precision: 'unknown',
       description: descriptions.join(' ').slice(0, 6000),
@@ -52,24 +50,36 @@ function mergeDuplicateEntries(entries: CareerEntryProposal[]): CareerEntryPropo
   return [...byKey.values()];
 }
 
+export interface NormalizedCareerEntries {
+  entries: CareerEntryProposal[];
+  rejectedCount: number;
+  evidenceRejectedCount: number;
+}
+
+/**
+ * Convert loosely generated provider output into the canonical stored model.
+ * Date precision is checked against the quoted source, category aliases are
+ * normalized, and bullet details are retained when the model omitted a
+ * description even though its supporting quotation contains bullets.
+ */
 export function normalizeExtractedCareerEntries(
   rawEntries: CareerEntryProvider[],
   sourceText: string,
-): { entries: CareerEntryProposal[]; rejected: CareerEntryProvider[] } {
+): NormalizedCareerEntries {
   const accepted: CareerEntryProposal[] = [];
-  const rejected: CareerEntryProvider[] = [];
+  let rejectedCount = 0;
 
   for (const raw of rawEntries) {
     const providerEntry = careerEntryProviderSchema.safeParse(raw);
     if (!providerEntry.success) {
-      rejected.push(raw);
+      rejectedCount += 1;
       continue;
     }
 
     const entry = providerEntry.data;
     const kind = normalizeCareerEntryKind(entry.kind);
     if (!kind) {
-      rejected.push(raw);
+      rejectedCount += 1;
       continue;
     }
 
@@ -96,8 +106,14 @@ export function normalizeExtractedCareerEntries(
     });
 
     if (canonical.success) accepted.push(canonical.data);
-    else rejected.push(raw);
+    else rejectedCount += 1;
   }
 
-  return { entries: mergeDuplicateEntries(accepted), rejected };
+  const deduplicated = mergeDuplicateEntries(accepted);
+  const evidence = partitionSupportedCareerEntries(deduplicated, sourceText);
+  return {
+    entries: evidence.supported,
+    rejectedCount,
+    evidenceRejectedCount: evidence.unsupported.length,
+  };
 }
