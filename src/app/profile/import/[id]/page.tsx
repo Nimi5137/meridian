@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { requireUser } from '@/lib/auth';
 import { Shell } from '@/components/Shell';
 import { extractionFields, storedExtractionSchema } from '@/lib/cv/schemas';
+import { formatCareerDate } from '@/lib/cv/date-precision';
 import { reviewProfileImport } from '../../import-actions';
 
 const labels: Record<(typeof extractionFields)[number], string> = {
@@ -22,6 +23,8 @@ const kindLabels: Record<string, string> = {
   volunteering: 'Volunteering',
   award: 'Award',
   publication: 'Publication',
+  presentation: 'Conference presentation',
+  membership: 'Professional membership',
 };
 
 export default async function ImportReview({
@@ -98,6 +101,13 @@ export default async function ImportReview({
               supporting quotation could not be found in the parsed CV text.
             </div>
           )}
+          {extracted.data.normalization_rejected_count > 0 && (
+            <div className="alert">
+              {extracted.data.normalization_rejected_count} career item
+              {extracted.data.normalization_rejected_count === 1 ? ' was' : 's were'} omitted because
+              its category or required fields could not be safely normalized.
+            </div>
+          )}
 
           <section className="review-list">
             <div className="overline">PROFILE DETAILS</div>
@@ -158,7 +168,12 @@ export default async function ImportReview({
                   <div className="review-comparison">
                     <div>
                       <span className="overline">DATES</span>
-                      <p>{[entry.start_date, entry.end_date].filter(Boolean).join(' — ') || 'Not stated'}</p>
+                      <p>
+                        {[
+                          formatCareerDate(entry.start_date, entry.start_date_precision),
+                          formatCareerDate(entry.end_date, entry.end_date_precision),
+                        ].filter(Boolean).join(' — ') || 'Not stated'}
+                      </p>
                     </div>
                     <div>
                       <span className="overline">DESCRIPTION</span>
@@ -167,7 +182,7 @@ export default async function ImportReview({
                   </div>
 
                   <div className="career-evidence">
-                    <span className="overline">QUOTED FROM YOUR CV</span>
+                    <span className="overline">QUOTED FROM YOUR CV · DATE PRECISION IS PRESERVED</span>
                     <blockquote>{entry.evidence_excerpt}</blockquote>
                   </div>
                 </div>
