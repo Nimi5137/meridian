@@ -8,18 +8,19 @@ const academicCv = readFileSync(new URL('./fixtures/cv-extraction/guelph-humber-
 const mixedDateCv = readFileSync(new URL('./fixtures/cv-extraction/month-year-and-year-only.txt', import.meta.url), 'utf8');
 const membershipCv = readFileSync(new URL('./fixtures/cv-extraction/membership-presentation.txt', import.meta.url), 'utf8');
 
-function providerEntry(overrides: Partial<CareerEntryProvider> & Pick<CareerEntryProvider, 'kind' | 'title' | 'evidence_excerpt'>): CareerEntryProvider {
+function providerEntry(
+  overrides: Partial<CareerEntryProvider> & Pick<CareerEntryProvider, 'kind' | 'title' | 'evidence_excerpt'>,
+): CareerEntryProvider {
   return {
     kind: overrides.kind,
     title: overrides.title,
-    organization: '',
-    start_date: '',
-    start_date_precision: 'unknown',
-    end_date: '',
-    end_date_precision: 'unknown',
-    description: '',
+    organization: overrides.organization ?? '',
+    start_date: overrides.start_date ?? '',
+    start_date_precision: overrides.start_date_precision ?? 'unknown',
+    end_date: overrides.end_date ?? '',
+    end_date_precision: overrides.end_date_precision ?? 'unknown',
+    description: overrides.description ?? '',
     evidence_excerpt: overrides.evidence_excerpt,
-    ...overrides,
   };
 }
 
