@@ -174,12 +174,10 @@ create or replace function public.update_career_entry_if_unchanged(
 language sql
 security definer
 set search_path = ''
-as $
-  select public.update_career_entry_if_unchanged(
-    p_id, p_expected, p_kind, p_title, p_organization,
-    p_start_date, p_end_date, p_description, 'unknown', 'unknown'
-  );
-$;
+as 'select public.update_career_entry_if_unchanged(
+  p_id, p_expected, p_kind, p_title, p_organization,
+  p_start_date, p_end_date, p_description, ''unknown'', ''unknown''
+)';
 
 revoke all on function public.update_career_entry_if_unchanged(
   uuid,timestamptz,text,text,text,text,text,text
