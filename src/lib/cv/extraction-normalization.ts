@@ -9,14 +9,36 @@ import { normalizeExtractedDate } from './date-precision';
 import { partitionSupportedCareerEntries } from './evidence';
 
 function bulletDescription(evidenceExcerpt: string): string {
-  const lines = evidenceExcerpt.split(/\r?\n/u);
-  const bullets = lines.flatMap((line) => {
-    const match = /^\s*[•●▪◦*-]\s*(.+?)\s*$/u.exec(line);
-    if (!match) return [];
-    const value = match[1].replace(/\s+/gu, ' ').trim();
-    return value ? [value] : [];
-  });
+  // PDF text extraction can place several visual bullet points on one line.
+  // Split on bullet glyphs anywhere, while treating hyphen/asterisk bullets
+  // as bullets only at the beginning of a parsed line.
+  const markers = /(?:^|\n)[\t ]*[-*][\t ]+|(?:^|\s)[•●▪◦][\t ]*/gu;
+  const starts = [...evidenceExcerpt.matchAll(markers)].map((match) => ({
+    start: match.index! + match[0].length,
+    markerStart: match.index!,
+  }));
+  const bullets = starts.map((marker, index) => {
+    const end = starts[index + 1]?.markerStart ?? evidenceExcerpt.length;
+    return evidenceExcerpt.slice(marker.start, end).replace(/\s+/gu, ' ').trim();
+  }).filter(Boolean);
   return [...new Set(bullets)].join(' ');
+}
+
+function sourceBackedDescription(evidenceExcerpt: string, proposedDescription: string): string {
+  const bullets = bulletDescription(evidenceExcerpt);
+  if (bullets) return bullets;
+
+  const description = proposedDescription.trim();
+  if (!description) return '';
+
+  const normalize = (value: string) =>
+    value.normalize('NFKC').replace(/\s+/gu, ' ').trim().toLocaleLowerCase('en-US');
+  const excerpt = normalize(evidenceExcerpt);
+  const proposed = normalize(description);
+
+  // With no quoted bullets, only retain a description that is itself present
+  // in the quote. Do not infer award criteria or completion status from titles.
+  return proposed.length >= 12 && excerpt.includes(proposed) ? description : '';
 }
 
 function normalizedText(value: string): string {
@@ -133,10 +155,10 @@ export function normalizeExtractedCareerEntries(
       entry.evidence_excerpt,
       true,
     );
-    // Prefer exact CV bullet text whenever the evidence excerpt contains it.
-    // This prevents a fluent model paraphrase from introducing metrics or
-    // accomplishments that the quoted source never states.
-    const description = bulletDescription(entry.evidence_excerpt) || entry.description.trim();
+    // Prefer exact CV bullet text whenever the quote contains bullets. When
+    // it does not, retain provider wording only if it is literally present in
+    // the source excerpt; unsupported paraphrases are not persisted.
+    const description = sourceBackedDescription(entry.evidence_excerpt, entry.description);
     const canonical = careerEntryProposalSchema.safeParse({
       ...entry,
       kind,
