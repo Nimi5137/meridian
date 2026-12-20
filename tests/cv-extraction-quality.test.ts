@@ -56,6 +56,11 @@ describe('CV date precision normalization', () => {
     expect(result).toEqual({ value: '2013-09-01', precision: 'month' });
   });
 
+  it('labels legacy date sentinels as precision-unknown instead of showing the sentinel day', () => {
+    expect(formatCareerDate('2012-09-01', 'unknown')).toBe('Date found; precision unknown');
+    expect(formatCareerDate('', 'unknown')).toBe('');
+  });
+
   it('records Present as a statement made when the CV was written, not today', () => {
     const result = normalizeExtractedDate(
       '',
