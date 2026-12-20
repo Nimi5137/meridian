@@ -19,6 +19,58 @@ function bulletDescription(evidenceExcerpt: string): string {
   return [...new Set(bullets)].join(' ');
 }
 
+function normalizedText(value: string): string {
+  return value.normalize('NFKC').replace(/\s+/gu, ' ').trim().toLocaleLowerCase('en-US');
+}
+
+function nearbySectionHeading(title: string, evidenceExcerpt: string, sourceText: string): string {
+  const lines = sourceText.split(/\r?\n/u);
+  const titleNeedle = normalizedText(title).slice(0, 40);
+  const excerptNeedle = normalizedText(evidenceExcerpt).slice(0, 40);
+  const itemIndex = lines.findIndex((line) => {
+    const candidate = normalizedText(line);
+    return (titleNeedle.length >= 12 && candidate.includes(titleNeedle)) ||
+      (excerptNeedle.length >= 12 && candidate.includes(excerptNeedle));
+  });
+  if (itemIndex < 0) return '';
+
+  for (let index = itemIndex - 1; index >= 0 && itemIndex - index <= 14; index -= 1) {
+    const candidate = lines[index].trim();
+    if (!candidate || candidate.length > 100) continue;
+    const letters = candidate.replace(/[^A-Za-z]/g, '');
+    if (letters.length >= 5 && candidate === candidate.toUpperCase()) {
+      return candidate.toLocaleLowerCase('en-US');
+    }
+  }
+  return '';
+}
+
+/** Use section headings and item context to correct frequent category mistakes. */
+function inferCareerEntryKind(entry: CareerEntryProvider, sourceText: string): ReturnType<typeof normalizeCareerEntryKind> {
+  const initial = normalizeCareerEntryKind(entry.kind);
+  if (!initial) return null;
+  const heading = nearbySectionHeading(entry.title, entry.evidence_excerpt, sourceText);
+  const title = normalizedText(entry.title);
+  const organization = normalizedText(entry.organization);
+  const context = normalizedText([entry.title, entry.organization, entry.evidence_excerpt].join(' '));
+
+  if (/membership|professional affiliation|affiliations/.test(heading)) return 'membership';
+  if (/papers presented|conference presentations|presentations/.test(heading)) return 'presentation';
+
+  if (
+    /student affiliate|professional member|membership/.test(title) &&
+    /association|society|professional body|institute|council/.test(organization)
+  ) return 'membership';
+
+  if (
+    (initial === 'publication' || initial === 'experience') &&
+    /conference|symposium/.test(context) &&
+    /presented|presentation|paper/.test(context)
+  ) return 'presentation';
+
+  return initial;
+}
+
 function mergeDuplicateEntries(entries: CareerEntryProposal[]): CareerEntryProposal[] {
   const byKey = new Map<string, CareerEntryProposal>();
   for (const entry of entries) {
@@ -58,9 +110,10 @@ export interface NormalizedCareerEntries {
 
 /**
  * Convert loosely generated provider output into the canonical stored model.
- * Date precision is checked against the quoted source, category aliases are
- * normalized, and bullet details are retained when the model omitted a
- * description even though its supporting quotation contains bullets.
+ * Date precision is checked against the quoted source, category aliases and
+ * section context are normalized, and bullet details are retained when the
+ * model omitted a description even though its supporting quotation contains
+ * bullet points.
  */
 export function normalizeExtractedCareerEntries(
   rawEntries: CareerEntryProvider[],
@@ -77,7 +130,7 @@ export function normalizeExtractedCareerEntries(
     }
 
     const entry = providerEntry.data;
-    const kind = normalizeCareerEntryKind(entry.kind);
+    const kind = inferCareerEntryKind(entry, sourceText);
     if (!kind) {
       rejectedCount += 1;
       continue;
