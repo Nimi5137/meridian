@@ -41,8 +41,8 @@ function precisionMatchesDate(value: string, precision: string, allowPresent = f
     return precision === 'unknown' || (allowPresent && precision === 'present_at_document_date');
   }
   if (precision === 'day') return z.iso.date().safeParse(value).success;
-  if (precision === 'month') return /^\\d{4}-\\d{2}-01$/.test(value);
-  if (precision === 'year') return /^\\d{4}-01-01$/.test(value);
+  if (precision === 'month') return /^\d{4}-\d{2}-01$/.test(value);
+  if (precision === 'year') return /^\d{4}-01-01$/.test(value);
   return false;
 }
 
@@ -136,7 +136,7 @@ const careerKindAliases: Record<string, (typeof careerKinds)[number]> = {
 };
 
 export function normalizeCareerEntryKind(value: string): (typeof careerKinds)[number] | null {
-  const normalized = value.trim().toLowerCase().replace(/[\\s-]+/g, '_');
+  const normalized = value.trim().toLowerCase().replace(/[\s-]+/g, '_');
   return careerKindAliases[normalized] ?? null;
 }
 
