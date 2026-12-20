@@ -65,6 +65,7 @@ describe('structured CV career entry extraction', () => {
       careerEntryProposalSchema.safeParse({
         ...supportedEntry,
         start_date: '',
+        start_date_precision: 'unknown',
       }).success,
     ).toBe(true);
   });
