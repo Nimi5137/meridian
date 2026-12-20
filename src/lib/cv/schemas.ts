@@ -134,6 +134,7 @@ export const extractionInstruction = [
   'List explicitly stated skills as comma-separated text.',
   'career_entries must be an array of at most 50 distinct entries for clearly stated work experience, education, projects, certifications, volunteering, awards, or publications.',
   'Each career entry must have exactly these keys: kind, title, organization, start_date, end_date, description, evidence_excerpt.',
+  'For kind, use exactly one of these lowercase values: experience, education, project, certification, volunteering, award, publication. Do not invent alternate category names.',
   'Use ISO dates (YYYY-MM-DD) only when the complete date is explicitly available; otherwise use an empty string. Do not invent a month or day from a year-only date.',
   'Use an empty string for organization or description when the CV does not state it.',
   'evidence_excerpt must be a verbatim, contiguous quotation copied from the CV text, between 12 and 1200 characters, that directly supports the entry. Do not paraphrase the excerpt.',
