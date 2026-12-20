@@ -189,7 +189,7 @@ export const extractionInstruction = [
   'Preserve date precision. Use YYYY-MM-DD with precision day only when the exact day is written in the CV. For month and year only, use YYYY-MM-01 with precision month. For year only, use YYYY-01-01 with precision year. Never describe a sentinel first day as an actual date.',
   'When an end date is written as Present, Current, Ongoing or To date, use an empty end_date and end_date_precision present_at_document_date. This means present at the time the CV was written, not necessarily today.',
   'When no date is stated, use an empty date string and precision unknown. Do not infer a date from education duration or nearby entries.',
-  'Descriptions must summarize the most relevant responsibilities, scope, research methods, achievements or award criteria stated in the CV. Do not leave description empty when the source has supporting bullet points. Do not invent impact or metrics.',
+  'Descriptions must use the exact supporting bullet text from the CV where available. If the CV provides no responsibility, scope, research method, achievement or award-criteria detail, use an empty description; never infer award criteria or completion status from a title. Do not invent impact or metrics.',
   'For repeated awards or recurring memberships, preserve every stated year/date in description instead of silently keeping only the first date.',
   'Use an empty string for organization or description only when the CV truly provides no supporting information.',
   'evidence_excerpt must be a verbatim, contiguous quotation copied from the CV, between 12 and 1200 characters, and should include the entry title plus the date and/or bullet that supports the extracted facts.',
