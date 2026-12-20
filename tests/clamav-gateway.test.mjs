@@ -224,7 +224,7 @@ describe('authenticated Cloud Run ClamAV gateway', () => {
     const freshVersion = 'ClamAV 1.4.7/28217/' + currentClamavDate();
     const port = await startClamd('stream: OK', staleVersion, {
       reloadToVersion: freshVersion,
-      reloadDelayMs: 850,
+      reloadDelayMs: 1350,
     });
     const baseUrl = await startGateway(port, { reloadTimeoutMs: 2500 });
     const response = await fetch(baseUrl + '/v1/scan', {
