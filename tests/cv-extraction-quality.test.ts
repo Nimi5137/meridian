@@ -195,7 +195,7 @@ describe('synthetic CV extraction quality fixtures', () => {
   });
 
   it('recovers every inline PDF bullet and ignores an unsupported model summary', () => {
-    const excerpt = 'Research Assistant to Dr. Russell Walsh — September 2012-April 2013 • Study on spirituality in youth and the correlation between different types of spirituality and its effect on mental health • Collected data by interviewing research participants, controlling for confounding variables by closely following interview guidelines set out by Dr. Walsh • Recorded all data obtained in interviews in Excel documents, ensuring accuracy and maintaining consistent formatting so data could be transferred to SPSS upon completion of data collection';
+    const excerpt = 'Research Assistant to Dr. Russell Walsh — September 2012-April 2013 University of Guelph-Humber, Toronto, ON • Study on spirituality in youth and the correlation between different types of spirituality and its effect on mental health • Collected data by interviewing research participants, controlling for confounding variables by closely following interview guidelines set out by Dr. Walsh • Recorded all data obtained in interviews in Excel documents, ensuring accuracy and maintaining consistent formatting so data could be transferred to SPSS upon completion of data collection';
 
     const result = normalizeExtractedCareerEntries([
       providerEntry({
