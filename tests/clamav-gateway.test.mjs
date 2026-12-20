@@ -19,7 +19,7 @@ function currentClamavDate() {
   return [weekday, month, day, time, String(now.getUTCFullYear())].join(' ');
 }
 
-async function startClamd(scanReply, versionReply, { reloadToVersion, acceptReload = false } = {}) {
+async function startClamd(scanReply, versionReply, { reloadToVersion, acceptReload = false, reloadDelayMs = 0 } = {}) {
   let currentVersionReply = versionReply;
   clamd = createServer((socket) => {
     let received = Buffer.alloc(0);
@@ -39,7 +39,10 @@ async function startClamd(scanReply, versionReply, { reloadToVersion, acceptRelo
 
       if (received.subarray(0, 8).equals(Buffer.from('zRELOAD\0'))) {
         if (reloadToVersion || acceptReload) {
-          if (reloadToVersion) currentVersionReply = reloadToVersion;
+          if (reloadToVersion) {
+            if (reloadDelayMs > 0) setTimeout(() => { currentVersionReply = reloadToVersion; }, reloadDelayMs);
+            else currentVersionReply = reloadToVersion;
+          }
           socket.end(Buffer.from('RELOADING\0'));
         } else {
           socket.end(Buffer.from('COMMAND UNAVAILABLE\0'));
@@ -68,8 +71,8 @@ async function startClamd(scanReply, versionReply, { reloadToVersion, acceptRelo
   return clamd.address().port;
 }
 
-async function startGateway(port) {
-  gateway = createGatewayServer({ token: TOKEN, clamavPort: port, timeoutMs: 1000 });
+async function startGateway(port, { timeoutMs = 1000, reloadTimeoutMs = 1500 } = {}) {
+  gateway = createGatewayServer({ token: TOKEN, clamavPort: port, timeoutMs, reloadTimeoutMs });
   await new Promise((resolve) => gateway.listen(0, '127.0.0.1', resolve));
   return 'http://127.0.0.1:' + gateway.address().port;
 }
@@ -203,6 +206,27 @@ describe('authenticated Cloud Run ClamAV gateway', () => {
     const freshVersion = 'ClamAV 1.4.7/28216/' + currentClamavDate();
     const port = await startClamd('stream: OK', staleVersion, { reloadToVersion: freshVersion });
     const baseUrl = await startGateway(port);
+    const response = await fetch(baseUrl + '/v1/scan', {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + TOKEN,
+        'content-type': 'application/octet-stream',
+      },
+      body: Buffer.from('test'),
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ result: 'clean' });
+  });
+
+  it('waits for a delayed ClamD database reload before allowing a scan', async () => {
+    const staleVersion = 'ClamAV 1.4.7/28210/Sun Dec 13 06:26:32 2026';
+    const freshVersion = 'ClamAV 1.4.7/28217/' + currentClamavDate();
+    const port = await startClamd('stream: OK', staleVersion, {
+      reloadToVersion: freshVersion,
+      reloadDelayMs: 850,
+    });
+    const baseUrl = await startGateway(port, { reloadTimeoutMs: 2500 });
     const response = await fetch(baseUrl + '/v1/scan', {
       method: 'POST',
       headers: {
