@@ -90,6 +90,7 @@ async function main() {
       '--cpus', '1',
       '--env', 'PORT=8080',
       '--env', 'CLAMAV_PORT=3310',
+      '--env', 'CLAMD_RELOAD_TIMEOUT_MS=1500',
       '--env', 'SCANNER_SHARED_TOKEN=' + token,
       '--env', 'MERIDIAN_GATEWAY_SMOKE_TOKEN=' + token,
       image,
