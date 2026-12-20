@@ -21,7 +21,7 @@ function Invoke-Gcloud {
   try {
     $ErrorActionPreference = "Continue"
     $output = & $script:Gcloud @GcloudArgs 2>$null
-    $script:GcloudExitCode = $script:GcloudExitCode
+    $script:GcloudExitCode = $LASTEXITCODE
   }
   finally {
     $ErrorActionPreference = $previousErrorActionPreference
