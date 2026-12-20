@@ -90,7 +90,7 @@ async function pingClamd(port, timeoutMs = 1500) {
   return (await clamdCommand('zPING\0', port, timeoutMs)) === 'PONG';
 }
 
-async function getFreshDatabaseVersion(port, timeoutMs) {
+async function getFreshDatabaseVersion(port, timeoutMs, reloadTimeoutMs) {
   let versionReply = await clamdCommand('zVERSION\0', port, Math.min(timeoutMs, 3000));
   if (databaseIsFresh(versionReply)) {
     if (lastLoggedFreshDatabaseVersion !== versionReply) {
@@ -124,10 +124,12 @@ async function getFreshDatabaseVersion(port, timeoutMs) {
   // RELOADING confirms that ClamD accepted the request, not that the new
   // engine is already active. Poll VERSION and permit scanning only after
   // the daemon reports a database timestamp within the freshness window.
-  const reloadDeadline = Date.now() + Math.min(timeoutMs, 15_000);
+  const reloadDeadline = Date.now() + reloadTimeoutMs;
   while (Date.now() < reloadDeadline) {
     await new Promise((resolve) => setTimeout(resolve, 500));
-    versionReply = await clamdCommand('zVERSION\0', port, Math.min(timeoutMs, 3000));
+    const remainingMs = reloadDeadline - Date.now();
+    if (remainingMs <= 0) break;
+    versionReply = await clamdCommand('zVERSION\0', port, Math.min(timeoutMs, 3000, remainingMs));
     if (databaseIsFresh(versionReply)) {
       lastLoggedFreshDatabaseVersion = versionReply;
       console.info(JSON.stringify({
@@ -147,8 +149,8 @@ async function getFreshDatabaseVersion(port, timeoutMs) {
   }));
   return null;
 }
-async function scanWithClamd(bytes, port, timeoutMs = 20_000) {
-  const version = await getFreshDatabaseVersion(port, timeoutMs);
+async function scanWithClamd(bytes, port, timeoutMs = 20_000, reloadTimeoutMs = 30_000) {
+  const version = await getFreshDatabaseVersion(port, timeoutMs, reloadTimeoutMs);
   if (!version) return 'unavailable';
 
   return new Promise((resolve) => {
@@ -246,6 +248,7 @@ export function createGatewayServer({
   token = process.env.SCANNER_SHARED_TOKEN,
   clamavPort = Number(process.env.CLAMAV_PORT || '3310'),
   timeoutMs = 20_000,
+  reloadTimeoutMs = 30_000,
 } = {}) {
   const tokenBytes = Buffer.from(typeof token === 'string' ? token : '', 'utf8');
   if (tokenBytes.byteLength < 32 || tokenBytes.byteLength > 256) {
@@ -253,6 +256,9 @@ export function createGatewayServer({
   }
   if (!Number.isInteger(clamavPort) || clamavPort < 1 || clamavPort > 65535) {
     throw new Error('CLAMAV_PORT is invalid');
+  }
+  if (!Number.isInteger(reloadTimeoutMs) || reloadTimeoutMs < 1000 || reloadTimeoutMs > 45_000) {
+    throw new Error('reloadTimeoutMs must be an integer between 1000 and 45000');
   }
 
   let scanInProgress = false;
@@ -318,7 +324,7 @@ export function createGatewayServer({
     scanInProgress = true;
     try {
       const bytes = await readExactBody(request, expectedLength);
-      const result = await scanWithClamd(bytes, clamavPort, timeoutMs);
+      const result = await scanWithClamd(bytes, clamavPort, timeoutMs, reloadTimeoutMs);
       if (result === 'clean' || result === 'infected') {
         return sendJson(response, 200, { result });
       }
