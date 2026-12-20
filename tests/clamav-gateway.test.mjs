@@ -19,7 +19,7 @@ function currentClamavDate() {
   return [weekday, month, day, time, String(now.getUTCFullYear())].join(' ');
 }
 
-async function startClamd(scanReply, versionReply, { reloadToVersion } = {}) {
+async function startClamd(scanReply, versionReply, { reloadToVersion, acceptReload = false } = {}) {
   let currentVersionReply = versionReply;
   clamd = createServer((socket) => {
     let received = Buffer.alloc(0);
@@ -190,6 +190,23 @@ describe('authenticated Cloud Run ClamAV gateway', () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ result: 'clean' });
+  });
+
+  it('fails closed when clamd accepts reload but continues reporting stale signatures', async () => {
+    const staleVersion = 'ClamAV 1.4.7/28210/Sun Dec 13 06:26:32 2026';
+    const port = await startClamd('stream: OK', staleVersion, { acceptReload: true });
+    const baseUrl = await startGateway(port);
+    const response = await fetch(baseUrl + '/v1/scan', {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + TOKEN,
+        'content-type': 'application/octet-stream',
+      },
+      body: Buffer.from('test'),
+    });
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ result: 'unavailable' });
   });
 
   it('fails closed on stale databases and unknown ClamAV replies', async () => {
