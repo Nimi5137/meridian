@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createServer } from 'node:net';
 import { createGatewayServer } from '../services/clamav-gateway/server.mjs';
 
@@ -86,6 +86,7 @@ async function stopServers() {
 }
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await stopServers();
 });
 
@@ -96,6 +97,29 @@ describe('authenticated Cloud Run ClamAV gateway', () => {
     const response = await fetch(baseUrl + '/health');
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ status: 'ok' });
+  });
+
+  it('logs the exact loaded database version when ClamD is already fresh', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const versionReply = 'ClamAV 1.4.7/27780/' + currentClamavDate();
+    const port = await startClamd('stream: OK', versionReply);
+    const baseUrl = await startGateway(port);
+    const response = await fetch(baseUrl + '/v1/scan', {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + TOKEN,
+        'content-type': 'application/octet-stream',
+      },
+      body: Buffer.from('test'),
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ result: 'clean' });
+    const events = info.mock.calls.map(([message]) => JSON.parse(message));
+    expect(events).toContainEqual(expect.objectContaining({
+      event: 'clamd_database_version_verified',
+      versionReply,
+    }));
   });
 
   it('returns clean for an exact clean response and infected without the signature name', async () => {
