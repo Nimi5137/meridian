@@ -159,10 +159,34 @@ grant execute on function public.update_career_entry_if_unchanged(
   uuid,timestamptz,text,text,text,text,text,text,text,text
 ) to authenticated;
 
--- Prevent older clients from updating a career entry without precision fields.
+-- Backwards-compatible wrapper for older clients. Their date precision is
+-- explicitly recorded as unknown rather than silently assumed to be exact.
+create or replace function public.update_career_entry_if_unchanged(
+  p_id uuid,
+  p_expected timestamptz,
+  p_kind text,
+  p_title text,
+  p_organization text,
+  p_start_date text,
+  p_end_date text,
+  p_description text
+) returns text
+language sql
+security definer
+set search_path = ''
+as $
+  select public.update_career_entry_if_unchanged(
+    p_id, p_expected, p_kind, p_title, p_organization,
+    p_start_date, p_end_date, p_description, 'unknown', 'unknown'
+  );
+$;
+
 revoke all on function public.update_career_entry_if_unchanged(
   uuid,timestamptz,text,text,text,text,text,text
-) from public, authenticated;
+) from public;
+grant execute on function public.update_career_entry_if_unchanged(
+  uuid,timestamptz,text,text,text,text,text,text
+) to authenticated;
 
 -- The CV import review RPC is replaced only to allow the two new categories
 -- and persist explicit date precision in the same transaction as acceptance.
