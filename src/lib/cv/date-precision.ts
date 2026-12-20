@@ -31,8 +31,11 @@ function hasMonthYearEvidence(year: number, month: number, evidence: string): bo
   const namedMonthAfterYear = new RegExp('\\b' + year + '\\s+(?:' + aliases + ')\\.?\\b', 'i');
   const numericYearMonth = new RegExp('\\b' + year + '[-/.]' + String(month).padStart(2, '0') + '\\b');
   const numericMonthYear = new RegExp('\\b' + String(month).padStart(2, '0') + '[-/.]' + year + '\\b');
+  const sharedMonthYears = new RegExp('\\b(?:' + aliases + ')\\.?\\s+(\\d{4}(?:\\s*,\\s*\\d{4})+)\\b', 'i');
+  const sharedYears = sharedMonthYears.exec(evidence)?.[1]?.match(/\d{4}/g) ?? [];
   return namedMonthBeforeYear.test(evidence) || namedMonthAfterYear.test(evidence) ||
-    numericYearMonth.test(evidence) || numericMonthYear.test(evidence);
+    numericYearMonth.test(evidence) || numericMonthYear.test(evidence) ||
+    sharedYears.includes(String(year));
 }
 
 function hasDayEvidence(year: number, month: number, day: number, evidence: string): boolean {
