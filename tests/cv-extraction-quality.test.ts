@@ -111,6 +111,28 @@ describe('synthetic CV extraction quality fixtures', () => {
     expect(result.evidenceRejectedCount).toBe(0);
   });
 
+
+  it('keeps an honours thesis as a project while retaining its supporting supervisor detail', () => {
+    const excerpt = [
+      '• Honours Thesis: Aboriginal Community Mental Health in James Bay: Factors That Contribute to Positive Mental Health Outcomes in a Cree community in northern Ontario',
+      '• Honours Thesis Supervisor: Dr. David Danto, University of Guelph-Humber',
+    ].join('\n');
+
+    const result = normalizeExtractedCareerEntries([
+      providerEntry({
+        kind: 'education',
+        title: 'Honours Thesis: Aboriginal Community Mental Health in James Bay',
+        organization: 'University of Guelph-Humber',
+        evidence_excerpt: excerpt,
+      }),
+    ], academicCv);
+
+    expect(result.entries).toHaveLength(1);
+    expect(result.entries[0].kind).toBe('project');
+    expect(result.entries[0].description).toContain('Dr. David Danto');
+    expect(result.evidenceRejectedCount).toBe(0);
+  });
+
   it('corrects conference presentations and professional memberships from section headings', () => {
     const presentationExcerpt = [
       'Inclusive Public Events: Practical Access Design',
