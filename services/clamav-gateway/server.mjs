@@ -7,6 +7,7 @@ const MAX_BYTES = 4 * 1024 * 1024;
 const MAX_REPLY_BYTES = 1024;
 const MAX_DATABASE_AGE_MS = 48 * 60 * 60 * 1000;
 const CLAMD_HOST = '127.0.0.1';
+let lastLoggedFreshDatabaseVersion = null;
 
 function sendJson(response, status, value) {
   if (response.destroyed || response.writableEnded) return;
@@ -91,7 +92,17 @@ async function pingClamd(port, timeoutMs = 1500) {
 
 async function getFreshDatabaseVersion(port, timeoutMs) {
   let versionReply = await clamdCommand('zVERSION\0', port, Math.min(timeoutMs, 3000));
-  if (databaseIsFresh(versionReply)) return versionReply;
+  if (databaseIsFresh(versionReply)) {
+    if (lastLoggedFreshDatabaseVersion !== versionReply) {
+      console.info(JSON.stringify({
+        component: 'clamav-gateway',
+        event: 'clamd_database_version_verified',
+        versionReply,
+      }));
+      lastLoggedFreshDatabaseVersion = versionReply;
+    }
+    return versionReply;
+  }
 
   console.warn(JSON.stringify({
     component: 'clamav-gateway',
@@ -118,6 +129,7 @@ async function getFreshDatabaseVersion(port, timeoutMs) {
     await new Promise((resolve) => setTimeout(resolve, 500));
     versionReply = await clamdCommand('zVERSION\0', port, Math.min(timeoutMs, 3000));
     if (databaseIsFresh(versionReply)) {
+      lastLoggedFreshDatabaseVersion = versionReply;
       console.info(JSON.stringify({
         component: 'clamav-gateway',
         event: 'clamd_database_reload_succeeded',
