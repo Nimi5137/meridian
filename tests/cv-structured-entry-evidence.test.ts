@@ -63,7 +63,8 @@ describe('structured CV career entry extraction', () => {
 
   it('generates one Groq-compatible string schema for optional career-entry dates', () => {
     const jsonSchema = toStructuredJsonSchema(extractionSchema);
-    const careerEntries = jsonSchema.properties?.career_entries as {
+    const topLevelProperties = jsonSchema.properties as Record<string, unknown>;
+    const careerEntries = topLevelProperties.career_entries as {
       items?: { properties?: Record<string, unknown> };
     };
     const properties = careerEntries.items?.properties;
