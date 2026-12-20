@@ -19,6 +19,12 @@ describe('Cloud Run ClamAV deployment configuration', () => {
     expect(sidecar).not.toMatch(/livenessProbe:/);
   });
 
+  it('uses the default-enabled VERSION command supported by the pinned ClamAV 1.4.7 image', () => {
+    const sidecar = service.split('        - name: clamav\n')[1];
+    expect(sidecar).not.toContain('CLAMD_CONF_EnableVersionCommand');
+    expect(gateway).toMatch(/clamdCommand\('zVERSION\\0'/);
+  });
+
   it('limits the ClamAV stream size to just above the application upload cap', () => {
     expect(service).toMatch(/CLAMD_CONF_StreamMaxLength[\s\S]*?value: "5M"/);
     expect(service).toMatch(/FRESHCLAM_CHECKS[\s\S]*?value: "24"/);
