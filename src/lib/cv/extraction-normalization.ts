@@ -71,35 +71,20 @@ function inferCareerEntryKind(entry: CareerEntryProvider, sourceText: string): R
   return initial;
 }
 
-function mergeDuplicateEntries(entries: CareerEntryProposal[]): CareerEntryProposal[] {
-  const byKey = new Map<string, CareerEntryProposal>();
-  for (const entry of entries) {
-    const key = [entry.kind, entry.title, entry.organization]
-      .map((part) => part.trim().toLocaleLowerCase('en-US'))
-      .join('::');
-    const previous = byKey.get(key);
-    if (!previous) {
-      byKey.set(key, entry);
-      continue;
-    }
-
-    const descriptions = [...new Set([previous.description, entry.description].filter(Boolean))];
-    const excerpts = [previous.evidence_excerpt, entry.evidence_excerpt].sort((a, b) => b.length - a.length);
-    const datedEntries = [previous, entry].filter((candidate) => candidate.start_date);
-    datedEntries.sort((a, b) => a.start_date.localeCompare(b.start_date));
-    const earliest = datedEntries[0];
-
-    byKey.set(key, {
-      ...previous,
-      start_date: earliest?.start_date ?? '',
-      start_date_precision: earliest?.start_date_precision ?? 'unknown',
-      end_date: '',
-      end_date_precision: 'unknown',
-      description: descriptions.join(' ').slice(0, 6000),
-      evidence_excerpt: excerpts[0],
-    });
-  }
-  return [...byKey.values()];
+function deduplicateIdenticalEntries(entries: CareerEntryProposal[]): CareerEntryProposal[] {
+  const seen = new Set<string>();
+  return entries.filter((entry) => {
+    const key = [
+      entry.kind,
+      entry.title,
+      entry.organization,
+      entry.start_date,
+      entry.end_date,
+    ].map((part) => part.trim().toLocaleLowerCase('en-US')).join('::');
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 export interface NormalizedCareerEntries {
@@ -162,7 +147,7 @@ export function normalizeExtractedCareerEntries(
     else rejectedCount += 1;
   }
 
-  const deduplicated = mergeDuplicateEntries(accepted);
+  const deduplicated = deduplicateIdenticalEntries(accepted);
   const evidence = partitionSupportedCareerEntries(deduplicated, sourceText);
   return {
     entries: evidence.supported,
