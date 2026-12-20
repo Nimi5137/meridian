@@ -90,6 +90,8 @@ begin
     or length(btrim(p_organization)) > 200
     or p_description is null
     or length(btrim(p_description)) > 6000
+    or p_start_date_precision is null
+    or p_end_date_precision is null
     or p_start_date_precision not in ('unknown','day','month','year')
     or p_end_date_precision not in ('unknown','day','month','year','present_at_document_date')
     or (p_start_date is not null and p_start_date !~ '^\d{4}-\d{2}-\d{2}$')
@@ -156,6 +158,11 @@ revoke all on function public.update_career_entry_if_unchanged(
 grant execute on function public.update_career_entry_if_unchanged(
   uuid,timestamptz,text,text,text,text,text,text,text,text
 ) to authenticated;
+
+-- Prevent older clients from updating a career entry without precision fields.
+revoke all on function public.update_career_entry_if_unchanged(
+  uuid,timestamptz,text,text,text,text,text,text
+) from public, authenticated;
 
 -- The CV import review RPC is replaced only to allow the two new categories
 -- and persist explicit date precision in the same transaction as acceptance.
