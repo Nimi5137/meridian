@@ -95,9 +95,8 @@ begin
     or (p_start_date is not null and p_start_date !~ '^\d{4}-\d{2}-\d{2}$')
     or (p_end_date is not null and p_end_date !~ '^\d{4}-\d{2}-\d{2}$')
     or (p_start_date is null and p_start_date_precision <> 'unknown')
-    or (p_start_date is not null and p_start_date_precision = 'unknown')
     or (p_end_date is null and p_end_date_precision not in ('unknown','present_at_document_date'))
-    or (p_end_date is not null and p_end_date_precision in ('unknown','present_at_document_date'))
+    or (p_end_date is not null and p_end_date_precision = 'present_at_document_date')
   then
     return 'invalid';
   end if;
