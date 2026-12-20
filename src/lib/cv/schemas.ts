@@ -97,15 +97,28 @@ export function normalizeCareerEntryKind(value: string): (typeof careerKinds)[nu
   return careerKindAliases[normalized] ?? null;
 }
 
+const extractionFieldsSchema = {
+  full_name: z.string().max(120),
+  headline: z.string().max(200),
+  location: z.string().max(200),
+  summary: z.string().max(6000),
+  skills: z.string().max(3000),
+};
+
+/** Canonical, server-side validated extraction shape. */
 export const extractionSchema = z
   .object({
-    full_name: z.string().max(120),
-    headline: z.string().max(200),
-    location: z.string().max(200),
-    summary: z.string().max(6000),
-    skills: z.string().max(3000),
+    ...extractionFieldsSchema,
     // Default keeps previously-created scalar-only imports reviewable.
     career_entries: z.array(careerEntryProposalSchema).max(50).default([]),
+  })
+  .strict();
+
+/** More tolerant provider response shape; categories are normalized before storage. */
+export const extractionProviderSchema = z
+  .object({
+    ...extractionFieldsSchema,
+    career_entries: z.array(careerEntryProviderSchema).max(50).default([]),
   })
   .strict();
 
