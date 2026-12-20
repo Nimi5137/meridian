@@ -31,7 +31,7 @@ async function requestScan(bytes, bearerToken) {
     body: Buffer.from(bytes),
     redirect: 'error',
     cache: 'no-store',
-    signal: AbortSignal.timeout(25_000),
+    signal: AbortSignal.timeout(59_000),
   });
 
   const contentType = response.headers.get('content-type')?.split(';')[0].trim();
