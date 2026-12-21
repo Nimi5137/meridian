@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createServer } from 'node:net';
 import { createGatewayServer } from '../services/clamav-gateway/server.mjs';
 
@@ -19,7 +19,8 @@ function currentClamavDate() {
   return [weekday, month, day, time, String(now.getUTCFullYear())].join(' ');
 }
 
-async function startClamd(scanReply, versionReply) {
+async function startClamd(scanReply, versionReply, { reloadToVersion, acceptReload = false, reloadDelayMs = 0 } = {}) {
+  let currentVersionReply = versionReply;
   clamd = createServer((socket) => {
     let received = Buffer.alloc(0);
 
@@ -32,7 +33,20 @@ async function startClamd(scanReply, versionReply) {
       }
 
       if (received.subarray(0, 9).equals(Buffer.from('zVERSION\0'))) {
-        socket.end(Buffer.from(versionReply + '\0'));
+        socket.end(Buffer.from(currentVersionReply + '\0'));
+        return;
+      }
+
+      if (received.subarray(0, 8).equals(Buffer.from('zRELOAD\0'))) {
+        if (reloadToVersion || acceptReload) {
+          if (reloadToVersion) {
+            if (reloadDelayMs > 0) setTimeout(() => { currentVersionReply = reloadToVersion; }, reloadDelayMs);
+            else currentVersionReply = reloadToVersion;
+          }
+          socket.end(Buffer.from('RELOADING\0'));
+        } else {
+          socket.end(Buffer.from('COMMAND UNAVAILABLE\0'));
+        }
         return;
       }
 
@@ -57,8 +71,8 @@ async function startClamd(scanReply, versionReply) {
   return clamd.address().port;
 }
 
-async function startGateway(port) {
-  gateway = createGatewayServer({ token: TOKEN, clamavPort: port, timeoutMs: 1000 });
+async function startGateway(port, { timeoutMs = 1000, reloadTimeoutMs = 1500 } = {}) {
+  gateway = createGatewayServer({ token: TOKEN, clamavPort: port, timeoutMs, reloadTimeoutMs });
   await new Promise((resolve) => gateway.listen(0, '127.0.0.1', resolve));
   return 'http://127.0.0.1:' + gateway.address().port;
 }
@@ -75,6 +89,7 @@ async function stopServers() {
 }
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await stopServers();
 });
 
@@ -82,9 +97,32 @@ describe('authenticated Cloud Run ClamAV gateway', () => {
   it('reports healthy only when the ClamAV daemon answers PING', async () => {
     const port = await startClamd('stream: OK', 'ClamAV 1.4.7/27780/' + currentClamavDate());
     const baseUrl = await startGateway(port);
-    const response = await fetch(baseUrl + '/healthz');
+    const response = await fetch(baseUrl + '/health');
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ status: 'ok' });
+  });
+
+  it('logs the exact loaded database version when ClamD is already fresh', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const versionReply = 'ClamAV 1.4.7/27780/' + currentClamavDate();
+    const port = await startClamd('stream: OK', versionReply);
+    const baseUrl = await startGateway(port);
+    const response = await fetch(baseUrl + '/v1/scan', {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + TOKEN,
+        'content-type': 'application/octet-stream',
+      },
+      body: Buffer.from('test'),
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ result: 'clean' });
+    const events = info.mock.calls.map(([message]) => JSON.parse(message));
+    expect(events).toContainEqual(expect.objectContaining({
+      event: 'clamd_database_version_verified',
+      versionReply,
+    }));
   });
 
   it('returns clean for an exact clean response and infected without the signature name', async () => {
@@ -163,6 +201,62 @@ describe('authenticated Cloud Run ClamAV gateway', () => {
     expect(oversized.status).toBe(413);
   });
 
+  it('reloads updated signature files when clamd initially reports a stale in-memory database', async () => {
+    const staleVersion = 'ClamAV 1.4.7/28210/Sun Dec 13 06:26:32 2026';
+    const freshVersion = 'ClamAV 1.4.7/28216/' + currentClamavDate();
+    const port = await startClamd('stream: OK', staleVersion, { reloadToVersion: freshVersion });
+    const baseUrl = await startGateway(port);
+    const response = await fetch(baseUrl + '/v1/scan', {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + TOKEN,
+        'content-type': 'application/octet-stream',
+      },
+      body: Buffer.from('test'),
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ result: 'clean' });
+  });
+
+  it('waits for a delayed ClamD database reload before allowing a scan', async () => {
+    const staleVersion = 'ClamAV 1.4.7/28210/Sun Dec 13 06:26:32 2026';
+    const freshVersion = 'ClamAV 1.4.7/28217/' + currentClamavDate();
+    const port = await startClamd('stream: OK', staleVersion, {
+      reloadToVersion: freshVersion,
+      reloadDelayMs: 1350,
+    });
+    const baseUrl = await startGateway(port, { reloadTimeoutMs: 2500 });
+    const response = await fetch(baseUrl + '/v1/scan', {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + TOKEN,
+        'content-type': 'application/octet-stream',
+      },
+      body: Buffer.from('test'),
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ result: 'clean' });
+  });
+
+  it('fails closed when clamd accepts reload but continues reporting stale signatures', async () => {
+    const staleVersion = 'ClamAV 1.4.7/28210/Sun Dec 13 06:26:32 2026';
+    const port = await startClamd('stream: OK', staleVersion, { acceptReload: true });
+    const baseUrl = await startGateway(port);
+    const response = await fetch(baseUrl + '/v1/scan', {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + TOKEN,
+        'content-type': 'application/octet-stream',
+      },
+      body: Buffer.from('test'),
+    });
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ result: 'unavailable' });
+  });
+
   it('fails closed on stale databases and unknown ClamAV replies', async () => {
     const stalePort = await startClamd('stream: OK', 'ClamAV 1.4.7/100/Mon Jan 1 00:00:00 2001');
     const staleUrl = await startGateway(stalePort);
@@ -193,23 +287,19 @@ describe('authenticated Cloud Run ClamAV gateway', () => {
     expect(await unknown.json()).toEqual({ result: 'unavailable' });
   });
 
-  it('starts the gateway independently but fails health and scans closed until ClamAV is reachable', async () => {
+  it('reports process startup independently but keeps health and scans fail-closed while ClamAV is unavailable', async () => {
     const baseUrl = await startGateway(1);
-
-    const startup = await fetch(baseUrl + '/startupz');
+    const startup = await fetch(baseUrl + '/startup');
     expect(startup.status).toBe(200);
     expect(await startup.json()).toEqual({ status: 'started' });
 
-    const health = await fetch(baseUrl + '/healthz');
+    const health = await fetch(baseUrl + '/health');
     expect(health.status).toBe(503);
     expect(await health.json()).toEqual({ status: 'unavailable' });
 
     const scan = await fetch(baseUrl + '/v1/scan', {
       method: 'POST',
-      headers: {
-        authorization: 'Bearer ' + TOKEN,
-        'content-type': 'application/octet-stream',
-      },
+      headers: { authorization: 'Bearer ' + TOKEN, 'content-type': 'application/octet-stream' },
       body: Buffer.from('synthetic unavailable-daemon test'),
     });
     expect(scan.status).toBe(503);
