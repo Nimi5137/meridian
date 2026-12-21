@@ -389,7 +389,6 @@ describe('eligibility: experience duration from actual dates', () => {
   });
 
   it('requires the stated years and reports actual months', () => {
-  it('requires the stated years and reports actual months', () => {
     const profile = profileWith({
       experience: [
         {
