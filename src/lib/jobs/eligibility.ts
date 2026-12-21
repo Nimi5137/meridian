@@ -187,6 +187,61 @@ function requiredYears(context: string | undefined): number | null {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
+const EXPERIENCE_DURATION_FILLER = new Set([
+  'experience', 'experiences', 'experienced',
+  'year', 'years', 'yr', 'yrs',
+  'work', 'works', 'worked', 'working',
+  'professional', 'relevant', 'minimum', 'min', 'at', 'least',
+  'of', 'in', 'with', 'the', 'a', 'an', 'as', 'for', 'to', 'on', 'and',
+]);
+
+const TITLE_SENIORITY_MODIFIERS = new Set([
+  'senior', 'junior', 'lead', 'principal', 'staff', 'associate', 'chief',
+]);
+
+/** Normalize meaningful words without depending on the requirement language. */
+function normalizedWords(value: string): Set<string> {
+  const normalized = value
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/\\p{M}/gu, '');
+  return new Set(normalized.match(/[\\p{L}\\p{N}]+/gu) ?? []);
+}
+
+/**
+ * Work-duration requirements with a named subject must be supported by
+ * dated entries that mention that subject. A generic "years of experience"
+ * requirement intentionally continues to use all confirmed employment.
+ */
+function experienceSubjectTokens(requirementText: string): string[] {
+  return [...normalizedWords(requirementText)].filter(
+    (token) => !EXPERIENCE_DURATION_FILLER.has(token),
+  );
+}
+
+function entrySupportsExperienceSubject(
+  entry: ProfileEntry,
+  subjectTokens: readonly string[],
+): boolean {
+  if (entry.kind !== 'experience') return false;
+  if (subjectTokens.length === 0) return true;
+
+  const descriptionWords = normalizedWords(entry.description ?? '');
+  if (subjectTokens.every((token) => descriptionWords.has(token))) return true;
+
+  const titleWords = normalizedWords(entry.title);
+  if (titleWords.size === 0 || !subjectTokens.every((token) => titleWords.has(token))) {
+    return false;
+  }
+
+  // A title supports a role-specific duration only when the requirement names
+  // the complete title. Thus "Python Developer" supports that role claim, but
+  // not a generic "Python experience" claim solely because Python is in the title.
+  return [...titleWords].every(
+    (token) => subjectTokens.includes(token) || TITLE_SENIORITY_MODIFIERS.has(token),
+  );
+}
+
 /** Extract a required language + CEFR level from a requirement text. */
 function requiredLanguage(text: string): { language: string; level: string } | null {
   const cleaned = text
@@ -260,13 +315,26 @@ function checkExperienceYears(
   years: number,
   entries: ProfileEntry[],
   now: Date,
+  requirementText: string,
 ): { state: RequirementState; months: number; fact: string } {
-  const months = uniqueExperienceMonths(entries, now);
+  const subjectTokens = experienceSubjectTokens(requirementText);
+  const relevantEntries = entries.filter((entry) =>
+    entrySupportsExperienceSubject(entry, subjectTokens),
+  );
+  if (relevantEntries.length === 0) {
+    return {
+      state: 'UNKNOWN',
+      months: 0,
+      fact: 'No dated, candidate-confirmed work entry explicitly supports the experience subject named in this requirement.',
+    };
+  }
+
+  const months = uniqueExperienceMonths(relevantEntries, now);
   if (months === 0) {
     return {
       state: 'UNKNOWN',
       months,
-      fact: 'No dated, candidate-confirmed employment history is available to assess the required duration.',
+      fact: 'Relevant candidate-confirmed work history is recorded, but its dates are not precise enough to assess the required duration.',
     };
   }
   const requiredMonths = years * 12;
@@ -274,13 +342,17 @@ function checkExperienceYears(
     return {
       state: 'SATISFIED',
       months,
-      fact: `Candidate-confirmed work history totals ${months} months, meeting the ${years}-year duration stated in the requirement.`,
+      fact: subjectTokens.length > 0
+        ? `Candidate-confirmed experience relevant to "${requirementText}" totals ${months} months, meeting the ${years}-year duration stated in the requirement.`
+        : `Candidate-confirmed work history totals ${months} months, meeting the ${years}-year duration stated in the requirement.`,
     };
   }
   return {
     state: 'NOT_SATISFIED',
     months,
-    fact: `Candidate-confirmed work history totals ${months} months, below the ${years}-year duration stated in the requirement.`,
+    fact: subjectTokens.length > 0
+      ? `Candidate-confirmed experience relevant to "${requirementText}" totals ${months} months, below the ${years}-year duration stated in the requirement.`
+      : `Candidate-confirmed work history totals ${months} months, below the ${years}-year duration stated in the requirement.`,
   };
 }
 
@@ -468,7 +540,7 @@ export function assessEligibility(input: EligibilityInput): EligibilityResult {
     // --- Deterministic profile checks that can refine the state ---
     const years = requiredYears(req.context);
     if (years !== null && (req.category === 'experience' || /experience|years?/i.test(req.text))) {
-      const check = checkExperienceYears(years, profile.experience, now);
+      const check = checkExperienceYears(years, profile.experience, now, claimText);
       if (check.state !== 'UNKNOWN') {
         state = check.state;
         profileFacts.push(check.fact);
