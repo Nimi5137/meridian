@@ -2173,7 +2173,11 @@ const HEADING_QUALIFICATION_START_RE =
 const HEADING_QUALIFICATION_CONTENT_RE =
   /(?:erfarenhet|utbildning|utbildad|examen|körkort|license|licen[cs]e|legitimation|behörighet|certifikat|certification|degree|diploma|fluency|fluent|proficiency|proficient|kunskap|kompetens|färdighet|förmåga|samarbetsförmåga|kommunik|språk|language|skills?|digitala verktyg|ansvarstagande|självständig|självständigt|lyhörd|noggrann|stresstålig|initiativrik|strukturerad|serviceinriktad|collaborative|responsible|self[- ]motivated|independent|organis[sz]ed|adaptable|customer[- ]focused)/iu;
 
+const HEADING_NON_QUALIFICATION_START_RE =
+  /^(?:hos\\s+oss\\s+får\\s+du|det\\s+här\\s+får\\s+du|vi\\s+erbjuder(?:\\s+också)?|våra\\s+förmåner|förmåner|our\\s+benefits|what\\s+you(?:'ll|\\s+will)\\s+get|you(?:'ll|\\s+will)\\s+get|we\\s+provide)\\b/iu;
+
 function isHeadingQualificationItem(item: string): boolean {
+  if (HEADING_NON_QUALIFICATION_START_RE.test(item)) return false;
   return HEADING_QUALIFICATION_START_RE.test(item) || HEADING_QUALIFICATION_CONTENT_RE.test(item);
 }
 
@@ -2188,7 +2192,7 @@ function splitHeadingSectionItems(section: string): string[] {
 
   const fragments = normalized.split(/[\r\n;]+|(?<=[.!?])\s+/u);
   const itemStart =
-    /\s+(?=(?:du\s+(?:är|har|kan)\b|har\s+[\p{L}][\p{L}-]*\b|(?<!du )är\s+[\p{L}][\p{L}-]*\b|(?<!du )kan\s+[\p{L}][\p{L}-]*\b|behärskar\b|brinner\s+för\b|(?<!har )erfarenhet\s+av\b|kunskap\s+om\b|vana\s+av\b|förmåga\s+att\b|god\s+[\p{L}-]+\b|flytande\s+[\p{L}-]+\b|fluent\s+in\b|fluency\s+in\b|good\s+command\s+of\b|basic\s+understanding\s+of\b|experience\s+(?:of|with|in)\b|knowledge\s+of\b|proficiency\s+in\b|ability\s+to\b|familiarity\s+with\b|demonstrating\s+[\p{L}]+\b|demonstrated\s+[\p{L}]+\b|desire\s+to\b|willing\s+to\b|result[- ]oriented\b|friendly\s+and\s+outgoing\b|excellent\s+[\p{L}-]+\b|strong\s+[\p{L}-]+\b|bachelor'?s?\s+degree\b|master'?s?\s+degree\b|at\s+least\s+\d+\b))/giu;
+    /\s+(?=(?:hos\s+oss\s+får\s+du\b|det\s+här\s+får\s+du\b|du\s+(?:är|har|kan)\b|har\s+[\p{L}][\p{L}-]*\b|(?<!du )är\s+[\p{L}][\p{L}-]*\b|(?<!du )kan\s+[\p{L}][\p{L}-]*\b|behärskar\b|brinner\s+för\b|(?<!har )erfarenhet\s+av\b|kunskap\s+om\b|vana\s+av\b|förmåga\s+att\b|god\s+[\p{L}-]+\b|flytande\s+[\p{L}-]+\b|fluent\s+in\b|fluency\s+in\b|good\s+command\s+of\b|basic\s+understanding\s+of\b|experience\s+(?:of|with|in)\b|knowledge\s+of\b|proficiency\s+in\b|ability\s+to\b|familiarity\s+with\b|demonstrating\s+[\p{L}]+\b|demonstrated\s+[\p{L}]+\b|desire\s+to\b|willing\s+to\b|result[- ]oriented\b|friendly\s+and\s+outgoing\b|excellent\s+[\p{L}-]+\b|strong\s+[\p{L}-]+\b|bachelor'?s?\s+degree\b|master'?s?\s+degree\b|at\s+least\s+\d+\b))/giu;
 
   return fragments
     .flatMap((fragment) => fragment.split(itemStart))
