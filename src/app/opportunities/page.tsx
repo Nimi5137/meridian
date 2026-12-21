@@ -457,7 +457,6 @@ export default async function Opportunities({
           scoringMethod: 'central_ai_personal_v1',
           centralJobEvaluation: {
             status: 'ready',
-            extractionMethod: centralIntelligence.extraction_method,
             requirementCount: centralIntelligence.requirements.length,
             confidence: centralIntelligence.jobCoverageConfidence,
             jobFamily: centralIntelligence.job_family,
