@@ -211,7 +211,7 @@ describe('Priority 11 — E2E workflow: evidence → document claims → approva
 
   it('empty claims always validate (manual documents carry no assertions)', () => {
     const claims: DocumentClaims = {
-      skills: [], licenses: [], languages: [], authorizations: [], experience: [], education: [],
+      skills: [], licenses: [], languages: [], authorizations: [], experience: [], education: [], user_attested_claims: [],
     };
     expect(validateClaimsAgainstEvidence(claims, profileEvidence)).toEqual([]);
   });

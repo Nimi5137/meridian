@@ -21,6 +21,7 @@ const m = vi.hoisted(() => ({
   createDocumentVersion: vi.fn(),
   loadProfileEvidence: vi.fn(),
   parseDocumentClaims: vi.fn(),
+  validateUserAttestedClaims: vi.fn(),
 }));
 
 vi.mock('@/lib/auth', () => ({ requireUser: m.requireUser }));
@@ -39,7 +40,8 @@ vi.mock('@/lib/applications/documents', () => ({
   createDocumentVersion: m.createDocumentVersion,
   loadProfileEvidence: m.loadProfileEvidence,
   parseDocumentClaims: m.parseDocumentClaims,
-  EMPTY_CLAIMS: { skills: [], experience: [], education: [], languages: [], licenses: [], authorizations: [] },
+  validateUserAttestedClaims: m.validateUserAttestedClaims,
+  EMPTY_CLAIMS: { skills: [], experience: [], education: [], languages: [], licenses: [], authorizations: [], user_attested_claims: [] },
 }));
 
 import { generateDocument, saveDocumentVersion } from '../src/app/actions';
@@ -105,8 +107,11 @@ beforeEach(() => {
     workAuthorizations: ['DE'],
   });
   m.parseDocumentClaims.mockImplementation((input: unknown) => input ?? {
-    skills: [], experience: [], education: [], languages: [], licenses: [], authorizations: [],
+    skills: [], experience: [], education: [], languages: [], licenses: [], authorizations: [], user_attested_claims: [],
   });
+  m.validateUserAttestedClaims.mockImplementation((content: string, claims: { user_attested_claims: string[] }) =>
+    claims.user_attested_claims.length > 0 && claims.user_attested_claims.every((claim) => content.includes(claim)) ? [] : ['missing claim ledger'],
+  );
   m.createDocumentVersion.mockResolvedValue({ documentId: 'doc-1', version: 3 });
 });
 
@@ -165,11 +170,12 @@ describe('generateDocument — versioned document store wiring', () => {
 });
 
 describe('saveDocumentVersion — versioned document store wiring', () => {
-  it('persists via createDocumentVersion with empty claims and manual provider', async () => {
+  it('persists via createDocumentVersion with itemized, user-attested claims and manual provider', async () => {
     const f = new FormData();
     f.set('application_id', APP_ID);
     f.set('kind', 'cv');
-    f.set('content', 'Manually edited CV.');
+    f.set('content', 'Manually edited CV. Managed a team of four engineers.');
+    f.set('attested_claims', 'Managed a team of four engineers.');
     f.set('facts_confirmed', 'yes');
 
     await expect(saveDocumentVersion(f)).rejects.toThrow(/REDIRECT.*saved=1.*v=3.*doc=doc-1/);
@@ -178,10 +184,20 @@ describe('saveDocumentVersion — versioned document store wiring', () => {
     const call = m.createDocumentVersion.mock.calls[0][1];
     expect(call.applicationId).toBe(APP_ID);
     expect(call.kind).toBe('cv');
-    expect(call.content).toBe('Manually edited CV.');
+    expect(call.content).toBe('Manually edited CV. Managed a team of four engineers.');
     expect(call.provider).toBe('manual');
     expect(call.model).toBe('manual');
-    // Manual edits are saved with an explicit factual-accuracy attestation.
-    expect(call.claims).toEqual({ skills: [], experience: [], education: [], languages: [], licenses: [], authorizations: [], attestation: 'user_confirmed' });
+    expect(call.claims).toEqual({ skills: [], experience: [], education: [], languages: [], licenses: [], authorizations: [], user_attested_claims: ['Managed a team of four engineers.'], attestation: 'user_confirmed' });
+  });
+
+  it('refuses to save a manual document when factual statements are not itemized', async () => {
+    const f = new FormData();
+    f.set('application_id', APP_ID);
+    f.set('kind', 'cv');
+    f.set('content', 'Manually edited CV. Managed a team of four engineers.');
+    f.set('facts_confirmed', 'yes');
+
+    await expect(saveDocumentVersion(f)).rejects.toThrow(/REDIRECT.*List%20each%20factual%20claim/);
+    expect(m.createDocumentVersion).not.toHaveBeenCalled();
   });
 });
