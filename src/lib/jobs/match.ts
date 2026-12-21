@@ -899,7 +899,7 @@ export function buildCandidateEvidence(input: BuildCandidateEvidenceInput): Cand
       kind === 'experience'
       && confirmedEntry
       && title.trim()
-      && !/^(?:not|no|never|without)\\b/i.test(title.trim())
+      && !/^(?:not|no|never|without)\b/i.test(title.trim())
     ) {
       items.push({
         field: 'experience_title',
