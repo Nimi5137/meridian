@@ -61,8 +61,8 @@ describe('Cloud Run ClamAV deployment configuration', () => {
   });
 
   it('uses the Windows gcloud.cmd shim instead of the PowerShell script launcher', () => {
-    expect(deployScript).toContain('Get-Command gcloud.cmd');
-    expect(deployScript).toContain('$GcloudCommand.Source');
+    expect(deployScript).toContain('Get-Command -Name "gcloud.cmd"');
+    expect(deployScript).toContain('$GcloudCommandInfo.Source');
     expect(deployScript).toContain('function Invoke-Gcloud');
     expect(deployScript).toContain('& $script:Gcloud @GcloudArgs 2> $stderrPath');
     expect(deployScript).toContain('[System.IO.File]::ReadAllText($stderrPath)');
