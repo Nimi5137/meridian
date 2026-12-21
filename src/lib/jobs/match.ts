@@ -2134,7 +2134,6 @@ const QUALIFICATION_SECTION_HEADINGS = new Set([
   'din profil',
   'what we expect from you',
   'qualifications',
-  'requirements',
   'your profile',
   'who you are',
   'what you bring',
@@ -2166,7 +2165,7 @@ function splitHeadingSectionItems(section: string): string[] {
 
   const fragments = normalized.split(/[\r\n;]+|(?<=[.!?])\s+/u);
   const itemStart =
-    /\s+(?=(?:du\s+(?:är|har|kan)\b|har\s+[\p{L}][\p{L}-]*\b|är\s+[\p{L}][\p{L}-]*\b|kan\s+[\p{L}][\p{L}-]*\b|behärskar\b|brinner\s+för\b|erfarenhet\s+av\b|kunskap\s+om\b|vana\s+av\b|förmåga\s+att\b|god\s+[\p{L}-]+\b|flytande\s+[\p{L}-]+\b|fluent\s+in\b|fluency\s+in\b|good\s+command\s+of\b|basic\s+understanding\s+of\b|experience\s+(?:of|with|in)\b|knowledge\s+of\b|proficiency\s+in\b|ability\s+to\b|familiarity\s+with\b|demonstrating\s+[\p{L}]+\b|demonstrated\s+[\p{L}]+\b|desire\s+to\b|willing\s+to\b|result[- ]oriented\b|friendly\s+and\s+outgoing\b|excellent\s+[\p{L}-]+\b|strong\s+[\p{L}-]+\b|bachelor'?s?\s+degree\b|master'?s?\s+degree\b|at\s+least\s+\d+\b))/giu;
+    /\s+(?=(?:du\s+(?:är|har|kan)\b|har\s+[\p{L}][\p{L}-]*\b|(?<!du )är\s+[\p{L}][\p{L}-]*\b|(?<!du )kan\s+[\p{L}][\p{L}-]*\b|behärskar\b|brinner\s+för\b|(?<!har )erfarenhet\s+av\b|kunskap\s+om\b|vana\s+av\b|förmåga\s+att\b|god\s+[\p{L}-]+\b|flytande\s+[\p{L}-]+\b|fluent\s+in\b|fluency\s+in\b|good\s+command\s+of\b|basic\s+understanding\s+of\b|experience\s+(?:of|with|in)\b|knowledge\s+of\b|proficiency\s+in\b|ability\s+to\b|familiarity\s+with\b|demonstrating\s+[\p{L}]+\b|demonstrated\s+[\p{L}]+\b|desire\s+to\b|willing\s+to\b|result[- ]oriented\b|friendly\s+and\s+outgoing\b|excellent\s+[\p{L}-]+\b|strong\s+[\p{L}-]+\b|bachelor'?s?\s+degree\b|master'?s?\s+degree\b|at\s+least\s+\d+\b))/giu;
 
   return fragments
     .flatMap((fragment) => fragment.split(itemStart))
@@ -2214,7 +2213,10 @@ function extractHeadingSectionRequirements(
     if (!QUALIFICATION_SECTION_HEADINGS.has(heading)) continue;
 
     const start = (marker.index ?? 0) + marker[0].length;
-    const end = index + 1 < markers.length ? (markers[index + 1].index ?? source.length) : source.length;
+    const nextMarker = markers[index + 1];
+    let end = nextMarker?.index ?? source.length;
+    // Keep a preceding sentence-ending punctuation mark in the exact source quote.
+    if (nextMarker && /^[.!?]/u.test(nextMarker[1] ?? '')) end += 1;
     const section = source.slice(start, end);
 
     for (const rawItem of splitHeadingSectionItems(section)) {
