@@ -13,7 +13,7 @@ import {appOrigin,billingConfigured} from '@/lib/billing/config';
 import {getLaunchBlockers,resolveLaunchControls} from '@/lib/launch/controls';
 import {scanCv} from '@/lib/cv/malware-scan';
 import {runAiTask,AiSpendCapError} from '@/lib/ai/task-runner';
-import {createDocumentVersion,loadProfileEvidence,parseDocumentClaims,EMPTY_CLAIMS,type DocumentClaims} from '@/lib/applications/documents';
+import {createDocumentVersion,loadProfileEvidence,parseDocumentClaims,validateUserAttestedClaims,EMPTY_CLAIMS,type DocumentClaims} from '@/lib/applications/documents';
 import {wrapAsData} from '@/lib/security/prompt-injection';
 import { applyProfileFieldProvenance, confirmedProfileFacts } from '@/lib/profile/provenance';
 const value = (f:FormData,k:string) => String(f.get(k) || '').trim();
@@ -118,11 +118,16 @@ export async function saveDocumentVersion(form:FormData) {
  if(!id.success||!kind.success||!content||content.length>30000) redirect('/applications?error=Invalid%20document');
  const back=`/applications/${id.data}`;
  if(form.get('facts_confirmed')!=='yes') redirect(`${back}?error=Confirm%20that%20every%20factual%20statement%20in%20your%20manual%20edit%20is%20accurate`);
+ const attestedClaims = [...new Set(String(form.get('attested_claims') ?? '').split(/\r?\n/).map((claim) => claim.trim()).filter(Boolean))];
+ const manualClaims: DocumentClaims = { ...EMPTY_CLAIMS, attestation: 'user_confirmed', user_attested_claims: attestedClaims };
+ if (validateUserAttestedClaims(content, manualClaims).length > 0) {
+  redirect(`${back}?error=List%20each%20factual%20claim%20on%20a%20separate%20line.%20Each%20claim%20must%20appear%20in%20the%20document.`);
+ }
  let result;
  try {
   result=await createDocumentVersion(db,{
    userId:user.id,applicationId:id.data,kind:kind.data,content,
-   claims:{...EMPTY_CLAIMS,attestation:'user_confirmed'},
+   claims:manualClaims,
    provider:'manual',model:'manual',
   });
  } catch { redirect(`${back}?error=Could%20not%20save%20document`); }
