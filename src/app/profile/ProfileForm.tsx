@@ -65,7 +65,7 @@ export function ProfileForm({
     if ((state.kind === 'saved' || state.kind === 'conflict') && state.version) {
       setSharedVersion(state.version);
     }
-  }, [state.kind, state.version, setSharedVersion]);
+  }, [state, setSharedVersion]);
 
   const set = (field: keyof ProfileValues) => (
     event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
