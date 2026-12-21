@@ -7,6 +7,7 @@ export const centralRequirementCategorySchema = z.enum([
 ]);
 
 export const centralJobIntelligenceSchema = z.object({
+  extraction_method: z.enum(['ai', 'deterministic']).default('ai'),
   summary: z.string().max(400).default(''),
   job_family: z.string().max(120).default(''),
   industry_tags: z.array(z.string().max(80)).max(6).default([]),
