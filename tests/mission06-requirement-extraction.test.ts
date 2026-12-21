@@ -301,4 +301,55 @@ describe('Heading-aware requirement extraction', () => {
     )).toHaveLength(0);
   });
 });
+describe('Heading-aware extraction: section boundaries and qualification-only items', () => {
+  it('starts a new candidate section at Vem söker vi and ignores schedule and employment details', () => {
+    const description =
+      'Vi söker dig som vill kombinera juridiskt arbete med ett praktiskt engagemang för mänskliga rättigheter. ' +
+      'Under perioder kan arbetet bedrivas i samarbete med andra byråer. Arbetstiden är dagtid. ' +
+      'Kollektivavtal tillämpas. Vem söker vi? Du har en juristexamen eller annan relevant akademisk utbildning. ' +
+      'God språklig förmåga i tal och skrift är en förutsättning. Om oss börjar här.';
+    const requirements = extractRequirements(description);
+
+    expect(requirements.some((item) => item.text.includes('kombinera juridiskt arbete'))).toBe(true);
+    expect(requirements.some((item) => item.text.includes('juristexamen'))).toBe(true);
+    expect(requirements.some((item) => item.text.includes('språklig förmåga'))).toBe(true);
+    expect(requirements.some((item) => /perioder|arbetstiden|kollektivavtal/iu.test(item.quote))).toBe(false);
+    expect(requirements.some((item) => /Om oss/iu.test(item.quote))).toBe(false);
+  });
+
+  it('does not turn a role description, ambition statement, pay or hours into profile qualifications', () => {
+    const description =
+      'Vi söker dig som är utåtriktad, stresstålig, ambitiös och initiativrik. ' +
+      'Ambitionsnivån på Pressklubben är hög. Bra lön, bra dricks och pensionsavsättning. ' +
+      'Tjänsten motsvarar cirka 34 timmar i veckan.';
+    const requirements = extractRequirements(description);
+
+    expect(requirements).toHaveLength(1);
+    expect(requirements[0].quote).toContain('utåtriktad');
+  });
+
+  it('recognizes Som person and Personliga egenskaper as candidate-profile sections', () => {
+    const description =
+      'Som person: Du är trygg, noggrann och lyhörd. ' +
+      'Vi erbjuder friskvårdsbidrag och tjänstepension. ' +
+      'Personliga egenskaper: Du har god samarbetsförmåga och är ansvarstagande. Om oss börjar här.';
+    const requirements = extractRequirements(description);
+
+    expect(requirements.some((item) => item.text.includes('trygg'))).toBe(true);
+    expect(requirements.some((item) => item.text.includes('samarbetsförmåga'))).toBe(true);
+    expect(requirements.every((item) => item.quote.length > 0)).toBe(true);
+    expect(requirements.some((item) => /friskvårdsbidrag|tjänstepension/iu.test(item.quote))).toBe(false);
+  });
+
+  it('preserves direct licence and education items within a structured qualification section', () => {
+    const description =
+      'Kvalifikationer:\\n- B-körkort\\n- Relevant utbildning\\n- God samarbetsförmåga\\nOm tjänsten: Startar här.';
+    const requirements = extractRequirements(description);
+
+    expect(requirements.some((item) => item.text.includes('B-körkort'))).toBe(true);
+    expect(requirements.some((item) => item.text.includes('Relevant utbildning'))).toBe(true);
+    expect(requirements.some((item) => item.text.includes('samarbetsförmåga'))).toBe(true);
+    expect(requirements.some((item) => item.quote.includes('Om tjänsten'))).toBe(false);
+  });
+});
 
