@@ -67,7 +67,7 @@ export type QualificationCategory =
 const CERTIFICATION_TERMS = new Set([
   'cert', 'certification', 'certified', 'license', 'licensed', 'credential', 'qualification',
   // Swedish qualification and licence terms. normalizeToken removes diacritics.
-  'certifikat', 'certifiering', 'korkort', 'legitimation', 'behorighet',
+  'certifikat', 'certifiering', 'korkort', 'b-korkort', 'legitimation', 'behorighet',
 ]);
 
 /** Hands-on experience / expertise attributes (non-certification). */
@@ -2058,7 +2058,7 @@ const LEVEL_CONTEXT_TOKENS = new Set([
  * retained in `context` (via extractRequirementContext) rather than discarded.
  */
 const CONTEXT_PHRASE_RE =
-  /\b\d+\s*(years?|yrs?)\b|\b(beginner|intermediate|advanced|expert|proficient|proficiency)\b/gi;
+  /(?<![\p{L}\p{N}])\d+\s*(?:years?|yrs?|år)(?![\p{L}\p{N}])|\b(beginner|intermediate|advanced|expert|proficient|proficiency)\b/giu;
 
 /**
  * Verb-like tokens that indicate the extraction did not cleanly isolate a
