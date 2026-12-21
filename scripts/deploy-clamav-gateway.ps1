@@ -72,9 +72,9 @@ if ([string]::IsNullOrWhiteSpace($SecretVersion)) {
 }
 
 Write-Host "Creating the dedicated runtime identity if it does not exist..."
-gcloud iam service-accounts describe $ServiceAccount --project $ProjectId --quiet 2>$null | Out-Null
+& $GcloudCommand iam service-accounts describe $ServiceAccount --project $ProjectId --quiet 2>$null | Out-Null
 if ($LASTEXITCODE -ne 0) {
-  gcloud iam service-accounts create meridian-cv-scanner --project $ProjectId --display-name "Meridian CV scanner runtime"
+  & $GcloudCommand iam service-accounts create meridian-cv-scanner --project $ProjectId --display-name "Meridian CV scanner runtime"
   if ($LASTEXITCODE -ne 0) { throw "Could not create the scanner service account." }
 }
 
