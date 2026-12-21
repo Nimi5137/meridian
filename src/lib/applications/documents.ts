@@ -58,7 +58,7 @@ export const EMPTY_CLAIMS: DocumentClaims = {
  * a document with its evidence record discarded.
  */
 export function parseDocumentClaims(input: unknown): DocumentClaims {
-  const parsed = documentClaimsSchema.safeParse(input);
+  const parsed = documentClaimsSchema.safeParse(input === undefined ? EMPTY_CLAIMS : input);
   if (!parsed.success) throw new Error('Document claim metadata is invalid.');
   return parsed.data;
 }
