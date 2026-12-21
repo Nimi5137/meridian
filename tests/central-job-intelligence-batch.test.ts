@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveCentralJobIntelligenceBatchLimit } from '../src/lib/jobs/central-job-intelligence-batch';
+import { resolveCentralJobIntelligenceBatchLimit, selectPendingCentralJobs } from '../src/lib/jobs/central-job-intelligence-batch';
 
 describe('central job intelligence worker batch sizing', () => {
   it('uses the full deterministic batch when no extraction provider is configured', () => {
@@ -21,5 +21,33 @@ describe('central job intelligence worker batch sizing', () => {
     expect(resolveCentralJobIntelligenceBatchLimit(false, -10)).toBe(1);
     expect(resolveCentralJobIntelligenceBatchLimit(false, Number.NaN)).toBe(50);
     expect(resolveCentralJobIntelligenceBatchLimit(true, Number.POSITIVE_INFINITY)).toBe(15);
+  });
+});
+
+describe('central job intelligence page selection', () => {
+  const jobs = [
+    { id: 'old-retry', description: 'A'.repeat(50), discovered_at: '2026-01-01T00:00:00Z' },
+    { id: 'new-never-tried', description: 'B'.repeat(50), discovered_at: '2026-12-01T00:00:00Z' },
+    { id: 'old-never-tried', description: 'C'.repeat(50), discovered_at: '2026-02-01T00:00:00Z' },
+    { id: 'completed', description: 'D'.repeat(50), discovered_at: '2026-03-01T00:00:00Z' },
+    { id: 'short-description', description: 'Too short', discovered_at: '2025-01-01T00:00:00Z' },
+  ];
+
+  it('excludes completed and low-signal jobs, prioritizes never-attempted work, then retries oldest attempts', () => {
+    const selected = selectPendingCentralJobs(
+      jobs,
+      new Map([['completed', {}]]),
+      new Map([['old-retry', Date.parse('2026-12-10T00:00:00Z')]]),
+      10,
+    );
+    expect(selected.map((job) => job.id)).toEqual([
+      'old-never-tried',
+      'new-never-tried',
+      'old-retry',
+    ]);
+  });
+
+  it('returns only the requested number of jobs', () => {
+    expect(selectPendingCentralJobs(jobs, new Map(), new Map(), 2)).toHaveLength(2);
   });
 });

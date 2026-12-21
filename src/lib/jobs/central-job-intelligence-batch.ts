@@ -14,3 +14,33 @@ export function resolveCentralJobIntelligenceBatchLimit(
     : defaultLimit;
   return Math.max(1, Math.min(candidate, 50));
 }
+
+export type CentralJobCandidate = {
+  id: string;
+  description?: unknown;
+  discovered_at?: unknown;
+};
+
+/** Select pending jobs from one stable page in a predictable oldest-first order. */
+export function selectPendingCentralJobs<T extends CentralJobCandidate>(
+  jobs: T[],
+  completed: ReadonlyMap<string, unknown>,
+  latestAttempt: ReadonlyMap<string, number>,
+  limit: number,
+): T[] {
+  return jobs
+    .filter((job) => !completed.has(String(job.id)) && String(job.description ?? '').trim().length >= 40)
+    .sort((a, b) => {
+      const aAttempt = latestAttempt.get(String(a.id));
+      const bAttempt = latestAttempt.get(String(b.id));
+      if (aAttempt === undefined && bAttempt !== undefined) return -1;
+      if (aAttempt !== undefined && bAttempt === undefined) return 1;
+      if (aAttempt !== undefined && bAttempt !== undefined && aAttempt !== bAttempt) return aAttempt - bAttempt;
+      const aDate = new Date(String(a.discovered_at ?? 0)).getTime();
+      const bDate = new Date(String(b.discovered_at ?? 0)).getTime();
+      const safeA = Number.isFinite(aDate) ? aDate : 0;
+      const safeB = Number.isFinite(bDate) ? bDate : 0;
+      return safeA - safeB || String(a.id).localeCompare(String(b.id));
+    })
+    .slice(0, Math.max(0, limit));
+}
