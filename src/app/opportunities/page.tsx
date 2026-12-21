@@ -25,9 +25,10 @@ import { FEED_CATEGORY_META, type FeedCategory } from '@/lib/jobs/feed-consisten
 
 type EligibilityStatus = Eligibility;
 type PersonalEligibility = EligibilityResult & {
-  scoringMethod: 'central_ai_personal_v1';
+  scoringMethod: 'central_ai_personal_v1' | 'central_deterministic_personal_v1';
   centralJobEvaluation: {
     status: 'ready';
+    extractionMethod: 'ai' | 'deterministic';
     requirementCount: number;
     confidence: number;
     jobFamily: string;
@@ -185,7 +186,7 @@ function CentralJobTags({ intelligence }: { intelligence: CentralJobIntelligence
     ...intelligence.industry_tags.slice(0, 2),
   ].filter(Boolean);
   return (
-    <div className="feed-ai-tags" aria-label="AI-extracted job attributes">
+    <div className="feed-ai-tags" aria-label="Shared job attributes">
       {tags.map((tag, index) => <span className="feed-ai-tag" key={`${tag}-${index}`}>{tag}</span>)}
       {intelligence.skills.length > 0 && (
         <span className="feed-ai-skills">Skills: {intelligence.skills.slice(0, 5).join(' · ')}</span>
@@ -263,7 +264,9 @@ function FeedCardView({ card }: { card: FeedCard }) {
               : ''}
         </span>
         {card.centralIntelligence && (
-          <span className="feed-discovery">Shared job analysis · {Math.round(card.centralIntelligence.jobCoverageConfidence * 100)}% extraction confidence</span>
+          <span className="feed-discovery">
+            {card.centralIntelligence.extraction_method === 'ai' ? 'AI job analysis' : 'Deterministic preliminary extraction'} · {Math.round(card.centralIntelligence.jobCoverageConfidence * 100)}% extraction confidence
+          </span>
         )}
       </div>
       <div className="feed-card-actions">
@@ -455,6 +458,7 @@ export default async function Opportunities({
           scoringMethod: 'central_ai_personal_v1',
           centralJobEvaluation: {
             status: 'ready',
+            extractionMethod: centralIntelligence.extraction_method,
             requirementCount: centralIntelligence.requirements.length,
             confidence: centralIntelligence.jobCoverageConfidence,
             jobFamily: centralIntelligence.job_family,
