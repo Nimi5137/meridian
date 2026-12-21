@@ -42,6 +42,7 @@ describe('proactive matching assessment diagnostics', () => {
       incompleteExtraction: true,
       noExtractedRequirements: true,
       hasUnknownMandatory: true,
+      hasUnassessedMandatory: true,
       hasUnsatisfiedMandatory: true,
     });
   });
@@ -124,6 +125,7 @@ describe('scheduled worker integration', () => {
     expect(worker).toContain('${result.notQualified} not qualified');
     expect(worker).toContain('${result.needsReview} needs review');
     expect(worker).toContain('${result.lowExtractionConfidence} low-confidence extraction');
+    expect(worker).toContain('${result.assessmentsWithUnassessedMandatory} with unassessed mandatory extraction');
     expect(worker).not.toContain('${result.matched} matched');
   });
 });
