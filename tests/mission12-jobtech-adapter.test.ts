@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { createJobtechAdapter, JOBTECH_BASE_URL } from '../src/lib/jobs/jobtech';
+import { createJobtechAdapter, JOBTECH_ADAPTER_DEFAULTS, JOBTECH_BASE_URL } from '../src/lib/jobs/jobtech';
 import { ProviderHttpError } from '../src/lib/jobs/provider-http';
 import { BlockedSourceError } from '../src/lib/jobs/blocked-source';
 import type { RawListing } from '../src/lib/jobs/normalize';
@@ -51,6 +51,34 @@ function envelope(hits: unknown[], total: number): unknown {
 }
 
 const FAST_RETRY = { maxAttempts: 2, backoffMs: 0 };
+
+describe('JobTech adapter — lease-bounded production defaults', () => {
+  it('keeps the production page and retry budget bounded inside the ingestion lease', () => {
+    expect(JOBTECH_ADAPTER_DEFAULTS).toEqual({
+      maxPages: 12,
+      maxRecords: 1_000,
+      timeoutMs: 15_000,
+      requestDelayMs: 100,
+      maxAttempts: 2,
+      backoffMs: 500,
+      maxResponseBytes: 8 * 1024 * 1024,
+    });
+  });
+
+  it('uses the bounded page cap by default and marks a truncated result as partial', async () => {
+    const transport: MockTransport = async (input) => {
+      const offset = Number(new URL(urlString(input)).searchParams.get('offset') ?? '0');
+      const hits = Array.from({ length: 100 }, (_, index) => hit({ id: `page-${offset}-${index}` }));
+      return jsonResponse(envelope(hits, 2_000));
+    };
+    const adapter = createJobtechAdapter({ maxRecords: 5_000, requestDelayMs: 0, ...FAST_RETRY });
+    const result = await adapter.fetchDetailed!({ board: 'all', company: 'Swedish Public Employment Service', transport });
+    expect(result.pages).toBe(12);
+    expect(result.listings).toHaveLength(1_200);
+    expect(result.partial).toBe(true);
+    expect(result.reason).toMatch(/page limit reached \(12 pages\)/);
+  });
+});
 
 describe('JobTech adapter — successful retrieval', () => {
   it('maps a single listing to the raw-listing shape with preserved source facts', async () => {

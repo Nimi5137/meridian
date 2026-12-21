@@ -31,6 +31,23 @@ const JOBTECH_PAGE_LIMIT = 100;
 /** The provider's offset ceiling: paging beyond this yields no further rows. */
 const JOBTECH_MAX_OFFSET = 2000;
 
+/**
+ * Production defaults keep one JobTech crawl comfortably inside the
+ * ingestion-task's 15-minute lease, even when provider requests need retries.
+ * A 12-page cap permits more than the default 1,000 mapped records when
+ * malformed results are skipped, while the 15-second / two-attempt request
+ * budget bounds worst-case network time to about six minutes.
+ */
+export const JOBTECH_ADAPTER_DEFAULTS = {
+  maxPages: 12,
+  maxRecords: 1_000,
+  timeoutMs: 15_000,
+  requestDelayMs: 100,
+  maxAttempts: 2,
+  backoffMs: 500,
+  maxResponseBytes: 8 * 1024 * 1024,
+} as const;
+
 export interface JobtechAdapterOptions {
   /** Free-text search query. Defaults to the registry board value. */
   query?: string;
@@ -46,15 +63,15 @@ export interface JobtechAdapterOptions {
   municipality?: string;
   /** Occupation field taxonomy id (e.g. Data/IT). */
   occupationField?: string;
-  /** Max pages to read. Default 20. */
+  /** Max pages to read. Default 12 to fit the ingestion lease. */
   maxPages?: number;
   /** Max records to collect. Default 1000. */
   maxRecords?: number;
-  /** Request timeout in ms. Default 30s. */
+  /** Request timeout in ms. Default 15s. */
   timeoutMs?: number;
-  /** Polite delay between page requests in ms. Default 0 (tests stay fast). */
+  /** Polite delay between page requests in ms. Default 100ms. */
   requestDelayMs?: number;
-  /** Max HTTP attempts (including the first). Default 3. */
+  /** Max HTTP attempts (including the first). Default 2. */
   maxAttempts?: number;
   /** Base backoff in ms between attempts. Default 500. */
   backoffMs?: number;
@@ -183,10 +200,10 @@ export function mapJobtechHit(hit: unknown, sourceId = 'jobtech', verifiedAt?: s
  * with mocked responses and no network access.
  */
 export function createJobtechAdapter(options: JobtechAdapterOptions = {}): SourceAdapter {
-  const maxPages = Math.max(1, Math.min(options.maxPages ?? 20, 100));
-  const maxRecords = Math.max(1, Math.min(options.maxRecords ?? 1000, 10_000));
-  const timeoutMs = options.timeoutMs ?? 30_000;
-  const requestDelayMs = options.requestDelayMs ?? 0;
+  const maxPages = Math.max(1, Math.min(options.maxPages ?? JOBTECH_ADAPTER_DEFAULTS.maxPages, 100));
+  const maxRecords = Math.max(1, Math.min(options.maxRecords ?? JOBTECH_ADAPTER_DEFAULTS.maxRecords, 10_000));
+  const timeoutMs = options.timeoutMs ?? JOBTECH_ADAPTER_DEFAULTS.timeoutMs;
+  const requestDelayMs = options.requestDelayMs ?? JOBTECH_ADAPTER_DEFAULTS.requestDelayMs;
 
   const sleep = (ms: number): Promise<void> =>
     ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
@@ -230,9 +247,9 @@ export function createJobtechAdapter(options: JobtechAdapterOptions = {}): Sourc
       });
       const { data } = await requestJson('jobtech', transport, url, {}, {
         timeoutMs,
-        maxAttempts: options.maxAttempts,
-        backoffMs: options.backoffMs,
-        maxResponseBytes: options.maxResponseBytes,
+        maxAttempts: options.maxAttempts ?? JOBTECH_ADAPTER_DEFAULTS.maxAttempts,
+        backoffMs: options.backoffMs ?? JOBTECH_ADAPTER_DEFAULTS.backoffMs,
+        maxResponseBytes: options.maxResponseBytes ?? JOBTECH_ADAPTER_DEFAULTS.maxResponseBytes,
       });
       const envelope = data as Record<string, unknown> | null;
       if (!envelope || typeof envelope !== 'object') {
