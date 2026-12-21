@@ -343,7 +343,7 @@ describe('Heading-aware extraction: section boundaries and qualification-only it
 
   it('preserves direct licence and education items within a structured qualification section', () => {
     const description =
-      'Kvalifikationer:\\n- B-körkort\\n- Relevant utbildning\\n- God samarbetsförmåga\\nOm tjänsten: Startar här.';
+      'Kvalifikationer:\n- B-körkort\n- Relevant utbildning\n- God samarbetsförmåga\nOm tjänsten: Startar här.';
     const requirements = extractRequirements(description);
 
     expect(requirements.some((item) => item.text.includes('B-körkort'))).toBe(true);
