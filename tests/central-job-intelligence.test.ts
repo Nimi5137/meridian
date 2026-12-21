@@ -13,10 +13,13 @@ vi.mock('../src/lib/ai/service', () => ({
 
 import {
   buildDeterministicCentralJobIntelligence,
+  DETERMINISTIC_CENTRAL_INTELLIGENCE_MODEL,
   ensureCentralJobIntelligence,
   normalizeCentralCategory,
+  readCentralJobIntelligence,
 } from '../src/lib/jobs/central-job-intelligence';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { contentHash } from '../src/lib/jobs/enrichment';
 
 describe('central job requirement category normalization', () => {
   it('preserves canonical categories', () => {
@@ -68,6 +71,49 @@ describe('deterministic central job intelligence fallback', () => {
     expect(value.workplace_arrangement).toBe('unknown');
     expect(value.job_family).toBe('');
     expect(value.industry_tags).toEqual([]);
+  });
+
+  it('extracts grounded Swedish requirements while keeping deterministic confidence non-definitive', () => {
+    const value = buildDeterministicCentralJobIntelligence(
+      'Flytande svenska i tal och skrift är ett krav. Krav: Gymnasieutbildning eller motsvarande. B-körkort krävs. Erfarenhet av lagerarbete är meriterande.',
+    );
+
+    expect(value.requirements).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        text: 'Flytande svenska i tal och skrift',
+        category: 'skill',
+        mandatory: true,
+        quote: 'Flytande svenska i tal och skrift är ett krav.',
+      }),
+      expect.objectContaining({
+        text: 'Gymnasieutbildning eller motsvarande',
+        category: 'education',
+        mandatory: true,
+        quote: 'Krav: Gymnasieutbildning eller motsvarande.',
+      }),
+      expect.objectContaining({
+        text: 'B-körkort',
+        category: 'license',
+        mandatory: true,
+        quote: 'B-körkort krävs.',
+      }),
+      expect.objectContaining({
+        text: 'Erfarenhet av lagerarbete',
+        category: 'experience',
+        mandatory: false,
+        quote: 'Erfarenhet av lagerarbete är meriterande.',
+      }),
+    ]));
+    expect(value.jobCoverageConfidence).toBeGreaterThan(0);
+    expect(value.jobCoverageConfidence).toBeLessThan(0.85);
+  });
+
+  it('keeps negated Swedish requirement statements out of the extracted assessment set', () => {
+    const value = buildDeterministicCentralJobIntelligence(
+      'Tidigare erfarenhet är inget krav. Vi bygger användbara produkter för våra kunder.',
+    );
+    expect(value.requirements).toHaveLength(0);
+    expect(value.jobCoverageConfidence).toBe(0);
   });
 
   it('bounds extracted skill labels to the schema limit without truncating requirement evidence', () => {
@@ -171,7 +217,7 @@ describe('central evaluation uses local fallback without provider calls', () => 
     const persisted = writes.find((item) => item.operation === 'update')?.value;
     expect(persisted).toMatchObject({
       provider: 'meridian',
-      model: 'deterministic-requirements-v1',
+      model: DETERMINISTIC_CENTRAL_INTELLIGENCE_MODEL,
       degraded: false,
       quality_ok: true,
     });
@@ -202,3 +248,52 @@ describe('central evaluation uses local fallback without provider calls', () => 
     }
   });
 });
+
+describe('deterministic central intelligence cache versioning', () => {
+  it('does not count v1 deterministic rows as completed after the rule set is upgraded', async () => {
+    const jobId = '00000000-0000-4000-8000-000000000099';
+    const description = 'Must have AWS experience. The role supports a product team.';
+    const row: Record<string, unknown> = {
+      job_id: jobId,
+      content_hash: contentHash(description),
+      model: 'deterministic-requirements-v1',
+      quality_ok: true,
+      degraded: false,
+      payload: { central_intelligence: buildDeterministicCentralJobIntelligence(description) },
+      enriched_at: '2026-12-20T12:00:00.000Z',
+    };
+
+    const readWithRow = async () => {
+      const query: {
+        select: (...args: unknown[]) => unknown;
+        in: (...args: unknown[]) => unknown;
+        eq: (...args: unknown[]) => unknown;
+        order: (...args: unknown[]) => unknown;
+        then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) => Promise<unknown>;
+      } = {
+        select: () => query,
+        in: () => query,
+        eq: () => query,
+        order: () => query,
+        then: (resolve, reject) => Promise.resolve({ data: [row], error: null }).then(resolve, reject),
+      };
+      return { from: () => query } as unknown as SupabaseClient;
+    };
+
+    const oldVersion = await readCentralJobIntelligence(
+      await readWithRow(),
+      [jobId],
+      new Map([[jobId, description]]),
+    );
+    expect(oldVersion.has(jobId)).toBe(false);
+
+    row.model = DETERMINISTIC_CENTRAL_INTELLIGENCE_MODEL;
+    const currentVersion = await readCentralJobIntelligence(
+      await readWithRow(),
+      [jobId],
+      new Map([[jobId, description]]),
+    );
+    expect(currentVersion.has(jobId)).toBe(true);
+  });
+});
+

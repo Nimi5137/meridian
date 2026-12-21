@@ -128,6 +128,50 @@ describe('Mission06 — requirement extraction: negated requirements', () => {
   });
 });
 
+describe('Swedish requirement extraction', () => {
+  it('extracts an explicit Swedish language requirement with its exact source sentence', () => {
+    const r = one('Flytande svenska i tal och skrift är ett krav.');
+    expect(r.kind).toBe('mandatory');
+    expect(r.category).toBe('skill');
+    expect(r.text).toBe('Flytande svenska i tal och skrift');
+    expect(r.quote).toBe('Flytande svenska i tal och skrift är ett krav.');
+    expect(r.ambiguous).toBe(false);
+  });
+
+  it('recognizes a Swedish requirement heading and classifies education', () => {
+    const r = one('Krav: Gymnasieutbildning eller motsvarande.');
+    expect(r.kind).toBe('mandatory');
+    expect(r.category).toBe('education');
+    expect(r.text).toBe('Gymnasieutbildning eller motsvarande');
+    expect(r.ambiguous).toBe(false);
+  });
+
+  it('recognizes an accented Swedish mandatory marker and driving licence term', () => {
+    const r = one('B-körkort krävs.');
+    expect(r.kind).toBe('mandatory');
+    expect(r.category).toBe('certification');
+    expect(r.text).toBe('B-körkort');
+    expect(r.quote).toBe('B-körkort krävs.');
+    expect(r.ambiguous).toBe(false);
+  });
+
+  it('classifies Swedish merit statements as preferred experience', () => {
+    const r = one('Erfarenhet av lagerarbete är meriterande.');
+    expect(r.kind).toBe('preferred');
+    expect(r.category).toBe('experience');
+    expect(r.text).toBe('Erfarenhet av lagerarbete');
+    expect(r.ambiguous).toBe(false);
+  });
+
+  it('does not turn a negated Swedish requirement into a mandatory qualification', () => {
+    const r = one('Tidigare erfarenhet är inget krav.');
+    expect(r.kind).toBe('preferred');
+    expect(r.category).toBe('experience');
+    expect(r.text).toBe('Tidigare erfarenhet');
+    expect(r.ambiguous).toBe(true);
+  });
+});
+
 describe('Mission06 — requirement extraction: does not invent requirements', () => {
   it('a sentence with no requirement signal is not extracted', () => {
     expect(extractRequirements('We are a fast-growing startup building tools.')).toHaveLength(0);
