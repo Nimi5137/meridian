@@ -2174,7 +2174,7 @@ const HEADING_QUALIFICATION_CONTENT_RE =
   /(?:erfarenhet|utbildning|utbildad|examen|körkort|license|licen[cs]e|legitimation|behörighet|certifikat|certification|degree|diploma|fluency|fluent|proficiency|proficient|kunskap|kompetens|färdighet|förmåga|samarbetsförmåga|kommunik|språk|language|skills?|digitala verktyg|ansvarstagande|självständig|självständigt|lyhörd|noggrann|stresstålig|initiativrik|strukturerad|serviceinriktad|collaborative|responsible|self[- ]motivated|independent|organis[sz]ed|adaptable|customer[- ]focused)/iu;
 
 const HEADING_NON_QUALIFICATION_START_RE =
-  /^(?:hos\\s+oss\\s+får\\s+du|det\\s+här\\s+får\\s+du|vi\\s+erbjuder(?:\\s+också)?|våra\\s+förmåner|förmåner|our\\s+benefits|what\\s+you(?:'ll|\\s+will)\\s+get|you(?:'ll|\\s+will)\\s+get|we\\s+provide)\\b/iu;
+  /^(?:hos\s+oss\s+får\s+du|det\s+här\s+får\s+du|vi\s+erbjuder(?:\s+också)?|våra\s+förmåner|förmåner|our\s+benefits|what\s+you(?:'ll|\s+will)\s+get|you(?:'ll|\s+will)\s+get|we\s+provide)\b/iu;
 
 function isHeadingQualificationItem(item: string): boolean {
   if (HEADING_NON_QUALIFICATION_START_RE.test(item)) return false;
