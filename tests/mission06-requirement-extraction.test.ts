@@ -352,4 +352,25 @@ describe('Heading-aware extraction: section boundaries and qualification-only it
     expect(requirements.some((item) => item.quote.includes('Om tjänsten'))).toBe(false);
   });
 });
+describe('Heading-aware extraction: inline employer-offer boundary', () => {
+  it('keeps candidate availability but removes employer benefits that follow inline', () => {
+    const requirements = extractRequirements(
+      'Vi söker dig som Kan arbeta varierande tider Hos oss får du kortare arbetsdagar med en ramtid på 10,25 timmar och goda möjligheter att utvecklas. ' +
+      'Om oss börjar här.',
+    );
+
+    expect(requirements.some((item) => item.quote === 'Kan arbeta varierande tider')).toBe(true);
+    expect(requirements.some((item) => /Hos oss får du|kortare arbetsdagar|ramtid/iu.test(item.quote))).toBe(false);
+  });
+
+  it('rejects a benefits section beginning with Hos oss får du', () => {
+    const requirements = extractRequirements(
+      'Kvalifikationer: Relevant erfarenhet av försäljning. ' +
+      'Hos oss får du: En fast lön i grunden plus provision utan tak samt bonusar, bekväma arbetstider och ett centralt kontor.',
+    );
+
+    expect(requirements.some((item) => /erfarenhet av försäljning/iu.test(item.text))).toBe(true);
+    expect(requirements.some((item) => /fast lön|provision|bonusar|bekväma arbetstider|centralt kontor/iu.test(item.quote))).toBe(false);
+  });
+});
 
