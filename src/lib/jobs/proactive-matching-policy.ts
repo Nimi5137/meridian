@@ -41,6 +41,7 @@ export interface ProactiveAssessmentDiagnostics {
   incompleteExtraction: boolean;
   noExtractedRequirements: boolean;
   hasUnknownMandatory: boolean;
+  hasUnassessedMandatory: boolean;
   hasUnsatisfiedMandatory: boolean;
 }
 
@@ -56,9 +57,8 @@ export function summarizeProactiveAssessment(
       || input.extractionConfidence < 0.75,
     incompleteExtraction: !input.extractionComplete,
     noExtractedRequirements: input.requirementCount === 0,
-    hasUnknownMandatory: input.mandatoryStates.some(
-      (state) => state === 'UNKNOWN' || state === 'UNASSESSED',
-    ),
+    hasUnknownMandatory: input.mandatoryStates.some((state) => state === 'UNKNOWN'),
+    hasUnassessedMandatory: input.mandatoryStates.some((state) => state === 'UNASSESSED'),
     hasUnsatisfiedMandatory: input.mandatoryStates.some(
       (state) => state === 'NOT_SATISFIED' || state === 'CONFLICTED',
     ),
