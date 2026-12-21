@@ -68,6 +68,6 @@ describe('Cloud Run ClamAV deployment configuration', () => {
     expect(deployScript).toContain('& $GcloudCommand projects describe $ProjectId');
     expect(deployScript).toContain('& $GcloudCommand secrets versions list $SecretName');
     expect(deployScript).toContain('$PSNativeCommandUseErrorActionPreference = $false');
-    expect(deployScript).not.toMatch(/(?<![&\\w])gcloud\\s+(?:config|projects|services|secrets|iam|builds|run)\\b/);
+    expect(deployScript).not.toMatch(/(?<![&\w])gcloud\s+(?:config|projects|services|secrets|iam|builds|run)\b/);
   });
 });
