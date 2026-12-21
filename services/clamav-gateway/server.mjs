@@ -7,6 +7,7 @@ const MAX_BYTES = 4 * 1024 * 1024;
 const MAX_REPLY_BYTES = 1024;
 const MAX_DATABASE_AGE_MS = 48 * 60 * 60 * 1000;
 const CLAMD_HOST = '127.0.0.1';
+let lastLoggedFreshDatabaseVersion = null;
 
 function sendJson(response, status, value) {
   if (response.destroyed || response.writableEnded) return;
@@ -26,7 +27,14 @@ function clamdCommand(command, port, timeoutMs) {
     let received = Buffer.alloc(0);
     const socket = createConnection({ host: CLAMD_HOST, port });
 
-    const timer = setTimeout(() => finish(null), timeoutMs);
+    const timer = setTimeout(() => {
+      console.error(JSON.stringify({
+        component: 'clamav-gateway',
+        event: 'clamd_command_timeout',
+        command: command.replace(/[\0\r\n]/g, ''),
+      }));
+      finish(null);
+    }, timeoutMs);
 
     function finish(reply) {
       if (settled) return;
@@ -36,8 +44,25 @@ function clamdCommand(command, port, timeoutMs) {
       resolve(reply);
     }
 
-    socket.once('error', () => finish(null));
-    socket.once('close', () => finish(null));
+    socket.once('error', (error) => {
+      console.error(JSON.stringify({
+        component: 'clamav-gateway',
+        event: 'clamd_command_socket_error',
+        command: command.replace(/[\0\r\n]/g, ''),
+        code: error.code || null,
+      }));
+      finish(null);
+    });
+    socket.once('close', () => {
+      if (!settled) {
+        console.error(JSON.stringify({
+          component: 'clamav-gateway',
+          event: 'clamd_command_closed_without_reply',
+          command: command.replace(/[\0\r\n]/g, ''),
+        }));
+        finish(null);
+      }
+    });
     socket.once('connect', () => socket.write(Buffer.from(command, 'ascii')));
     socket.on('data', (chunk) => {
       received = Buffer.concat([received, chunk]);
@@ -49,7 +74,6 @@ function clamdCommand(command, port, timeoutMs) {
     });
   });
 }
-
 function databaseIsFresh(versionReply, now = Date.now()) {
   if (typeof versionReply !== 'string') return false;
   const match = versionReply.match(/\/\d+\/([A-Z][a-z]{2} [A-Z][a-z]{2} \d{1,2} \d{2}:\d{2}:\d{2} \d{4})$/);
@@ -66,16 +90,81 @@ async function pingClamd(port, timeoutMs = 1500) {
   return (await clamdCommand('zPING\0', port, timeoutMs)) === 'PONG';
 }
 
-async function scanWithClamd(bytes, port, timeoutMs = 35_000) {
-  const version = await clamdCommand('zVERSION\0', port, Math.min(timeoutMs, 3000));
-  if (!databaseIsFresh(version)) return 'unavailable';
+async function getFreshDatabaseVersion(port, timeoutMs, reloadTimeoutMs) {
+  let versionReply = await clamdCommand('zVERSION\0', port, Math.min(timeoutMs, 3000));
+  if (databaseIsFresh(versionReply)) {
+    if (lastLoggedFreshDatabaseVersion !== versionReply) {
+      console.info(JSON.stringify({
+        component: 'clamav-gateway',
+        event: 'clamd_database_version_verified',
+        versionReply,
+      }));
+      lastLoggedFreshDatabaseVersion = versionReply;
+    }
+    return versionReply;
+  }
+
+  console.warn(JSON.stringify({
+    component: 'clamav-gateway',
+    event: 'clamd_database_reload_requested',
+    versionReply: typeof versionReply === 'string' ? versionReply : null,
+  }));
+
+  const reloadReply = await clamdCommand('zRELOAD\0', port, Math.min(timeoutMs, 5000));
+  if (reloadReply !== 'RELOADING') {
+    console.error(JSON.stringify({
+      component: 'clamav-gateway',
+      event: 'clamd_database_reload_rejected',
+      reloadReply,
+      responseReceived: typeof reloadReply === 'string',
+    }));
+    return null;
+  }
+
+  // RELOADING confirms that ClamD accepted the request, not that the new
+  // engine is already active. Poll VERSION and permit scanning only after
+  // the daemon reports a database timestamp within the freshness window.
+  const reloadDeadline = Date.now() + reloadTimeoutMs;
+  while (Date.now() < reloadDeadline) {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const remainingMs = reloadDeadline - Date.now();
+    if (remainingMs <= 0) break;
+    versionReply = await clamdCommand('zVERSION\0', port, Math.min(timeoutMs, 3000, remainingMs));
+    if (databaseIsFresh(versionReply)) {
+      lastLoggedFreshDatabaseVersion = versionReply;
+      console.info(JSON.stringify({
+        component: 'clamav-gateway',
+        event: 'clamd_database_reload_succeeded',
+        versionReply,
+      }));
+      return versionReply;
+    }
+  }
+
+  console.error(JSON.stringify({
+    component: 'clamav-gateway',
+    event: 'clamd_database_reload_did_not_refresh',
+    versionReply: typeof versionReply === 'string' ? versionReply : null,
+    responseReceived: typeof versionReply === 'string',
+  }));
+  return null;
+}
+async function scanWithClamd(bytes, port, timeoutMs = 20_000, reloadTimeoutMs = 30_000) {
+  const version = await getFreshDatabaseVersion(port, timeoutMs, reloadTimeoutMs);
+  if (!version) return 'unavailable';
 
   return new Promise((resolve) => {
     let settled = false;
     let received = Buffer.alloc(0);
     const socket = createConnection({ host: CLAMD_HOST, port });
 
-    const timer = setTimeout(() => finish('unavailable'), timeoutMs);
+    const timer = setTimeout(() => {
+      console.error(JSON.stringify({
+        component: 'clamav-gateway',
+        event: 'clamd_instream_timeout',
+      }));
+      finish('unavailable');
+    }, timeoutMs);
 
     function finish(result) {
       if (settled) return;
@@ -85,8 +174,23 @@ async function scanWithClamd(bytes, port, timeoutMs = 35_000) {
       resolve(result);
     }
 
-    socket.once('error', () => finish('unavailable'));
-    socket.once('close', () => finish('unavailable'));
+    socket.once('error', (error) => {
+      console.error(JSON.stringify({
+        component: 'clamav-gateway',
+        event: 'clamd_instream_socket_error',
+        code: error.code || null,
+      }));
+      finish('unavailable');
+    });
+    socket.once('close', () => {
+      if (!settled) {
+        console.error(JSON.stringify({
+          component: 'clamav-gateway',
+          event: 'clamd_instream_closed_without_reply',
+        }));
+        finish('unavailable');
+      }
+    });
     socket.once('connect', () => {
       const prefix = Buffer.from('zINSTREAM\0');
       const frame = Buffer.alloc(4);
@@ -113,6 +217,11 @@ async function scanWithClamd(bytes, port, timeoutMs = 35_000) {
       const reply = received.subarray(0, terminator).toString('utf8');
       if (reply === 'stream: OK') return finish('clean');
       if (/^stream: .+ FOUND$/.test(reply)) return finish('infected');
+      console.error(JSON.stringify({
+        component: 'clamav-gateway',
+        event: 'clamd_instream_unexpected_reply',
+        reply,
+      }));
       finish('unavailable');
     });
   });
@@ -138,7 +247,8 @@ async function readExactBody(request, expectedLength) {
 export function createGatewayServer({
   token = process.env.SCANNER_SHARED_TOKEN,
   clamavPort = Number(process.env.CLAMAV_PORT || '3310'),
-  timeoutMs = 35_000,
+  timeoutMs = 20_000,
+  reloadTimeoutMs = Number(process.env.CLAMD_RELOAD_TIMEOUT_MS || '30000'),
 } = {}) {
   const tokenBytes = Buffer.from(typeof token === 'string' ? token : '', 'utf8');
   if (tokenBytes.byteLength < 32 || tokenBytes.byteLength > 256) {
@@ -147,17 +257,20 @@ export function createGatewayServer({
   if (!Number.isInteger(clamavPort) || clamavPort < 1 || clamavPort > 65535) {
     throw new Error('CLAMAV_PORT is invalid');
   }
+  if (!Number.isInteger(reloadTimeoutMs) || reloadTimeoutMs < 1000 || reloadTimeoutMs > 30_000) {
+    throw new Error('reloadTimeoutMs must be an integer between 1000 and 30000');
+  }
 
   let scanInProgress = false;
 
   const server = createServer(async (request, response) => {
     const pathname = new URL(request.url || '/', 'http://localhost').pathname;
 
-    if (request.method === 'GET' && pathname === '/startupz') {
+    if (request.method === 'GET' && pathname === '/startup') {
       return sendJson(response, 200, { status: 'started' });
     }
 
-    if (request.method === 'GET' && pathname === '/healthz') {
+    if (request.method === 'GET' && pathname === '/health') {
       const healthy = await pingClamd(clamavPort);
       return sendJson(response, healthy ? 200 : 503, { status: healthy ? 'ok' : 'unavailable' });
     }
@@ -215,7 +328,7 @@ export function createGatewayServer({
     scanInProgress = true;
     try {
       const bytes = await readExactBody(request, expectedLength);
-      const result = await scanWithClamd(bytes, clamavPort, timeoutMs);
+      const result = await scanWithClamd(bytes, clamavPort, timeoutMs, reloadTimeoutMs);
       if (result === 'clean' || result === 'infected') {
         return sendJson(response, 200, { result });
       }
