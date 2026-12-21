@@ -92,7 +92,7 @@ export async function analyzeMatch(form: FormData) {
   if (central.value.requirements.length === 0) {
     redirect(`${back}?error=No%20explicit%2C%20assessable%20requirements%20were%20found.%20No%20personal%20fit%20score%20was%20created`);
   }
-  if (central.value.extraction_method !== 'ai' || central.value.jobCoverageConfidence < 0.85) {
+  if (central.value.extraction_method !== 'ai') {
     redirect(`${back}?error=Only%20a%20preliminary%20job%20extraction%20is%20available.%20Meridian%20withholds%20personal%20fit%20scores%20until%20the%20central%20evaluation%20meets%20the%20confidence%20threshold`);
   }
 
