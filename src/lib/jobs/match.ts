@@ -837,6 +837,8 @@ interface EvidenceItem {
   origin: string;
   statement: string;
   entryId?: string;
+  /** Exact normalized role title for narrowly scoped experience evidence. */
+  roleTitle?: string;
 }
 
 export interface CandidateEvidence {
@@ -907,6 +909,7 @@ export function buildCandidateEvidence(input: BuildCandidateEvidenceInput): Cand
         origin: 'career_entries',
         statement: `I worked as ${roleTitle}.`,
         entryId,
+        roleTitle,
       });
     }
 
@@ -963,10 +966,18 @@ type AttributeFamily = 'certification' | 'experience' | 'proficiency' | 'educati
 function itemsForClaimFamily(
   evidence: CandidateEvidence,
   claimFamily: AttributeFamily | null,
+  requiredTokens?: readonly string[],
 ): EvidenceItem[] {
-  return allItems(evidence).filter(
-    (item) => item.field !== 'experience_title' || claimFamily === 'experience',
-  );
+  const required = new Set((requiredTokens ?? []).map(canonicalToken));
+  return allItems(evidence).filter((item) => {
+    if (item.field !== 'experience_title') return true;
+    if (claimFamily !== 'experience' || !item.roleTitle || required.size === 0) return false;
+    const roleTokens = subjectTokens(item.roleTitle);
+    // A title supports only a role-experience requirement that explicitly
+    // names the complete title; it must not imply a tool/skill experience
+    // claim merely because a technology appears inside the title.
+    return roleTokens.length > 0 && roleTokens.every((token) => required.has(token));
+  });
 }
 
 /** Map a raw token to its attribute family (checking both canonical and raw forms
@@ -1159,7 +1170,7 @@ function findGenuinePositiveItem(
 ): EvidenceItem | null {
   const requiredCanon = required.map(canonicalToken);
   if (requiredCanon.length === 0) return null;
-  for (const item of itemsForClaimFamily(evidence, claimFamily)) {
+  for (const item of itemsForClaimFamily(evidence, claimFamily, required)) {
     for (const clause of splitClauses(item.statement)) {
       for (const p of clausePredicates(clause)) {
         if (!isGenuinePositivePredicate(p, claimFamily, requiredCanon, strict)) continue;
@@ -1187,7 +1198,7 @@ function findGenuinePositiveClause(
 ): string | null {
   const requiredCanon = required.map(canonicalToken);
   if (requiredCanon.length === 0) return null;
-  for (const item of itemsForClaimFamily(evidence, claimFamily)) {
+  for (const item of itemsForClaimFamily(evidence, claimFamily, required)) {
     for (const clause of splitClauses(item.statement)) {
       for (const p of clausePredicates(clause)) {
         if (!isGenuinePositivePredicate(p, claimFamily, requiredCanon, strict)) continue;
@@ -1232,7 +1243,7 @@ function findGroundingItem(
 ): { item: EvidenceItem; alias: boolean } | null {
   const requiredCanon = required.map(canonicalToken);
   if (requiredCanon.length === 0) return null;
-  for (const item of itemsForClaimFamily(evidence, claimFamily)) {
+  for (const item of itemsForClaimFamily(evidence, claimFamily, required)) {
     const clauses = splitClauses(item.statement);
     for (const clause of clauses) {
       // A clause grounds only if it does not negate this subject+family.
