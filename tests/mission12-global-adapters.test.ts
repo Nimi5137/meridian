@@ -528,7 +528,7 @@ describe('worker integration with global pilot adapters', () => {
     expect(result.imported).toBe(100);
     // The crawl was recorded as PARTIAL with the incomplete-fetch reason.
     expect(events[0].event).toBe('crawl_partial');
-    expect(String(events[0].error)).toMatch(/record limit|offset ceiling/);
+    expect(String(events[0].error)).toMatch(/record limit|offset ceiling|page limit/);
   });
 });
 

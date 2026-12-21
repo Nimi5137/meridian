@@ -326,14 +326,13 @@ async function main() {
     ) => fetchFn({ board, company, transport, env });
   };
 
-  // Production enrichment wiring (correction round 4): wire the real
-  // server-side AI adapter when configured; otherwise log an explicit warning
-  // that production enrichment is not wired and continue without enrichment.
+  // Optional per-listing AI enrichment is intentionally disabled when no
+  // extraction provider is configured. This is not an ingestion failure:
+  // deterministic central job intelligence still runs after this pipeline.
   const { enrichment, provider } = buildEnrichmentConfig();
   if (!enrichment) {
-    console.warn(
-      'Mission012: production enrichment is NOT wired (AI provider not configured). ' +
-        'Jobs will be persisted without enrichment until a provider is configured.',
+    console.log(
+      'Mission012: optional AI enrichment is disabled; ingestion continues and deterministic central evaluation remains enabled.',
     );
   } else {
     console.log(`Mission012: enrichment wired with provider ${provider}`);
