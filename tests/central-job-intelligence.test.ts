@@ -100,8 +100,14 @@ describe('central evaluation uses local fallback without provider calls', () => 
     const db = {
       from: () => {
         let operation = 'read';
-        const query: Record<string, (...args: unknown[]) => unknown> & {
-          then?: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) => Promise<unknown>;
+        const query: {
+          select: (...args: unknown[]) => unknown;
+          eq: (...args: unknown[]) => unknown;
+          lt: (...args: unknown[]) => unknown;
+          insert: (...args: unknown[]) => unknown;
+          update: (...args: unknown[]) => unknown;
+          maybeSingle: (...args: unknown[]) => unknown;
+          then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) => Promise<unknown>;
         } = {
           select: () => query,
           eq: () => query,
