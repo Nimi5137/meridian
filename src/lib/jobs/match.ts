@@ -66,10 +66,12 @@ export type QualificationCategory =
 /** Words that denote a certification, licensing or formal qualification. */
 const CERTIFICATION_TERMS = new Set([
   'cert', 'certification', 'certified', 'license', 'licensed', 'credential', 'qualification',
+  // Swedish qualification and licence terms. normalizeToken removes diacritics.
+  'certifikat', 'certifiering', 'korkort', 'legitimation', 'behorighet',
 ]);
 
 /** Hands-on experience / expertise attributes (non-certification). */
-const EXPERIENCE_TERMS = new Set(['experience', 'experienced', 'expert']);
+const EXPERIENCE_TERMS = new Set(['experience', 'experienced', 'expert', 'erfarenhet']);
 
 /** Proficiency is an experience-family attribute but a DISTINCT attribute from
  *  "experience": a proficiency denial must not contradict an experience claim and
@@ -96,6 +98,8 @@ const SKILL_LEVEL_TERMS = new Set(['beginner', 'intermediate', 'advanced', 'expe
 /** Education markers. "degree"/"diploma" route to education, never certification. */
 const EDUCATION_TERMS = new Set([
   'degree', 'diploma', 'bachelor', 'master', 'phd', 'education', 'studied', 'studying',
+  'utbildning', 'utbildningsbakgrund', 'examen', 'gymnasieutbildning',
+  'gymnasieexamen', 'universitetsutbildning', 'yrkesutbildning',
 ]);
 
 /** Experience-family context tokens (used to detect credential-modified contexts). */
@@ -372,14 +376,17 @@ function tokenize(text: string): string[] {
   for (const [contraction, replacement] of Object.entries(CONTRACTION_EXPANSIONS)) {
     expanded = expanded.split(contraction).join(replacement);
   }
-  const matches = expanded.match(/[a-z0-9]+(?:['-][a-z0-9]+)*/g);
+  // Keep accented European words intact (e.g. Swedish "körkort" and "krävs").
+  const matches = expanded.match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu);
   return matches ? matches : [];
 }
 
 function normalizeToken(token: string): string {
   return token
     .toLowerCase()
-    .replace(/^['-]+|['-]+$/g, '')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/^['’-]+|['’-]+$/g, '')
     .replace(/'s$/, '');
 }
 
@@ -2002,9 +2009,9 @@ function computeScoreCap(input: {
 
 /** Regexes detecting mandatory / preferred requirement signals in a sentence. */
 const MANDATORY_SIGNAL_RE =
-  /\b(must have|must be|is required|are required|is mandatory|are mandatory|required|requires|requirement|need to|needs to|need|essential|mandatory|must)\b/;
+  /(?<![\p{L}\p{N}])(?:must have|must be|is required|are required|is mandatory|are mandatory|required|requires|requirement|need to|needs to|need|essential|mandatory|must|krav|krävs|kräver|obligatorisk|obligatoriskt|nödvändig|nödvändigt|måste)(?![\p{L}\p{N}])/iu;
 const PREFERRED_SIGNAL_RE =
-  /\b(is preferred|are preferred|preferred|prefer|nice to have|should|is a plus|are a plus|a plus|plus|beneficial|desirable|helpful|advantage)\b/;
+  /(?<![\p{L}\p{N}])(?:is preferred|are preferred|preferred|prefer|nice to have|should|is a plus|are a plus|a plus|plus|beneficial|desirable|helpful|advantage|meriterande|önskvärt|önskvärd|önskvärda|en fördel|fördel)(?![\p{L}\p{N}])/iu;
 
 /**
  * Phrases removed from a sentence to isolate the qualification, regardless of
@@ -2019,6 +2026,13 @@ const SIGNAL_PHRASES = [
   'essential', 'mandatory', 'must',
   'preferred', 'prefer', 'should', 'a plus', 'plus',
   'beneficial', 'desirable', 'helpful', 'advantage',
+  // Swedish requirement and preference cues. Longer phrases are removed first.
+  'är inte ett krav', 'är inget krav', 'är ej ett krav', 'inte ett krav',
+  'inget krav', 'ej ett krav', 'är ett krav', 'ett krav', 'krav på',
+  'är meriterande', 'är önskvärt', 'är önskvärd', 'är en fördel',
+  'meriterande', 'önskvärt', 'önskvärd', 'önskvärda', 'en fördel', 'fördel',
+  'krävs', 'kräver', 'obligatoriskt', 'obligatorisk', 'nödvändigt', 'nödvändig',
+  'måste', 'krav',
 ].sort((a, b) => b.length - a.length);
 
 /** Leading context/filler removed after signal phrases are stripped. */
@@ -2063,7 +2077,7 @@ function escapeRegex(s: string): string {
 /** Extract years-of-experience / proficiency-level context from a sentence. */
 function extractRequirementContext(sentence: string): string {
   const parts: string[] = [];
-  const years = sentence.match(/\b(\d+)\s*(years?|yrs?)\b/i);
+  const years = sentence.match(/(?<![\p{L}\p{N}])(\d+)\s*(years?|yrs?|år)(?![\p{L}\p{N}])/iu);
   if (years) parts.push(`${years[1]} ${years[2].toLowerCase()}`);
   const level = sentence.match(
     /\b(beginner|intermediate|advanced|expert|proficient|proficiency)\b/i,
@@ -2078,10 +2092,14 @@ function extractRequirementContext(sentence: string): string {
 function isolateQualification(sentence: string): string {
   let text = sentence;
   for (const phrase of SIGNAL_PHRASES) {
-    text = text.replace(new RegExp(`\\b${escapeRegex(phrase)}\\b`, 'gi'), ' ');
+    const phrasePattern = new RegExp(
+      '(?<![\\p{L}\\p{N}])' + escapeRegex(phrase) + '(?![\\p{L}\\p{N}])',
+      'giu',
+    );
+    text = text.replace(phrasePattern, ' ');
   }
   text = text.replace(CONTEXT_PHRASE_RE, ' ');
-  text = text.replace(/\s+/g, ' ').trim();
+  text = text.replace(/^[\s:：\-–—]+/, '').replace(/\s+/g, ' ').trim();
   // Strip leading filler repeatedly: removing context/signal words can expose a
   // new leading filler word (e.g. "of" after "3 years" is removed).
   let prev: string;
@@ -2127,8 +2145,8 @@ export function extractRequirements(description: string): ExtractedRequirement[]
     // Negated requirement ("No prior X required", "not a requirement"): the
     // qualification is explicitly NOT mandatory — do not treat as mandatory.
     const negated =
-      /\b(no|not|without|never)\b/.test(lower) &&
-      /\b(required|require|requirement|must|mandatory|need)\b/.test(lower);
+      /(?<![\p{L}\p{N}])(?:no|not|without|never|inte|ej|inget|ingen|inga)(?![\p{L}\p{N}])/iu.test(lower) &&
+      /(?<![\p{L}\p{N}])(?:required|require|requirement|must|mandatory|need|krav|krävs|kräver|obligatorisk|obligatoriskt|måste)(?![\p{L}\p{N}])/iu.test(lower);
     if (negated && kind === 'mandatory') {
       kind = 'preferred';
       ambiguous = true;
