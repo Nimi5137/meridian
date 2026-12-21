@@ -17,7 +17,7 @@ export type { CentralJobIntelligence };
 
 // Bump this whenever deterministic extraction rules change. Old results are
 // intentionally treated as incomplete so the worker can refresh them safely.
-export const DETERMINISTIC_CENTRAL_INTELLIGENCE_MODEL = 'deterministic-requirements-v3';
+export const DETERMINISTIC_CENTRAL_INTELLIGENCE_MODEL = 'deterministic-requirements-v4';
 
 export type CentralIntelligenceResult =
   | { status: 'ready'; value: CentralJobIntelligence; provider: string; model: string; contentHash: string; cached: boolean; providerCalled: boolean }
