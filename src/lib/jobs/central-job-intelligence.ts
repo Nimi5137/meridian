@@ -15,6 +15,10 @@ import {
 export { centralJobIntelligenceSchema };
 export type { CentralJobIntelligence };
 
+// Bump this whenever deterministic extraction rules change. Old results are
+// intentionally treated as incomplete so the worker can refresh them safely.
+export const DETERMINISTIC_CENTRAL_INTELLIGENCE_MODEL = 'deterministic-requirements-v2';
+
 export type CentralIntelligenceResult =
   | { status: 'ready'; value: CentralJobIntelligence; provider: string; model: string; contentHash: string; cached: boolean; providerCalled: boolean }
   | { status: 'pending' | 'unavailable'; message: string; contentHash: string; providerCalled: false }
@@ -260,7 +264,8 @@ export async function ensureCentralJobIntelligence(db: SupabaseClient, job: {
   if (current && current.quality_ok === true && !current.degraded) {
     const stored = parseStoredIntelligence(current.payload, cleanDescription);
     const reusable = stored && (
-      stored.extraction_method === 'deterministic' ? !aiConfig
+      stored.extraction_method === 'deterministic'
+        ? !aiConfig && current.model === DETERMINISTIC_CENTRAL_INTELLIGENCE_MODEL
         : stored.extraction_method === 'ai' && aiPermitted
     );
     if (stored && reusable) {
@@ -329,7 +334,7 @@ export async function ensureCentralJobIntelligence(db: SupabaseClient, job: {
       ? parseStoredIntelligence(current.payload, cleanDescription)
       : null;
     if (stored && current && (
-      stored.extraction_method === 'deterministic' ||
+      (stored.extraction_method === 'deterministic' && current.model === DETERMINISTIC_CENTRAL_INTELLIGENCE_MODEL) ||
       (stored.extraction_method === 'ai' && aiPermitted)
     )) {
       return {
@@ -357,7 +362,7 @@ export async function ensureCentralJobIntelligence(db: SupabaseClient, job: {
         .from('job_enrichments')
         .update({
           provider: 'meridian',
-          model: 'deterministic-requirements-v1',
+          model: DETERMINISTIC_CENTRAL_INTELLIGENCE_MODEL,
           degraded: false,
           quality_ok: true,
           payload: { central_intelligence: value },
@@ -369,7 +374,7 @@ export async function ensureCentralJobIntelligence(db: SupabaseClient, job: {
         status: 'ready',
         value,
         provider: 'meridian',
-        model: 'deterministic-requirements-v1',
+        model: DETERMINISTIC_CENTRAL_INTELLIGENCE_MODEL,
         contentHash: hash,
         cached: false,
         providerCalled: false,
@@ -472,7 +477,7 @@ export async function readCentralJobIntelligence(db: SupabaseClient, jobIds: str
     const ids = jobIds.slice(offset, offset + batchSize);
     const { data, error } = await db
       .from('job_enrichments')
-      .select('job_id,content_hash,quality_ok,degraded,payload,enriched_at')
+      .select('job_id,content_hash,model,quality_ok,degraded,payload,enriched_at')
       .in('job_id', ids)
       .eq('quality_ok', true)
       .eq('degraded', false)
@@ -485,7 +490,9 @@ export async function readCentralJobIntelligence(db: SupabaseClient, jobIds: str
       const expectedHash = descriptions.get(id);
       if (!expectedHash || row.content_hash !== contentHash(expectedHash.replace(/<[^>]*>/g, ' ').trim())) continue;
       const value = parseStoredIntelligence(row.payload, expectedHash);
-      if (value) best.set(id, value);
+      if (!value) continue;
+      if (value.extraction_method === 'deterministic' && row.model !== DETERMINISTIC_CENTRAL_INTELLIGENCE_MODEL) continue;
+      best.set(id, value);
     }
   }
   return best;
