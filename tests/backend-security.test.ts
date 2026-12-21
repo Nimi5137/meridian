@@ -57,12 +57,12 @@ describe('document claims validation', () => {
     workAuthorizations: ['US', 'HU'],
   };
 
-  it('parses and defaults claim sets', () => {
+  it('parses valid claim sets and fails closed on invalid claim metadata', () => {
     const parsed = parseDocumentClaims({ skills: ['React'] });
     expect(parsed.skills).toEqual(['React']);
     expect(parsed.experience).toEqual([]);
-    expect(parseDocumentClaims(null)).toEqual(EMPTY_CLAIMS);
-    expect(() => parseDocumentClaims('garbage')).toThrow('Document claims are invalid.');
+    expect(() => parseDocumentClaims(null)).toThrow(/claim metadata is invalid/i);
+    expect(() => parseDocumentClaims('garbage')).toThrow(/claim metadata is invalid/i);
   });
 
   it('flags claims not backed by profile evidence', () => {
