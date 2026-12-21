@@ -543,14 +543,12 @@ export function assessEligibility(input: EligibilityInput): EligibilityResult {
       const check = checkExperienceYears(years, profile.experience, now, claimText);
       if (check.state !== 'UNKNOWN') {
         state = check.state;
-        profileFacts.push(check.fact);
-        rationale = check.fact;
       } else if (state === 'SATISFIED') {
         // The engine grounded the qualification, but the duration is unverifiable.
         state = 'UNKNOWN';
-        profileFacts.push(check.fact);
-        rationale = check.fact;
       }
+      profileFacts.push(check.fact);
+      rationale = check.fact;
     }
 
     const lang = requiredLanguage(claimText);
