@@ -38,6 +38,14 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 3
             failureThreshold: 24
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 1
+            successThreshold: 1
         - name: clamav
           image: clamav/clamav:1.4.7
           env:

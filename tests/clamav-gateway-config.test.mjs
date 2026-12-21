@@ -46,6 +46,7 @@ describe('Cloud Run ClamAV deployment configuration', () => {
   it('starts the gateway independently and preserves ClamAV-dependent health checks', () => {
     expect(service).not.toContain('run.googleapis.com/container-dependencies');
     expect(service).toMatch(/name: scanner-gateway[\s\S]*?startupProbe:[\s\S]*?httpGet:[\s\S]*?path: \/startupz/);
+    expect(service).toMatch(/name: scanner-gateway[\s\S]*?readinessProbe:[\s\S]*?httpGet:[\s\S]*?path: \/healthz/);
     expect(gateway).toContain("pathname === '/startupz'");
     expect(gateway).toContain("pathname === '/healthz'");
     expect(gateway).toContain("await pingClamd(clamavPort)");
