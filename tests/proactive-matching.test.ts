@@ -120,6 +120,19 @@ describe('scheduled worker integration', () => {
     expect(worker.match(/runProactiveMatchingIfEnabled\(db\)/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
   });
 
+  it('supports an explicit proactive-matching-only dry-run without ingestion or central re-evaluation', () => {
+    const branch = worker.slice(
+      worker.indexOf("if (process.env.PROACTIVE_MATCHING_ONLY === '1')"),
+      worker.indexOf("const useMission12 = process.env.MISSION12_INGESTION === '1'"),
+    );
+    expect(branch).toContain('if (!flags.enabled || !flags.dryRun)');
+    expect(branch).toContain('await runProactiveMatchingIfEnabled(db)');
+    expect(branch).toContain('skipping ingestion and central job evaluation');
+    expect(branch).not.toContain('runIngestion(db)');
+    expect(branch).not.toContain('runMission12Ingestion(db');
+    expect(branch).not.toContain('evaluateRecentlyDiscoveredJobs(db');
+  });
+
   it('logs eligibility outcome breakdowns instead of calling every assessment a match', () => {
     expect(worker).toContain('${result.assessed} assessed');
     expect(worker).toContain('${result.notQualified} not qualified');
