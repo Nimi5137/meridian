@@ -254,6 +254,141 @@ describe('eligibility: mandatory vs preferred semantics', () => {
 });
 
 describe('eligibility: experience duration from actual dates', () => {
+  it('counts only dated entries relevant to a named experience subject', () => {
+    const profile = profileWith({
+      summary: 'I have Python experience.',
+      experience: [
+        {
+          kind: 'experience',
+          title: 'Retail Associate',
+          organization: 'Shop',
+          start_date: '2016-01-01',
+          end_date: '2023-01-01',
+          description: 'Customer service and inventory.',
+          verified: true,
+        },
+        {
+          kind: 'experience',
+          title: 'Python Developer',
+          organization: 'Studio',
+          start_date: '2024-01-01',
+          end_date: null,
+          description: '',
+          verified: true,
+        },
+      ],
+    });
+    const base = inputFor('A role with an explicit duration.', profile);
+    const result = assessEligibility({
+      ...base,
+      requirements: [{
+        kind: 'mandatory',
+        category: 'experience',
+        text: 'Python Developer experience',
+        quote: 'Python Developer experience',
+        context: '5 years',
+        ambiguous: false,
+      }],
+      centralExtractionConfidence: 0.95,
+    });
+    const requirement = result.requirements.find((item) => item.text === 'Python Developer experience');
+    expect(requirement?.state).toBe('NOT_SATISFIED');
+    expect(requirement?.rationale).toContain('29 months');
+  });
+
+  it('keeps a named experience requirement UNKNOWN when only unrelated employment is dated', () => {
+    const profile = profileWith({
+      summary: 'I have Python experience.',
+      experience: [{
+        kind: 'experience',
+        title: 'Retail Associate',
+        organization: 'Shop',
+        start_date: '2015-01-01',
+        end_date: null,
+        description: 'Customer service and inventory.',
+        verified: true,
+      }],
+    });
+    const base = inputFor('A role with an explicit duration.', profile);
+    const result = assessEligibility({
+      ...base,
+      requirements: [{
+        kind: 'mandatory',
+        category: 'experience',
+        text: 'Python experience',
+        quote: 'Python experience',
+        context: '5 years',
+        ambiguous: false,
+      }],
+      centralExtractionConfidence: 0.95,
+    });
+    const requirement = result.requirements.find((item) => item.text === 'Python experience');
+    expect(requirement?.state).toBe('UNKNOWN');
+    expect(requirement?.rationale).toContain('No dated, candidate-confirmed work entry');
+    expect(result.eligibility).toBe('NEEDS_REVIEW');
+  });
+
+  it('does not infer generic Python duration from a Python Developer title alone', () => {
+    const profile = profileWith({
+      summary: 'I have Python experience.',
+      experience: [{
+        kind: 'experience',
+        title: 'Python Developer',
+        organization: 'Studio',
+        start_date: '2018-01-01',
+        end_date: null,
+        description: '',
+        verified: true,
+      }],
+    });
+    const base = inputFor('A role with an explicit duration.', profile);
+    const result = assessEligibility({
+      ...base,
+      requirements: [{
+        kind: 'mandatory',
+        category: 'experience',
+        text: 'Python experience',
+        quote: 'Python experience',
+        context: '5 years',
+        ambiguous: false,
+      }],
+      centralExtractionConfidence: 0.95,
+    });
+    const requirement = result.requirements.find((item) => item.text === 'Python experience');
+    expect(requirement?.state).toBe('UNKNOWN');
+  });
+
+  it('still uses all dated employment for a genuinely generic experience requirement', () => {
+    const profile = profileWith({
+      experience: [{
+        kind: 'experience',
+        title: 'Retail Associate',
+        organization: 'Shop',
+        start_date: '2018-01-01',
+        end_date: null,
+        description: 'Customer service.',
+        verified: true,
+      }],
+    });
+    const base = inputFor('A role with an explicit duration.', profile);
+    const result = assessEligibility({
+      ...base,
+      requirements: [{
+        kind: 'mandatory',
+        category: 'experience',
+        text: 'Experience',
+        quote: 'Experience',
+        context: '5 years',
+        ambiguous: false,
+      }],
+      centralExtractionConfidence: 0.95,
+    });
+    const requirement = result.requirements.find((item) => item.text === 'Experience');
+    expect(requirement?.state).toBe('SATISFIED');
+    expect(requirement?.rationale).toContain('Candidate-confirmed work history totals');
+  });
+
+  it('requires the stated years and reports actual months', () => {
   it('requires the stated years and reports actual months', () => {
     const profile = profileWith({
       experience: [
