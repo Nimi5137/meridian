@@ -123,3 +123,13 @@ describe('server-owned personal match persistence', () => {
     expect(manual).not.toContain("db.from('job_matches').upsert");
   });
 });
+
+
+describe('proactive matching operational diagnostics', () => {
+  it('logs a safe failure stage without exposing user identifiers or database error details', () => {
+    const source = readFileSync(join(process.cwd(), 'src/lib/jobs/proactive-matching.ts'), 'utf8');
+    expect(source).toContain("let failureStage = 'load_candidate_profile_and_preferences'");
+    expect(source).toContain("failureStage = 'read_central_job_intelligence'");
+    expect(source).toContain("console.error(`Proactive matching failed during ${failureStage}; cursor will be retried.`)");
+  });
+});

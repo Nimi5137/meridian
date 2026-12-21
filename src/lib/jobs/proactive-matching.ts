@@ -114,6 +114,7 @@ export async function runProactiveMatching(
   for (const cursor of claimed) {
     let confirmedEmail: string | undefined;
     let emailLookupComplete = false;
+    let failureStage = 'load_candidate_profile_and_preferences';
     try {
       const [profileResult, entriesResult, sourcesResult, preferenceResult] = await Promise.all([
         db.from('profiles')
@@ -135,6 +136,7 @@ export async function runProactiveMatching(
           .maybeSingle(),
       ]);
 
+      failureStage = 'validate_candidate_profile_and_preferences';
       if (profileResult.error || !profileResult.data || entriesResult.error || sourcesResult.error || preferenceResult.error) {
         throw new Error('Candidate profile or notification preference could not be loaded.');
       }
@@ -163,6 +165,7 @@ export async function runProactiveMatching(
         : String(cursor.last_job_discovered_at ?? new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString());
       const lastJobId = profileChanged ? null : cursor.last_job_id;
 
+      failureStage = 'load_recent_verified_jobs';
       const { data: jobData, error: jobsError } = await db.rpc('get_proactive_matching_jobs', {
         p_since: since,
         p_last_job_id: lastJobId,
@@ -183,6 +186,7 @@ export async function runProactiveMatching(
         continue;
       }
 
+      failureStage = 'build_candidate_evidence';
       const { candidateProfile, candidateEvidence } = buildFeedProfileEvidence(
         profile,
         (sourcesResult.data ?? []) as Array<{ field: string; review_state?: unknown; verification_level?: unknown }>,
@@ -198,6 +202,7 @@ export async function runProactiveMatching(
         }>,
       );
 
+      failureStage = 'read_central_job_intelligence';
       const descriptions = new Map(jobs.map((job) => [job.id, job.description ?? '']));
       const centralByJob = await readCentralJobIntelligence(
         db,
@@ -209,6 +214,7 @@ export async function runProactiveMatching(
       let lastJobIdProcessed = cursor.last_job_id;
       let centralPending = false;
 
+      failureStage = 'assess_verified_jobs';
       for (const job of jobs) {
         const central = centralByJob.get(job.id);
         if (!central) {
@@ -320,6 +326,7 @@ export async function runProactiveMatching(
       }
 
       const advance = !dryRun && !centralPending;
+      failureStage = 'finish_cursor';
       await finishCursor(db, cursor, {
         lastJobAt: advance ? lastJobAt : null,
         lastJobId: advance ? lastJobIdProcessed : null,
@@ -329,6 +336,7 @@ export async function runProactiveMatching(
       });
       summary.processedUsers += 1;
     } catch {
+      console.error(`Proactive matching failed during ${failureStage}; cursor will be retried.`);
       try {
         await finishCursor(db, cursor, {
           lastJobAt: null,
