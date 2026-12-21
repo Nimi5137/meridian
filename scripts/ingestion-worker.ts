@@ -25,7 +25,7 @@ import { runIngestion, runMission12Ingestion } from '../src/lib/jobs/worker';
 import { SupabaseRecordStore, type SupabaseLike } from '../src/lib/jobs/store-supabase';
 import { buildRegistry, globalProviderRegistrations, type SourceRegistration } from '../src/lib/jobs/source-registry';
 import { getAdapter, resolveAdapterFetch } from '../src/lib/jobs/sources';
-import { aiForTask, isAiTaskDisabled, type Adapter, type Task } from '../src/lib/ai/service';
+import { aiForTask, type Adapter, type Task } from '../src/lib/ai/service';
 import { ensureCentralJobIntelligence, readCentralJobIntelligence } from '../src/lib/jobs/central-job-intelligence';
 import { resolveProactiveMatchingFlags, runProactiveMatching } from '../src/lib/jobs/proactive-matching';
 
@@ -64,6 +64,7 @@ export function buildEnrichmentConfig(
 
 /**
  * Central job intelligence is platform-level data, not a per-user analysis.
+ * It uses source-permitted AI when configured and a deterministic fallback otherwise.
  * Evaluate recently discovered listings from the ingestion worker so the
  * first person to open a job does not need to trigger its extraction. The
  * helper caches by (job id, description hash), so repeated scheduled runs and
@@ -73,10 +74,6 @@ export async function evaluateRecentlyDiscoveredJobs(
   db: SupabaseClient,
   options: { limit?: number; concurrency?: number; since?: string; includeAll?: boolean } = {},
 ): Promise<{ checked: number; ready: number; pending: number; failed: number; blocked: number }> {
-  if (isAiTaskDisabled('extraction')) {
-    console.info('Central job evaluation skipped: AI_EXTRACTION_PROVIDER is disabled; no provider calls made.');
-    return { checked: 0, ready: 0, pending: 0, failed: 0, blocked: 0 };
-  }
   const cutoff = options.since ?? (options.includeAll ? null : new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString());
   let jobsQuery = db
     .from('jobs')
@@ -155,11 +152,7 @@ export async function evaluateRecentlyDiscoveredJobs(
     else if (outcome.status === 'unavailable' && /not permitted/i.test(outcome.message)) blocked += 1;
     else failed += 1;
 
-    const actuallyCalledProvider = outcome.status === 'ready'
-      ? !outcome.cached
-      : outcome.status === 'pending'
-        ? false
-        : !(outcome.status === 'unavailable' && /not permitted/i.test(outcome.message));
+    const actuallyCalledProvider = outcome.providerCalled;
     if (actuallyCalledProvider) providerCalls += 1;
 
     if (actuallyCalledProvider && index < pendingJobs.length - 1) {
@@ -167,7 +160,7 @@ export async function evaluateRecentlyDiscoveredJobs(
     }
   }
 
-  console.log(`Central job intelligence pass: ${ready}/${pendingJobs.length} ready, ${pending} pending, ${failed} failed, ${blocked} blocked; ${providerCalls} provider calls.`);
+  console.log(`Central job intelligence pass: ${ready}/${pendingJobs.length} ready, ${pending} pending, ${failed} failed, ${blocked} source-policy blocked; ${providerCalls} AI provider calls.`);
   return { checked: pendingJobs.length, ready, pending, failed, blocked };
 }
 

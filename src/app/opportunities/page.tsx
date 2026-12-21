@@ -185,7 +185,7 @@ function CentralJobTags({ intelligence }: { intelligence: CentralJobIntelligence
     ...intelligence.industry_tags.slice(0, 2),
   ].filter(Boolean);
   return (
-    <div className="feed-ai-tags" aria-label="AI-extracted job attributes">
+    <div className="feed-ai-tags" aria-label="Shared job attributes">
       {tags.map((tag, index) => <span className="feed-ai-tag" key={`${tag}-${index}`}>{tag}</span>)}
       {intelligence.skills.length > 0 && (
         <span className="feed-ai-skills">Skills: {intelligence.skills.slice(0, 5).join(' · ')}</span>
@@ -206,7 +206,7 @@ function FeedScoreBadge({ card }: { card: FeedCard }) {
     );
   }
   if (!card.centralIntelligence) {
-    return <span className="feed-score-chip pending">AI evaluation pending</span>;
+    return <span className="feed-score-chip pending">Job evaluation pending</span>;
   }
   if (card.centralIntelligence.requirements.length === 0) {
     return <span className="feed-score-chip pending">Insufficient job data</span>;
@@ -247,9 +247,9 @@ function FeedCardView({ card }: { card: FeedCard }) {
         <p className="feed-unassessed">
           {card.centralIntelligence
             ? card.centralIntelligence.requirements.length === 0
-              ? 'The central AI evaluation found no assessable requirements, so Meridian will not invent a personal fit score.'
-              : 'The central AI evaluation is not yet sufficiently complete to produce a reliable personal fit score. This stays in All opportunities.'
-            : 'Central AI job evaluation is pending. This opportunity remains visible in All opportunities; no unsupported fit score is shown.'}
+              ? 'The central extraction found no assessable requirements, so Meridian will not invent a personal fit score.'
+              : 'The central extraction is not yet sufficiently complete to produce a reliable personal fit score. This stays in All opportunities.'
+            : 'Central job evaluation is pending. This opportunity remains visible in All opportunities; no unsupported fit score is shown.'}
         </p>
       )}
 
@@ -263,7 +263,9 @@ function FeedCardView({ card }: { card: FeedCard }) {
               : ''}
         </span>
         {card.centralIntelligence && (
-          <span className="feed-discovery">Shared job analysis · {Math.round(card.centralIntelligence.jobCoverageConfidence * 100)}% extraction confidence</span>
+          <span className="feed-discovery">
+            {card.centralIntelligence.extraction_method === 'ai' ? 'AI job analysis' : 'Deterministic preliminary extraction'} · {Math.round(card.centralIntelligence.jobCoverageConfidence * 100)}% extraction confidence
+          </span>
         )}
       </div>
       <div className="feed-card-actions">
@@ -515,13 +517,13 @@ export default async function Opportunities({
         <input name="location" maxLength={100} defaultValue={filters.location} placeholder="Location" aria-label="Location" />
         <input name="company" maxLength={100} defaultValue={filters.company} placeholder="Company" aria-label="Company" />
         <input name="source" maxLength={80} defaultValue={filters.source} placeholder="Job source" aria-label="Job source" />
-        <input name="role" maxLength={120} defaultValue={filters.role} placeholder="AI job family" aria-label="AI job family" />
+        <input name="role" maxLength={120} defaultValue={filters.role} placeholder="Job family" aria-label="Job family" />
         <input name="seniority" maxLength={40} defaultValue={filters.seniority} placeholder="Seniority" aria-label="Seniority" />
         <input name="workplace" maxLength={40} defaultValue={filters.workplace} placeholder="Work arrangement" aria-label="Work arrangement" />
         <input name="employment" maxLength={40} defaultValue={filters.employment} placeholder="Employment type" aria-label="Employment type" />
         <input name="industry" maxLength={80} defaultValue={filters.industry} placeholder="Industry" aria-label="Industry" />
         <input name="skill" maxLength={100} defaultValue={filters.skill} placeholder="Skill or technology" aria-label="Skill or technology" />
-        <select name="requirement_category" defaultValue={filters.requirement_category} aria-label="AI requirement category">
+        <select name="requirement_category" defaultValue={filters.requirement_category} aria-label="Requirement category">
           <option value="">Any requirement category</option>
           <option value="skill">Skills</option>
           <option value="experience">Experience</option>
@@ -538,7 +540,7 @@ export default async function Opportunities({
           <option value="constraint">Other constraints</option>
           <option value="other">Other</option>
         </select>
-        <input name="requirement" maxLength={100} defaultValue={filters.requirement} placeholder="Specific AI-extracted requirement" aria-label="Specific AI-extracted requirement" />
+        <input name="requirement" maxLength={100} defaultValue={filters.requirement} placeholder="Specific requirement" aria-label="Specific requirement" />
         <select name="requirement_kind" defaultValue={filters.requirement_kind} aria-label="Requirement importance">
           <option value="">Mandatory and preferred</option>
           <option value="mandatory">Mandatory requirements</option>
