@@ -44,8 +44,8 @@ describe('central job intelligence page selection', () => {
     expect(selected.map((job) => job.id)).toEqual([
       'old-never-tried',
       'new-never-tried',
-      'old-retry',
       'unknown-date',
+      'old-retry',
     ]);
   });
 
