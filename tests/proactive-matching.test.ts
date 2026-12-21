@@ -141,7 +141,7 @@ describe('proactive matching service-role read grants', () => {
   );
 
   it('grants service role only the SELECT access required for confirmed candidate evidence and preferences', () => {
-    expect(migration).toMatch(/grant select on table public\.profiles, public\.profile_field_sources, public\.career_entries, public\.notification_preferences to service_role/i);
+    expect(migration).toMatch(/grant\s+select\s+on\s+table\s+public\.profiles,\s*public\.profile_field_sources,\s*public\.career_entries,\s*public\.notification_preferences\s+to\s+service_role/i);
     expect(migration).not.toMatch(/grant all|grant .*insert|grant .*update|grant .*delete/i);
   });
 });
