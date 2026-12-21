@@ -40,10 +40,17 @@ ClamAV listens on port 3310 on the instance network interface; this sidecar port
 
 ## After deployment
 
-Get the Cloud Run URL:
+Get the Cloud Run URL. Use `gcloud.cmd` directly so this works even when PowerShell script execution is restricted:
 
 ```powershell
-gcloud run services describe meridian-clamav-gateway --region europe-west1 --format="value(status.url)"
+$GcloudCommand = (Get-Command -Name "gcloud.cmd" -CommandType Application -ErrorAction SilentlyContinue).Source
+if (-not $GcloudCommand) {
+  $GcloudCommand = Join-Path $env:LOCALAPPDATA "Google\Cloud SDK\google-cloud-sdk\bin\gcloud.cmd"
+}
+if (-not (Test-Path -LiteralPath $GcloudCommand -PathType Leaf)) {
+  throw "Google Cloud CLI wrapper gcloud.cmd was not found."
+}
+& $GcloudCommand run services describe meridian-clamav-gateway --project meridian-cv-scanner --region europe-west1 --format="value(status.url)"
 ```
 
 Before connecting Railway, verify the Cloud Run gateway directly. The smoke test sends a small clean sample and the standard EICAR antivirus test string directly to the scanner; it does not upload to Supabase or store any file.
@@ -51,7 +58,14 @@ Before connecting Railway, verify the Cloud Run gateway directly. The smoke test
 In PowerShell, use the token already in your clipboard:
 
 ```powershell
-$env:CV_SCANNER_URL = (gcloud run services describe meridian-clamav-gateway --region europe-west1 --format="value(status.url)").Trim()
+$GcloudCommand = (Get-Command -Name "gcloud.cmd" -CommandType Application -ErrorAction SilentlyContinue).Source
+if (-not $GcloudCommand) {
+  $GcloudCommand = Join-Path $env:LOCALAPPDATA "Google\Cloud SDK\google-cloud-sdk\bin\gcloud.cmd"
+}
+if (-not (Test-Path -LiteralPath $GcloudCommand -PathType Leaf)) {
+  throw "Google Cloud CLI wrapper gcloud.cmd was not found."
+}
+$env:CV_SCANNER_URL = (& $GcloudCommand run services describe meridian-clamav-gateway --project meridian-cv-scanner --region europe-west1 --format="value(status.url)").Trim()
 $env:CV_SCANNER_TOKEN = Get-Clipboard
 node .\scripts\verify-clamav-gateway.mjs
 Remove-Item Env:\CV_SCANNER_TOKEN

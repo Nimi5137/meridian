@@ -63,8 +63,11 @@ describe('Cloud Run ClamAV deployment configuration', () => {
     ]) {
       expect(deployScript).toContain(api);
     }
-    expect(deployScript).toContain('gcloud projects describe $ProjectId');
-    expect(deployScript).toContain('$ProjectNumber');
-    expect(deployScript).toContain('gcloud secrets versions list $SecretName');
+    expect(deployScript).toContain('Get-Command -Name "gcloud.cmd"');
+    expect(deployScript).toContain('Join-Path $env:LOCALAPPDATA "Google\\Cloud SDK\\google-cloud-sdk\\bin\\gcloud.cmd"');
+    expect(deployScript).toContain('& $GcloudCommand projects describe $ProjectId');
+    expect(deployScript).toContain('& $GcloudCommand secrets versions list $SecretName');
+    expect(deployScript).toContain('$PSNativeCommandUseErrorActionPreference = $false');
+    expect(deployScript).not.toMatch(/(?<![&\w])gcloud\s+(?:config|projects|services|secrets|iam|builds|run)\b/);
   });
 });
