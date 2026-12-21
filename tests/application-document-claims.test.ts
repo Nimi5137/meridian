@@ -17,10 +17,11 @@ describe('document claim payload validation', () => {
   });
 
   it('rejects malformed or oversized claim payloads rather than erasing their evidence', () => {
-    expect(() => parseDocumentClaims({ skills: [123] })).toThrow('Document claims are invalid.');
+    expect(() => parseDocumentClaims(null)).toThrow(/claim metadata is invalid/i);
+    expect(() => parseDocumentClaims({ skills: [123] })).toThrow(/claim metadata is invalid/i);
     expect(() => parseDocumentClaims({
       skills: Array.from({ length: 101 }, (_, index) => `Skill ${index}`),
-    })).toThrow('Document claims are invalid.');
+    })).toThrow(/claim metadata is invalid/i);
   });
 });
 
