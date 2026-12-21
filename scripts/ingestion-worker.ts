@@ -64,6 +64,7 @@ export function buildEnrichmentConfig(
 
 /**
  * Central job intelligence is platform-level data, not a per-user analysis.
+ * It uses source-permitted AI when configured and a deterministic fallback otherwise.
  * Evaluate recently discovered listings from the ingestion worker so the
  * first person to open a job does not need to trigger its extraction. The
  * helper caches by (job id, description hash), so repeated scheduled runs and
