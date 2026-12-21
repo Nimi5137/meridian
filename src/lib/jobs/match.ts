@@ -891,7 +891,7 @@ export function buildCandidateEvidence(input: BuildCandidateEvidenceInput): Cand
     const confirmedEntry = entry.review_state === 'accepted'
       && (entry.verification_level === 'user_confirmed'
         || entry.verification_level === 'independently_verified');
-    const roleTitle = title.replace(/[.!?;\\n\\r]+/g, ' ').replace(/\\s+/g, ' ').trim();
+    const roleTitle = title.replace(/[.!?;\n\r]+/g, ' ').replace(/\s+/g, ' ').trim();
 
     // A confirmed work-history title establishes the role held, not the skills
     // associated with that role. Keep it in a dedicated evidence field so
@@ -900,7 +900,7 @@ export function buildCandidateEvidence(input: BuildCandidateEvidenceInput): Cand
       kind === 'experience'
       && confirmedEntry
       && roleTitle
-      && !/\\b(?:not|no|never|without)\\b/i.test(roleTitle)
+      && !/\b(?:not|no|never|without)\b/i.test(roleTitle)
     ) {
       items.push({
         field: 'experience_title',
