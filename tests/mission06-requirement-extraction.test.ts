@@ -254,7 +254,7 @@ describe('Heading-aware requirement extraction', () => {
       item.text === 'kommunicera obehindrat på svenska i tal och skrift' &&
       item.quote === 'Kan kommunicera obehindrat på svenska i tal och skrift',
     )).toBe(true);
-    expect(requirements.some((item) => item.quote === 'Har datorvana')).toBe(true);
+    expect(requirements.some((item) => item.quote === 'Har datorvana.')).toBe(true);
     expect(requirements.some((item) => item.quote.includes('Som person'))).toBe(false);
     expect(requirements.some((item) => item.quote.includes('Om tjänsten'))).toBe(false);
   });
