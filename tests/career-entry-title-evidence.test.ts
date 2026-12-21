@@ -27,6 +27,29 @@ describe('confirmed career-entry title evidence', () => {
     expect(result.assessment).toBe('supported');
   });
 
+  it('does not infer generic tool experience from a role title that only contains the tool name', () => {
+    const evidence = buildCandidateEvidence({
+      profile: { summary: '', skills: '' },
+      careerEntries: [{
+        kind: 'experience',
+        title: 'Python Developer',
+        description: '',
+        review_state: 'accepted',
+        verification_level: 'user_confirmed',
+      }],
+    });
+
+    const result = assessRequirement({
+      kind: 'mandatory',
+      category: 'experience',
+      text: 'Python experience',
+      quote: 'Python experience',
+      ambiguous: false,
+    }, evidence);
+
+    expect(result.assessment).toBe('unverified');
+  });
+
   it('does not turn a role title into proof of an associated standalone skill', () => {
     const evidence = buildCandidateEvidence({
       profile: { summary: '', skills: '' },
