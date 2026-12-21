@@ -28,6 +28,7 @@ import { getAdapter, resolveAdapterFetch } from '../src/lib/jobs/sources';
 import { aiForTask, type Adapter, type Task } from '../src/lib/ai/service';
 import { ensureCentralJobIntelligence, readCentralJobIntelligence } from '../src/lib/jobs/central-job-intelligence';
 import { resolveProactiveMatchingFlags, runProactiveMatching } from '../src/lib/jobs/proactive-matching';
+import { resolveCentralJobIntelligenceBatchLimit } from '../src/lib/jobs/central-job-intelligence-batch';
 
 /**
  * CORRECTION ROUND 4 — production enrichment wiring.
@@ -113,7 +114,11 @@ export async function evaluateRecentlyDiscoveredJobs(
     if (!latestAttempt.has(id)) latestAttempt.set(id, new Date(String(row.enriched_at)).getTime());
   }
 
-  const batchLimit = Math.max(1, Math.min(options.limit ?? 15, 50));
+  // Use the full local batch when extraction AI is not configured. Keep the
+  // smaller batch whenever a provider exists because provider calls are serialized
+  // and deliberately throttled below.
+  const extractionProviderConfigured = buildEnrichmentConfig().enrichment !== undefined;
+  const batchLimit = resolveCentralJobIntelligenceBatchLimit(extractionProviderConfigured, options.limit);
   const pendingJobs = jobs
     .filter((job) => {
       const id = String(job.id);
@@ -192,8 +197,6 @@ async function main() {
   if (process.env.CENTRAL_AI_ONLY === '1') {
     const central = await evaluateRecentlyDiscoveredJobs(db, {
       includeAll: process.env.CENTRAL_AI_EVALUATE_ALL === '1',
-      concurrency: 1,
-      limit: 15,
     });
     console.log(`Central job intelligence: ${central.ready}/${central.checked} ready, ${central.pending} pending, ${central.failed} failed, ${central.blocked} source-policy blocked`);
     await runProactiveMatchingIfEnabled(db);
