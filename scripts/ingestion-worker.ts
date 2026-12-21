@@ -184,7 +184,7 @@ async function runProactiveMatchingIfEnabled(db: SupabaseClient) {
     limitJobsPerUser: 100,
   });
   console.log(
-    `Proactive matching ${flags.dryRun ? 'DRY RUN' : 'LIVE'}: ${result.claimed} claimed, ${result.assessed} assessed (${result.qualified} qualified, ${result.notQualified} not qualified, ${result.needsReview} needs review), ${result.lowExtractionConfidence} low-confidence extraction, ${result.noExtractedRequirements} without extracted requirements, ${result.assessmentsWithUnknownMandatory} with unknown mandatory evidence, ${result.assessmentsWithUnsatisfiedMandatory} with unsatisfied mandatory evidence, ${flags.dryRun ? result.wouldNotify : result.notified} ${flags.dryRun ? 'would notify' : 'notified'}, ${result.failed} failed.`,
+    `Proactive matching ${flags.dryRun ? 'DRY RUN' : 'LIVE'}: ${result.claimed} claimed, ${result.assessed} assessed (${result.qualified} qualified, ${result.notQualified} not qualified, ${result.needsReview} needs review), ${result.lowExtractionConfidence} low-confidence extraction, ${result.noExtractedRequirements} without extracted requirements, ${result.assessmentsWithUnknownMandatory} with unknown mandatory evidence, ${result.assessmentsWithUnassessedMandatory} with unassessed mandatory extraction, ${result.assessmentsWithUnsatisfiedMandatory} with unsatisfied mandatory evidence, ${flags.dryRun ? result.wouldNotify : result.notified} ${flags.dryRun ? 'would notify' : 'notified'}, ${result.failed} failed.`,
   );
 }
 
