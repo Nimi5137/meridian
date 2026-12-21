@@ -207,7 +207,7 @@ export function buildDeterministicCentralJobIntelligence(description: string): C
     seniority: 'unknown',
     workplace_arrangement: 'unknown',
     employment_type: 'unknown',
-    skills: [...new Set(requirements.filter((item) => item.category === 'skill').map((item) => item.text))].slice(0, 15),
+    skills: [...new Set(requirements.filter((item) => item.category === 'skill').map((item) => item.text.slice(0, 120)))].slice(0, 15),
     requirements,
     jobCoverageConfidence: confidence,
   });
