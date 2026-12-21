@@ -195,6 +195,19 @@ async function main() {
   if (!url || !key) throw new Error('Missing server-side Supabase configuration');
   const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 
+  // A targeted proactive-matching dry-run avoids claiming an ingestion task or
+  // re-evaluating the central catalogue. It is intentionally unavailable in
+  // live mode: production matching must use the regular scheduled pipeline.
+  if (process.env.PROACTIVE_MATCHING_ONLY === '1') {
+    const flags = resolveProactiveMatchingFlags(process.env);
+    if (!flags.enabled || !flags.dryRun) {
+      throw new Error('PROACTIVE_MATCHING_ONLY requires proactive matching enabled in dry-run mode');
+    }
+    console.log('Proactive matching-only DRY RUN: skipping ingestion and central job evaluation.');
+    await runProactiveMatchingIfEnabled(db);
+    return;
+  }
+
   const useMission12 = process.env.MISSION12_INGESTION === '1';
 
   // A dedicated scheduled service can run central job extraction without
