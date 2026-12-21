@@ -77,7 +77,8 @@ describe('deterministic central job intelligence fallback', () => {
     );
 
     expect(value.requirements[0]?.text.length).toBeGreaterThan(120);
-    expect(value.requirements[0]?.quote).toContain(longSkill);
+    expect(value.requirements[0]?.quote).toStartWith('Must have specialty0');
+    expect(value.requirements[0]?.quote.length).toBeLessThanOrEqual(200);
     expect(value.skills).toHaveLength(1);
     expect(value.skills[0].length).toBeLessThanOrEqual(120);
   });
