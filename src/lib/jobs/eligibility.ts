@@ -204,8 +204,8 @@ function normalizedWords(value: string): Set<string> {
   const normalized = value
     .toLowerCase()
     .normalize('NFD')
-    .replace(/\\p{M}/gu, '');
-  return new Set(normalized.match(/[\\p{L}\\p{N}]+/gu) ?? []);
+    .replace(/\p{M}/gu, '');
+  return new Set(normalized.match(/[\p{L}\p{N}]+/gu) ?? []);
 }
 
 /**
