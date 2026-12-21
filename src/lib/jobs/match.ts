@@ -2290,6 +2290,11 @@ export function extractRequirements(description: string): ExtractedRequirement[]
   const sentences = splitSentences(description.replace(/<[^>]*>/g, ' '));
   for (const sentence of sentences) {
     const lower = sentence.toLowerCase();
+    // Employer-offer sections are not candidate requirements. This guard also
+    // prevents words such as "plus" in salary/benefit copy from being read as
+    // preferred qualification signals.
+    if (HEADING_NON_QUALIFICATION_START_RE.test(lower)) continue;
+
     const hasMandatory = MANDATORY_SIGNAL_RE.test(lower);
     const hasPreferred = PREFERRED_SIGNAL_RE.test(lower);
     if (!hasMandatory && !hasPreferred) continue;
