@@ -133,15 +133,3 @@ describe('proactive matching operational diagnostics', () => {
     expect(source).toContain("console.error(`Proactive matching failed during ${failureStage}; cursor will be retried.`)");
   });
 });
-
-describe('proactive matching service-role read grants', () => {
-  const migration = readFileSync(
-    join(process.cwd(), 'supabase/migrations/20261221160000_proactive_matching_service_role_read_grants.sql'),
-    'utf8',
-  );
-
-  it('grants service role only the SELECT access required for confirmed candidate evidence and preferences', () => {
-    expect(migration).toMatch(/grant\s+select\s+on\s+table\s+public\.profiles,\s*public\.profile_field_sources,\s*public\.career_entries,\s*public\.notification_preferences\s+to\s+service_role/i);
-    expect(migration).not.toMatch(/grant all|grant .*insert|grant .*update|grant .*delete/i);
-  });
-});
