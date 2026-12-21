@@ -250,14 +250,14 @@ describe('central evaluation uses local fallback without provider calls', () => 
 });
 
 describe('deterministic central intelligence cache versioning', () => {
-  it('does not count v2 deterministic rows as completed after the rule set is upgraded', async () => {
-    expect(DETERMINISTIC_CENTRAL_INTELLIGENCE_MODEL).toBe('deterministic-requirements-v3');
+  it('does not count v3 deterministic rows as completed after the rule set is upgraded', async () => {
+    expect(DETERMINISTIC_CENTRAL_INTELLIGENCE_MODEL).toBe('deterministic-requirements-v4');
     const jobId = '00000000-0000-4000-8000-000000000099';
     const description = 'Must have AWS experience. The role supports a product team.';
     const row: Record<string, unknown> = {
       job_id: jobId,
       content_hash: contentHash(description),
-      model: 'deterministic-requirements-v2',
+      model: 'deterministic-requirements-v3',
       quality_ok: true,
       degraded: false,
       payload: { central_intelligence: buildDeterministicCentralJobIntelligence(description) },
