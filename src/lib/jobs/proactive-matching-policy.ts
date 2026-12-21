@@ -25,6 +25,46 @@ export interface ProactiveEligibilityResult {
   extractionComplete: boolean;
 }
 
+export interface ProactiveAssessmentDiagnosticsInput {
+  eligibility: 'QUALIFIED' | 'NOT_QUALIFIED' | 'NEEDS_REVIEW';
+  extractionConfidence: number;
+  extractionComplete: boolean;
+  requirementCount: number;
+  mandatoryStates: readonly string[];
+}
+
+export interface ProactiveAssessmentDiagnostics {
+  qualified: boolean;
+  notQualified: boolean;
+  needsReview: boolean;
+  lowExtractionConfidence: boolean;
+  incompleteExtraction: boolean;
+  noExtractedRequirements: boolean;
+  hasUnknownMandatory: boolean;
+  hasUnsatisfiedMandatory: boolean;
+}
+
+/** Classify one assessment for privacy-safe aggregate worker diagnostics. */
+export function summarizeProactiveAssessment(
+  input: ProactiveAssessmentDiagnosticsInput,
+): ProactiveAssessmentDiagnostics {
+  return {
+    qualified: input.eligibility === 'QUALIFIED',
+    notQualified: input.eligibility === 'NOT_QUALIFIED',
+    needsReview: input.eligibility === 'NEEDS_REVIEW',
+    lowExtractionConfidence: !Number.isFinite(input.extractionConfidence)
+      || input.extractionConfidence < 0.75,
+    incompleteExtraction: !input.extractionComplete,
+    noExtractedRequirements: input.requirementCount === 0,
+    hasUnknownMandatory: input.mandatoryStates.some(
+      (state) => state === 'UNKNOWN' || state === 'UNASSESSED',
+    ),
+    hasUnsatisfiedMandatory: input.mandatoryStates.some(
+      (state) => state === 'NOT_SATISFIED' || state === 'CONFLICTED',
+    ),
+  };
+}
+
 /** Only high-confidence, fully assessed qualified opportunities trigger alerts. */
 export function shouldNotifyForProactiveMatch(
   result: ProactiveEligibilityResult,

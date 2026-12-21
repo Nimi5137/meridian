@@ -38,8 +38,17 @@ export interface ProactiveMatchingOptions {
 export interface ProactiveMatchingSummary {
   claimed: number;
   processedUsers: number;
+  /** Number of valid candidate/job assessments completed (legacy matched alias retained). */
+  assessed: number;
   matched: number;
   qualified: number;
+  notQualified: number;
+  needsReview: number;
+  lowExtractionConfidence: number;
+  incompleteExtraction: number;
+  noExtractedRequirements: number;
+  assessmentsWithUnknownMandatory: number;
+  assessmentsWithUnsatisfiedMandatory: number;
   notified: number;
   wouldNotify: number;
   skipped: number;
@@ -47,7 +56,12 @@ export interface ProactiveMatchingSummary {
   dryRun: boolean;
 }
 
-import { resolveProactiveMatchingFlags, shouldNotifyForProactiveMatch, hasMatchAlertOptIn } from './proactive-matching-policy';
+import {
+  resolveProactiveMatchingFlags,
+  shouldNotifyForProactiveMatch,
+  hasMatchAlertOptIn,
+  summarizeProactiveAssessment,
+} from './proactive-matching-policy';
 import { getConfirmedNotificationEmail } from './proactive-notification-email';
 export { resolveProactiveMatchingFlags, shouldNotifyForProactiveMatch } from './proactive-matching-policy';
 async function finishCursor(
@@ -90,8 +104,16 @@ export async function runProactiveMatching(
   const summary: ProactiveMatchingSummary = {
     claimed: 0,
     processedUsers: 0,
+    assessed: 0,
     matched: 0,
     qualified: 0,
+    notQualified: 0,
+    needsReview: 0,
+    lowExtractionConfidence: 0,
+    incompleteExtraction: 0,
+    noExtractedRequirements: 0,
+    assessmentsWithUnknownMandatory: 0,
+    assessmentsWithUnsatisfiedMandatory: 0,
     notified: 0,
     wouldNotify: 0,
     skipped: 0,
@@ -294,8 +316,25 @@ export async function runProactiveMatching(
           if (error) throw new Error('Deterministic job match could not be saved.');
         }
 
+        const assessmentDiagnostics = summarizeProactiveAssessment({
+          eligibility: eligibility.eligibility,
+          extractionConfidence: central.jobCoverageConfidence,
+          extractionComplete: eligibility.extractionComplete,
+          requirementCount: central.requirements.length,
+          mandatoryStates: eligibility.requirements
+            .filter((requirement) => requirement.kind !== 'preferred')
+            .map((requirement) => requirement.state),
+        });
+        summary.assessed += 1;
         summary.matched += 1;
-        if (eligibility.eligibility === 'QUALIFIED') summary.qualified += 1;
+        if (assessmentDiagnostics.qualified) summary.qualified += 1;
+        if (assessmentDiagnostics.notQualified) summary.notQualified += 1;
+        if (assessmentDiagnostics.needsReview) summary.needsReview += 1;
+        if (assessmentDiagnostics.lowExtractionConfidence) summary.lowExtractionConfidence += 1;
+        if (assessmentDiagnostics.incompleteExtraction) summary.incompleteExtraction += 1;
+        if (assessmentDiagnostics.noExtractedRequirements) summary.noExtractedRequirements += 1;
+        if (assessmentDiagnostics.hasUnknownMandatory) summary.assessmentsWithUnknownMandatory += 1;
+        if (assessmentDiagnostics.hasUnsatisfiedMandatory) summary.assessmentsWithUnsatisfiedMandatory += 1;
 
         if (
           shouldNotifyForProactiveMatch(eligibility, minimumFitScore, minimumConfidence)

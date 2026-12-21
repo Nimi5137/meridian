@@ -5,7 +5,57 @@ import {
   hasMatchAlertOptIn,
   resolveProactiveMatchingFlags,
   shouldNotifyForProactiveMatch,
+  summarizeProactiveAssessment,
 } from '../src/lib/jobs/proactive-matching-policy';
+
+describe('proactive matching assessment diagnostics', () => {
+  it('distinguishes qualified, not-qualified, and needs-review outcomes', () => {
+    const base = {
+      extractionConfidence: 0.9,
+      extractionComplete: true,
+      requirementCount: 4,
+      mandatoryStates: ['SATISFIED'],
+    };
+    expect(summarizeProactiveAssessment({ ...base, eligibility: 'QUALIFIED' })).toMatchObject({
+      qualified: true, notQualified: false, needsReview: false,
+    });
+    expect(summarizeProactiveAssessment({ ...base, eligibility: 'NOT_QUALIFIED' })).toMatchObject({
+      qualified: false, notQualified: true, needsReview: false,
+    });
+    expect(summarizeProactiveAssessment({ ...base, eligibility: 'NEEDS_REVIEW' })).toMatchObject({
+      qualified: false, notQualified: false, needsReview: true,
+    });
+  });
+
+  it('reports low confidence, missing requirements, and unresolved mandatory evidence', () => {
+    expect(summarizeProactiveAssessment({
+      eligibility: 'NEEDS_REVIEW',
+      extractionConfidence: 0.65,
+      extractionComplete: false,
+      requirementCount: 0,
+      mandatoryStates: ['UNKNOWN', 'UNASSESSED', 'NOT_SATISFIED'],
+    })).toEqual({
+      qualified: false,
+      notQualified: false,
+      needsReview: true,
+      lowExtractionConfidence: true,
+      incompleteExtraction: true,
+      noExtractedRequirements: true,
+      hasUnknownMandatory: true,
+      hasUnsatisfiedMandatory: true,
+    });
+  });
+
+  it('treats a non-finite extraction confidence as low confidence', () => {
+    expect(summarizeProactiveAssessment({
+      eligibility: 'NEEDS_REVIEW',
+      extractionConfidence: Number.NaN,
+      extractionComplete: false,
+      requirementCount: 2,
+      mandatoryStates: [],
+    }).lowExtractionConfidence).toBe(true);
+  });
+});
 
 describe('proactive matching launch controls', () => {
   it('is disabled by default and remains in dry-run mode', () => {
@@ -67,6 +117,14 @@ describe('scheduled worker integration', () => {
     expect(worker).toContain('if (!flags.enabled) return');
     expect(worker).toContain('dryRun: flags.dryRun');
     expect(worker.match(/runProactiveMatchingIfEnabled\(db\)/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+  });
+
+  it('logs eligibility outcome breakdowns instead of calling every assessment a match', () => {
+    expect(worker).toContain('${result.assessed} assessed');
+    expect(worker).toContain('${result.notQualified} not qualified');
+    expect(worker).toContain('${result.needsReview} needs review');
+    expect(worker).toContain('${result.lowExtractionConfidence} low-confidence extraction');
+    expect(worker).not.toContain('${result.matched} matched');
   });
 });
 
