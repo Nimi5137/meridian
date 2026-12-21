@@ -98,7 +98,7 @@ export async function evaluateRecentlyDiscoveredJobs(
       .eq('active', true);
     if (cutoff) jobsQuery = jobsQuery.gte('discovered_at', cutoff);
     const { data, error } = await jobsQuery
-      .order('discovered_at', { ascending: true, nullsFirst: true })
+      .order('discovered_at', { ascending: true, nullsFirst: false })
       .order('id', { ascending: true })
       .range(offset, offset + pageSize - 1);
 

@@ -36,10 +36,10 @@ export function selectPendingCentralJobs<T extends CentralJobCandidate>(
       if (aAttempt === undefined && bAttempt !== undefined) return -1;
       if (aAttempt !== undefined && bAttempt === undefined) return 1;
       if (aAttempt !== undefined && bAttempt !== undefined && aAttempt !== bAttempt) return aAttempt - bAttempt;
-      const aDate = new Date(String(a.discovered_at ?? 0)).getTime();
-      const bDate = new Date(String(b.discovered_at ?? 0)).getTime();
-      const safeA = Number.isFinite(aDate) ? aDate : 0;
-      const safeB = Number.isFinite(bDate) ? bDate : 0;
+      const aDate = a.discovered_at == null ? Number.POSITIVE_INFINITY : new Date(String(a.discovered_at)).getTime();
+      const bDate = b.discovered_at == null ? Number.POSITIVE_INFINITY : new Date(String(b.discovered_at)).getTime();
+      const safeA = Number.isFinite(aDate) ? aDate : Number.POSITIVE_INFINITY;
+      const safeB = Number.isFinite(bDate) ? bDate : Number.POSITIVE_INFINITY;
       return safeA - safeB || String(a.id).localeCompare(String(b.id));
     })
     .slice(0, Math.max(0, limit));

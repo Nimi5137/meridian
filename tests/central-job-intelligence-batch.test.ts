@@ -31,6 +31,7 @@ describe('central job intelligence page selection', () => {
     { id: 'old-never-tried', description: 'C'.repeat(50), discovered_at: '2026-02-01T00:00:00Z' },
     { id: 'completed', description: 'D'.repeat(50), discovered_at: '2026-03-01T00:00:00Z' },
     { id: 'short-description', description: 'Too short', discovered_at: '2025-01-01T00:00:00Z' },
+    { id: 'unknown-date', description: 'E'.repeat(50), discovered_at: null },
   ];
 
   it('excludes completed and low-signal jobs, prioritizes never-attempted work, then retries oldest attempts', () => {
@@ -44,6 +45,7 @@ describe('central job intelligence page selection', () => {
       'old-never-tried',
       'new-never-tried',
       'old-retry',
+      'unknown-date',
     ]);
   });
 
