@@ -193,9 +193,26 @@ describe('authenticated Cloud Run ClamAV gateway', () => {
     expect(await unknown.json()).toEqual({ result: 'unavailable' });
   });
 
-  it('returns unavailable when the daemon cannot be reached', async () => {
+  it('starts the gateway independently but fails health and scans closed until ClamAV is reachable', async () => {
     const baseUrl = await startGateway(1);
+
+    const startup = await fetch(baseUrl + '/startupz');
+    expect(startup.status).toBe(200);
+    expect(await startup.json()).toEqual({ status: 'started' });
+
     const health = await fetch(baseUrl + '/healthz');
     expect(health.status).toBe(503);
+    expect(await health.json()).toEqual({ status: 'unavailable' });
+
+    const scan = await fetch(baseUrl + '/v1/scan', {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + TOKEN,
+        'content-type': 'application/octet-stream',
+      },
+      body: Buffer.from('synthetic unavailable-daemon test'),
+    });
+    expect(scan.status).toBe(503);
+    expect(await scan.json()).toEqual({ result: 'unavailable' });
   });
 });
