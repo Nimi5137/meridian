@@ -17,7 +17,8 @@ describe('Cloud Run ClamAV deployment configuration', () => {
     const sidecar = service.split('        - name: clamav\n')[1];
     expect(sidecar).toBeTruthy();
     expect(sidecar).not.toMatch(/^\s+ports:/m);
-    expect(sidecar).toMatch(/startupProbe:[\s\S]*?tcpSocket:[\s\S]*?port: 3310/);
+    // Do not bind the sidecar's image initialization to Cloud Run's 600-second startup-probe ceiling.
+    expect(sidecar).not.toMatch(/startupProbe:/);
     expect(sidecar).not.toMatch(/livenessProbe:/);
   });
 
@@ -42,11 +43,14 @@ describe('Cloud Run ClamAV deployment configuration', () => {
     expect(service).toMatch(/timeoutSeconds: 60/);
   });
 
-  it('starts the ClamAV sidecar before the scanner gateway', () => {
-    expect(service).toContain('run.googleapis.com/container-dependencies: \'{"scanner-gateway":["clamav"]}\'');
-    expect(service).toMatch(/name: clamav[\s\S]*?startupProbe:[\s\S]*?tcpSocket:[\s\S]*?port: 3310/);
-    expect(service).toMatch(/name: clamav[\s\S]*?failureThreshold: 60/);
-    expect(service).toMatch(/name: scanner-gateway[\s\S]*?startupProbe:[\s\S]*?httpGet:[\s\S]*?path: \/healthz/);
+  it('starts the gateway independently and preserves ClamAV-dependent health checks', () => {
+    expect(service).not.toContain('run.googleapis.com/container-dependencies');
+    expect(service).toMatch(/name: scanner-gateway[\s\S]*?startupProbe:[\s\S]*?httpGet:[\s\S]*?path: \/startupz/);
+    expect(service).toMatch(/name: scanner-gateway[\s\S]*?readinessProbe:[\s\S]*?httpGet:[\s\S]*?path: \/healthz/);
+    expect(gateway).toContain("pathname === '/startupz'");
+    expect(gateway).toContain("pathname === '/healthz'");
+    expect(gateway).toContain("await pingClamd(clamavPort)");
+    expect(gateway).toContain("await clamdCommand('zVERSION\\0'");
   });
 
   it('enables the required APIs before attempting deployment', () => {
