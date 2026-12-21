@@ -3,6 +3,7 @@ import { requireUser } from '@/lib/auth';
 import { Shell } from '@/components/Shell';
 import { uploadOriginal } from '@/app/actions';
 import { ProfileForm } from './ProfileForm';
+import { ProfileVersionProvider } from '@/components/ProfileVersionContext';
 import { ProfileSectionsForm } from '@/components/ProfileSectionsForm';
 import { profileFields } from '@/lib/cv/profile-form';
 import type { ProfileValues } from '@/lib/cv/profile-form';
@@ -60,14 +61,16 @@ export default async function Profile({
       {p.uploaded && <div className="alert">Your original CV has been uploaded privately.</div>}
       {sources.error && <div className="alert error">Could not load profile source labels.</div>}
 
-      <ProfileForm
-        initial={Object.fromEntries(profileFields.map((field) => [field, data?.[field] || ''])) as ProfileValues}
-        version={data?.updated_at || null}
-        sources={sources.data || []}
-        disabled={!!error}
-      />
+      <ProfileVersionProvider initialVersion={data?.updated_at || null}>
+        <ProfileForm
+          initial={Object.fromEntries(profileFields.map((field) => [field, data?.[field] || ''])) as ProfileValues}
+          version={data?.updated_at || null}
+          sources={sources.data || []}
+          disabled={!!error}
+        />
 
-      <ProfileSectionsForm initial={structuredProfile} version={data?.updated_at || null} disabled={!!error} sources={sources.data || []} />
+        <ProfileSectionsForm initial={structuredProfile} version={data?.updated_at || null} disabled={!!error} sources={sources.data || []} />
+      </ProfileVersionProvider>
 
       <section className="panel form-section cv-upload">
         <div className="overline">YOUR CAREER STORY</div>
