@@ -69,7 +69,7 @@ export function ProfileSectionsForm({ initial, version, disabled, sources }: Pro
     if (state.kind === 'saved' && submittedRevisionRef.current === changeRevisionRef.current) {
       setDirty(false);
     }
-  }, [state.kind, state.version, setSharedVersion]);
+  }, [state, setSharedVersion]);
 
   useEffect(() => {
     if (!dirty || disabled || pending || state.kind === 'conflict') return;
