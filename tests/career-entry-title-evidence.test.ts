@@ -23,6 +23,8 @@ describe('confirmed career-entry title evidence', () => {
       ambiguous: false,
     }, evidence);
 
+    console.log('role-title-evidence-debug', JSON.stringify({ items: evidence.items, result }));
+    expect(evidence.items.some((item) => item.field === 'experience_title')).toBe(true);
     expect(result.assessment).toBe('supported');
   });
 
