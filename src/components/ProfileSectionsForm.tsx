@@ -1,8 +1,9 @@
 'use client';
-import { useActionState, useEffect, useState } from 'react';
+import { useActionState, useEffect, useRef, useState } from 'react';
 import { ArrowRight, Plus, Trash2 } from 'lucide-react';
 import { saveProfileSections, type ProfileSectionsFormState } from '@/app/profile/profile-section-actions';
 import { confirmStructuredProfileSections, type ConfirmProfileFieldsState } from '@/app/profile/provenance-actions';
+import { useProfileVersion } from '@/components/ProfileVersionContext';
 import type {
   CandidateProfile,
   ProfileLicense,
@@ -29,7 +30,19 @@ interface Props {
 const CEFR_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 
 export function ProfileSectionsForm({ initial, version, disabled, sources }: Props) {
+  const { version: sharedVersion, setVersion: setSharedVersion } = useProfileVersion();
   const [dirty, setDirty] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const formRef = useRef<HTMLFormElement>(null);
+  const saveButtonRef = useRef<HTMLButtonElement>(null);
+  const changeRevisionRef = useRef(0);
+  const submittedRevisionRef = useRef(0);
+
+  const markDirty = () => {
+    changeRevisionRef.current += 1;
+    setRevision(changeRevisionRef.current);
+    setDirty(true);
+  };
   const [values, setValues] = useState({
     languages: initial.languages,
     licenses: initial.licenses,
@@ -50,8 +63,42 @@ export function ProfileSectionsForm({ initial, version, disabled, sources }: Pro
   );
 
   useEffect(() => {
-    if (state.kind === 'saved') setDirty(false);
-  }, [state.kind, state.version]);
+    if ((state.kind === 'saved' || state.kind === 'conflict') && state.version) {
+      setSharedVersion(state.version);
+    }
+    if (state.kind === 'saved' && submittedRevisionRef.current === changeRevisionRef.current) {
+      setDirty(false);
+    }
+  }, [state, setSharedVersion]);
+
+  useEffect(() => {
+    if (!dirty || disabled || pending || state.kind === 'conflict') return;
+    if (state.kind === 'error' && revision === submittedRevisionRef.current) return;
+
+    const timer = window.setTimeout(() => {
+      const currentForm = formRef.current;
+      const saveButton = saveButtonRef.current;
+      if (currentForm && saveButton && !saveButton.disabled) {
+        currentForm.requestSubmit(saveButton);
+      }
+    }, 850);
+
+    return () => window.clearTimeout(timer);
+  }, [dirty, revision, disabled, pending, state.kind]);
+
+  const autosaveMessage = disabled
+    ? 'Structured profile editing is unavailable while profile data is loading.'
+    : pending
+      ? 'Saving your structured changes…'
+      : state.kind === 'conflict'
+        ? 'Your profile changed elsewhere. Reload and review the latest sections before editing again.'
+        : state.kind === 'error'
+          ? 'Autosave failed. Your edits are still here; use Save sections to retry.'
+          : dirty
+            ? 'Unsaved changes — saving automatically…'
+            : state.kind === 'saved'
+              ? 'All structured changes saved.'
+              : 'Changes save automatically as you edit.';
 
   const sourceStatus = (field: string) => {
     const item = sources.find((source) => source.field === field);
@@ -62,14 +109,35 @@ export function ProfileSectionsForm({ initial, version, disabled, sources }: Pro
     return 'Confirmation status unknown — not used as confirmed evidence';
   };
 
-  const setLanguages = (next: ProfileLanguage[]) => setValues((v) => ({ ...v, languages: next }));
-  const setLicenses = (next: ProfileLicense[]) => setValues((v) => ({ ...v, licenses: next }));
-  const setCertifications = (next: ProfileLicense[]) =>
+  const setLanguages = (next: ProfileLanguage[]) => {
+    setValues((v) => ({ ...v, languages: next }));
+    markDirty();
+  };
+  const setLicenses = (next: ProfileLicense[]) => {
+    setValues((v) => ({ ...v, licenses: next }));
+    markDirty();
+  };
+  const setCertifications = (next: ProfileLicense[]) => {
     setValues((v) => ({ ...v, certifications: next }));
+    markDirty();
+  };
 
   return (
-    <form action={form} className="profile-layout sections-layout" onChangeCapture={() => setDirty(true)}>
-      <input type="hidden" name="version" value={state.version || ''} />
+    <form
+      ref={formRef}
+      action={form}
+      className="profile-layout sections-layout"
+      onChangeCapture={markDirty}
+      onSubmit={() => {
+        submittedRevisionRef.current = changeRevisionRef.current;
+        setDirty(false);
+      }}
+    >
+      <input type="hidden" name="version" value={sharedVersion || ''} />
+      <div className="profile-save-status" role="status" aria-live="polite">
+        <span className="profile-save-indicator" aria-hidden="true" />
+        {autosaveMessage}
+      </div>
       {/* Structured sections are serialized to JSON for the server action.
           Empty rows are dropped client-side so they never fail validation. */}
       {values.languages
@@ -87,7 +155,7 @@ export function ProfileSectionsForm({ initial, version, disabled, sources }: Pro
         .map((cert, i) => (
           <input key={i} type="hidden" name="certifications" value={JSON.stringify(cert)} />
         ))}
-      {state.message && (
+      {state.message && !dirty && (
         <div role="status" className={state.kind === 'saved' ? 'alert' : 'alert error'}>
           {state.message}
         </div>
@@ -326,18 +394,23 @@ export function ProfileSectionsForm({ initial, version, disabled, sources }: Pro
         <section className="panel form-section profile-confirmation">
           <h3>Confirm your structured details.</h3>
           <p>Review the languages, credentials, work authorization, preferences and goals above. Confirm the populated sections so Meridian can use them as your assertions. This does not independently verify them.</p>
-          {confirmationState.message && (
+          {confirmationState.message && !dirty && (
             <div className={confirmationState.status === 'confirmed' ? 'alert' : 'alert error'} role={confirmationState.status === 'error' || confirmationState.status === 'conflict' ? 'alert' : 'status'}>
               {confirmationState.message}
             </div>
           )}
-          <button className="button button-outline" type="submit" formAction={confirmAction} disabled={pending || disabled || confirming || dirty || !state.version}>
+          <button className="button button-outline" type="submit" formAction={confirmAction} disabled={pending || disabled || confirming || dirty || !sharedVersion}>
             {confirming ? 'Confirming…' : 'I reviewed these sections — confirm for matching'}
           </button>
         </section>
 
-        <button className="button button-dark" type="submit" disabled={pending || disabled}>
-          {pending ? 'Saving…' : 'Save sections'} <ArrowRight size={16} />
+        <button
+          ref={saveButtonRef}
+          className="button button-dark"
+          type="submit"
+          disabled={pending || disabled || state.kind === 'conflict'}
+        >
+          {pending ? 'Saving…' : dirty ? 'Save now' : 'Save sections'} <ArrowRight size={16} />
         </button>
       </div>
 

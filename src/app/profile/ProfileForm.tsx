@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { saveProfile } from '@/app/actions';
+import { useProfileVersion } from '@/components/ProfileVersionContext';
 import { confirmCoreProfileFields, type ConfirmProfileFieldsState } from './provenance-actions';
 import {
   changedProfileFields,
@@ -31,6 +32,7 @@ export function ProfileForm({
   sources: Source[];
   disabled: boolean;
 }) {
+  const { version: sharedVersion, setVersion: setSharedVersion } = useProfileVersion();
   const [values, setValues] = useState(initial);
   const [approvedVersion, setApprovedVersion] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -58,6 +60,12 @@ export function ProfileForm({
 
     return () => window.clearTimeout(timer);
   }, [dirty, disabled, pending, state.kind]);
+
+  useEffect(() => {
+    if ((state.kind === 'saved' || state.kind === 'conflict') && state.version) {
+      setSharedVersion(state.version);
+    }
+  }, [state, setSharedVersion]);
 
   const set = (field: keyof ProfileValues) => (
     event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
@@ -122,7 +130,7 @@ export function ProfileForm({
       className="profile-layout"
       onSubmit={() => setDirty(false)}
     >
-      <input type="hidden" name="version" value={state.version || ''} />
+      <input type="hidden" name="version" value={sharedVersion || ''} />
 
       <div className="profile-main">
         <div
@@ -307,7 +315,7 @@ export function ProfileForm({
             className="button button-outline"
             type="submit"
             formAction={confirmAction}
-            disabled={disabled || pending || confirming || dirty || !state.version}
+            disabled={disabled || pending || confirming || dirty || !sharedVersion}
           >
             {confirming ? 'Confirming…' : 'I reviewed these details — confirm for matching'}
           </button>
