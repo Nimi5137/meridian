@@ -2138,6 +2138,14 @@ const QUALIFICATION_SECTION_HEADINGS = new Set([
   'who you are',
   'what you bring',
   "what you'll bring",
+  'som person',
+  'personliga egenskaper',
+  'vem söker vi',
+  'din erfarenhet',
+  'din bakgrund',
+  'dina kvalifikationer',
+  'vem är du',
+  'formella krav',
 ]);
 
 /**
@@ -2147,13 +2155,28 @@ const QUALIFICATION_SECTION_HEADINGS = new Set([
  * qualifications.
  */
 const REQUIREMENT_SECTION_MARKER_RE =
-  /(^|[\r\n]|[.!?]\s+)(Kvalifikationer|Kravprofil|Vi söker dig som|Din profil|What we expect from you|Qualifications|Requirements|Your profile|Who you are|What you bring|What you'll bring|Som person|Personliga egenskaper|Om tjänsten|Om rollen|Arbetsuppgifter|Dina arbetsuppgifter|Vi erbjuder|Det här erbjuder|Om arbetsplatsen|Om verksamheten|Om oss|Anställningsvillkor|Så ansöker du|Ansökan|What we offer|We offer|What you'll do|Responsibilities|About the role|About us|Benefits|How to apply|Job description|Your responsibilities)\s*:?\s*/giu;
+  /(^|[\r\n]|[.!?]\s+)(Kvalifikationer|Kravprofil|Vi söker dig som|Din profil|What we expect from you|Qualifications|Requirements|Your profile|Who you are|What you bring|What you'll bring|Som person|Personliga egenskaper|Vem söker vi|Din erfarenhet|Din bakgrund|Dina kvalifikationer|Vem är du|Formella krav|Om tjänsten|Om jobbet|Om rollen|Ditt uppdrag|Din roll|Arbetsuppgifter|Dina arbetsuppgifter|Vi erbjuder|Det här erbjuder|Om arbetsplatsen|Om verksamheten|Om oss|Anställningsvillkor|Anställningsform|Arbetstid|Arbetstiden|Kollektivavtal|Lön|Övrigt|Så ansöker du|Ansökan|Om rekryteringsprocessen|What we offer|We offer|What you'll do|Responsibilities|Your tasks|About the role|About us|Benefits|How to apply|Job description|Your responsibilities)\??\s*:?\s*/giu;
 
 /**
  * Split flattened ATS/imported qualification sections into short list-like
  * statements. The phrase starts are intentionally limited to common
  * qualification and candidate-profile constructions in Swedish and English.
  */
+/**
+ * Guard against pulling ordinary narrative, schedule, contract and employer
+ * information into a candidate profile section. Items must look like a
+ * qualification statement or contain a concrete qualification signal.
+ */
+const HEADING_QUALIFICATION_START_RE =
+  /^(?:du\s+(?:är|har|kan)\b|(?:har|är|kan)\s+[\p{L}\p{N}][\p{L}\p{N}-]*\b|behärskar\b|brinner\s+för\b|vill\b|fluency\s+in\b|fluent\s+in\b|good\s+command\s+of\b|basic\s+understanding\s+of\b|experience\s+(?:of|with|in)\b|knowledge\s+of\b|proficiency\s+in\b|ability\s+to\b|familiarity\s+with\b|demonstrating\b|demonstrated\b|desire\s+to\b|willing\s+to\b|result[- ]oriented\b|friendly\s+and\s+outgoing\b|excellent\b|strong\b|god\s+[\p{L}-]+\b|flytande\s+[\p{L}-]+\b|erfarenhet\s+av\b|kunskap\s+om\b|vana\s+av\b|förmåga\s+att\b|b[- ]?körkort\b|körkort\b|legitimerad\b|utbildad\b|utbildade\b|(?:relevant\s+)?utbildning\b|(?:master|kandidat|högskole|universitets|yrkes)?examen\b|[a-c][12]\b)/iu;
+
+const HEADING_QUALIFICATION_CONTENT_RE =
+  /(?:erfarenhet|utbildning|utbildad|examen|körkort|license|licen[cs]e|legitimation|behörighet|certifikat|certification|degree|diploma|fluency|fluent|proficiency|proficient|kunskap|kompetens|färdighet|förmåga|samarbetsförmåga|kommunik|språk|language|skills?|digitala verktyg|ansvarstagande|självständig|självständigt|lyhörd|noggrann|stresstålig|initiativrik|strukturerad|serviceinriktad|collaborative|responsible|self[- ]motivated|independent|organis[sz]ed|adaptable|customer[- ]focused)/iu;
+
+function isHeadingQualificationItem(item: string): boolean {
+  return HEADING_QUALIFICATION_START_RE.test(item) || HEADING_QUALIFICATION_CONTENT_RE.test(item);
+}
+
 function splitHeadingSectionItems(section: string): string[] {
   const normalized = section
     .replace(/<br\s*\/?>/giu, '\n')
@@ -2170,7 +2193,8 @@ function splitHeadingSectionItems(section: string): string[] {
   return fragments
     .flatMap((fragment) => fragment.split(itemStart))
     .map((item) => item.replace(/^[\s:：\-–—•●▪◦]+|[\s]+$/gu, '').replace(/\s+/gu, ' ').trim())
-    .filter(Boolean);
+    .filter(Boolean)
+    .filter(isHeadingQualificationItem);
 }
 
 /** Remove introductory grammar while retaining the actual qualification text. */
