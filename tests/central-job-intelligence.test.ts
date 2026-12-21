@@ -70,6 +70,19 @@ describe('deterministic central job intelligence fallback', () => {
     expect(value.industry_tags).toEqual([]);
   });
 
+  it('bounds extracted skill labels to the schema limit without truncating requirement evidence', () => {
+    const longSkill = Array.from({ length: 30 }, (_, index) => `specialty${index}`).join(' ');
+    const value = buildDeterministicCentralJobIntelligence(
+      `Must have ${longSkill}. This role supports an international product team.`,
+    );
+
+    expect(value.requirements[0]?.text.length).toBeGreaterThan(120);
+    expect(value.requirements[0]?.quote).toMatch(/^Must have specialty0/);
+    expect(value.requirements[0]?.quote.length).toBeLessThanOrEqual(200);
+    expect(value.skills).toHaveLength(1);
+    expect(value.skills[0].length).toBeLessThanOrEqual(120);
+  });
+
   it('does not turn a negated or ambiguous requirement into a mandatory qualification', () => {
     const value = buildDeterministicCentralJobIntelligence(
       'No prior AWS experience required. We build useful products for customers.',
