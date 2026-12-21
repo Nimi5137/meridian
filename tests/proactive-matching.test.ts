@@ -123,3 +123,25 @@ describe('server-owned personal match persistence', () => {
     expect(manual).not.toContain("db.from('job_matches').upsert");
   });
 });
+
+
+describe('proactive matching operational diagnostics', () => {
+  it('logs a safe failure stage without exposing user identifiers or database error details', () => {
+    const source = readFileSync(join(process.cwd(), 'src/lib/jobs/proactive-matching.ts'), 'utf8');
+    expect(source).toContain("let failureStage = 'load_candidate_profile_and_preferences'");
+    expect(source).toContain("failureStage = 'read_central_job_intelligence'");
+    expect(source).toContain("console.error(`Proactive matching failed during ${failureStage}; cursor will be retried.`)");
+  });
+});
+
+describe('proactive matching service-role read grants', () => {
+  const migration = readFileSync(
+    join(process.cwd(), 'supabase/migrations/20261221160000_proactive_matching_service_role_read_grants.sql'),
+    'utf8',
+  );
+
+  it('grants service role only the SELECT access required for confirmed candidate evidence and preferences', () => {
+    expect(migration).toMatch(/grant select on table public\.profiles, public\.profile_field_sources, public\.career_entries, public\.notification_preferences to service_role/i);
+    expect(migration).not.toMatch(/grant all|grant .*insert|grant .*update|grant .*delete/i);
+  });
+});
