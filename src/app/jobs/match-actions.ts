@@ -89,6 +89,10 @@ export async function analyzeMatch(form: FormData) {
     redirect(`${back}?error=${message}`);
   }
 
+  if (central.value.requirements.length === 0) {
+    redirect(`${back}?error=No%20explicit%2C%20assessable%20requirements%20were%20found.%20No%20personal%20fit%20score%20was%20created`);
+  }
+
   const description = job.data.description.replace(/<[^>]*>/g, ' ');
   const candidateEvidence = buildCandidateEvidence({
     profile: {
@@ -148,7 +152,7 @@ export async function analyzeMatch(form: FormData) {
       centralExtractionConfidence: central.value.jobCoverageConfidence,
       job: { location: job.data.location, workplace_type: central.value.workplace_arrangement, employment_type: central.value.employment_type },
     }),
-    scoringMethod: 'central_ai_personal_v1',
+    scoringMethod: central.value.extraction_method === 'ai' ? 'central_ai_personal_v1' : 'central_deterministic_personal_v1',
     centralJobEvaluation: {
       status: 'ready',
       requirementCount: central.value.requirements.length,
