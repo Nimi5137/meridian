@@ -236,3 +236,69 @@ describe('Mission06 — requirement extraction: assessRequirement uses isolated 
     expect(r.text).toContain('AWS experience');
   });
 });
+describe('Heading-aware requirement extraction', () => {
+  it('extracts profile items under a Swedish Kvalifikationer heading as preferred with exact quotes', () => {
+    const description =
+      'Kvalifikationer: Du är utbildad tandsköterska Kan kommunicera obehindrat på svenska i tal och skrift Har datorvana. ' +
+      'Som person är du trygg, noggrann och kvalitetsmedveten. Om tjänsten börjar här.';
+    const requirements = extractRequirements(description);
+
+    expect(requirements.some((item) =>
+      item.kind === 'preferred' &&
+      item.category === 'education' &&
+      item.text === 'utbildad tandsköterska' &&
+      item.quote === 'Du är utbildad tandsköterska',
+    )).toBe(true);
+    expect(requirements.some((item) =>
+      item.kind === 'preferred' &&
+      item.text === 'kommunicera obehindrat på svenska i tal och skrift' &&
+      item.quote === 'Kan kommunicera obehindrat på svenska i tal och skrift',
+    )).toBe(true);
+    expect(requirements.some((item) => item.quote === 'Har datorvana.')).toBe(true);
+    expect(requirements.some((item) => item.quote.includes('Som person'))).toBe(false);
+    expect(requirements.some((item) => item.quote.includes('Om tjänsten'))).toBe(false);
+  });
+
+  it('extracts Swedish Vi söker dig som list items but stops before the employer offer', () => {
+    const description =
+      'Vi söker dig som Brinner för att arbeta med barn Har erfarenhet av barnomsorg eller annan relevant bakgrund ' +
+      'Är trygg, ansvarstagande och lyhörd Har ett hem som lämpar sig för barnomsorg. ' +
+      'Det här erbjuder vi friskvårdsbidrag och pedagogisk frihet.';
+    const requirements = extractRequirements(description);
+
+    expect(requirements.some((item) => item.quote.startsWith('Har erfarenhet av barnomsorg'))).toBe(true);
+    expect(requirements.some((item) => item.quote.startsWith('Är trygg, ansvarstagande'))).toBe(true);
+    expect(requirements.every((item) => item.kind === 'preferred')).toBe(true);
+    expect(requirements.some((item) => item.quote.includes('friskvårdsbidrag'))).toBe(false);
+  });
+
+  it('extracts English What we expect from you items as preferred rather than mandatory', () => {
+    const description =
+      'What we expect from you: Fluency in Danish language for daily communication with customers ' +
+      'Good command of English (B1 or similar) Basic understanding of iOS and Android OS use/features ' +
+      'Demonstrating empathy. We offer accommodation and relocation support.';
+    const requirements = extractRequirements(description);
+
+    expect(requirements.some((item) => item.text === 'Danish language for daily communication with customers')).toBe(true);
+    expect(requirements.some((item) => item.text === 'English (B1 or similar)')).toBe(true);
+    expect(requirements.some((item) => item.text === 'iOS and Android OS use/features')).toBe(true);
+    expect(requirements.every((item) => item.kind === 'preferred')).toBe(true);
+    expect(requirements.some((item) => item.quote.includes('relocation support'))).toBe(false);
+  });
+
+  it('does not turn an explicit no-education-required statement into a qualification', () => {
+    const requirements = extractRequirements(
+      'Det krävs ingen utbildning för att arbeta som dagbarnvårdare. ' +
+      'Vi söker dig som Har erfarenhet av barnomsorg eller annan relevant bakgrund.',
+    );
+    expect(requirements.some((item) => /utbildning/iu.test(item.text))).toBe(false);
+    expect(requirements.some((item) => /erfarenhet av barnomsorg/iu.test(item.text))).toBe(true);
+  });
+
+  it('does not infer requirements from ordinary prose outside a qualification heading', () => {
+    expect(extractRequirements(
+      'We are a growing company. You will work with modern tools and collaborate with a team.',
+    )).toHaveLength(0);
+  });
+});
+

@@ -98,7 +98,7 @@ const SKILL_LEVEL_TERMS = new Set(['beginner', 'intermediate', 'advanced', 'expe
 /** Education markers. "degree"/"diploma" route to education, never certification. */
 const EDUCATION_TERMS = new Set([
   'degree', 'diploma', 'bachelor', 'master', 'phd', 'education', 'studied', 'studying',
-  'utbildning', 'utbildningsbakgrund', 'examen', 'gymnasieutbildning',
+  'utbildning', 'utbildad', 'utbildade', 'utbildningsbakgrund', 'examen', 'gymnasieutbildning',
   'gymnasieexamen', 'universitetsutbildning', 'yrkesutbildning',
 ]);
 
@@ -2121,6 +2121,142 @@ function isolateQualification(sentence: string): string {
  * qualification cannot be cleanly isolated are marked ambiguous rather than
  * invented.
  */
+/**
+ * Section headings that introduce candidate qualifications without explicitly
+ * labelling every line as mandatory or preferred. These are deliberately
+ * classified as preferred: a heading alone is not enough evidence to assert a
+ * hard requirement.
+ */
+const QUALIFICATION_SECTION_HEADINGS = new Set([
+  'kvalifikationer',
+  'kravprofil',
+  'vi söker dig som',
+  'din profil',
+  'what we expect from you',
+  'qualifications',
+  'your profile',
+  'who you are',
+  'what you bring',
+  "what you'll bring",
+]);
+
+/**
+ * Swedish and English section markers. The first group introduces a candidate
+ * profile; the remaining markers terminate that section so duties, benefits,
+ * employer copy and application instructions are never pulled in as candidate
+ * qualifications.
+ */
+const REQUIREMENT_SECTION_MARKER_RE =
+  /(^|[\r\n]|[.!?]\s+)(Kvalifikationer|Kravprofil|Vi söker dig som|Din profil|What we expect from you|Qualifications|Requirements|Your profile|Who you are|What you bring|What you'll bring|Som person|Personliga egenskaper|Om tjänsten|Om rollen|Arbetsuppgifter|Dina arbetsuppgifter|Vi erbjuder|Det här erbjuder|Om arbetsplatsen|Om verksamheten|Om oss|Anställningsvillkor|Så ansöker du|Ansökan|What we offer|We offer|What you'll do|Responsibilities|About the role|About us|Benefits|How to apply|Job description|Your responsibilities)\s*:?\s*/giu;
+
+/**
+ * Split flattened ATS/imported qualification sections into short list-like
+ * statements. The phrase starts are intentionally limited to common
+ * qualification and candidate-profile constructions in Swedish and English.
+ */
+function splitHeadingSectionItems(section: string): string[] {
+  const normalized = section
+    .replace(/<br\s*\/?>/giu, '\n')
+    .replace(/<\/(?:li|p|div|ul|ol|h[1-6]|section)>/giu, '\n')
+    .replace(/<(?:li|p|div|ul|ol|h[1-6]|section)\b[^>]*>/giu, '\n')
+    .replace(/<[^>]*>/gu, ' ')
+    .replace(/[•●▪◦]/gu, '\n')
+    .replace(/\s+[–—]\s+/gu, '\n');
+
+  const fragments = normalized.split(/[\r\n;]+|(?<=[.!?])\s+/u);
+  const itemStart =
+    /\s+(?=(?:du\s+(?:är|har|kan)\b|har\s+[\p{L}][\p{L}-]*\b|(?<!du )är\s+[\p{L}][\p{L}-]*\b|(?<!du )kan\s+[\p{L}][\p{L}-]*\b|behärskar\b|brinner\s+för\b|(?<!har )erfarenhet\s+av\b|kunskap\s+om\b|vana\s+av\b|förmåga\s+att\b|god\s+[\p{L}-]+\b|flytande\s+[\p{L}-]+\b|fluent\s+in\b|fluency\s+in\b|good\s+command\s+of\b|basic\s+understanding\s+of\b|experience\s+(?:of|with|in)\b|knowledge\s+of\b|proficiency\s+in\b|ability\s+to\b|familiarity\s+with\b|demonstrating\s+[\p{L}]+\b|demonstrated\s+[\p{L}]+\b|desire\s+to\b|willing\s+to\b|result[- ]oriented\b|friendly\s+and\s+outgoing\b|excellent\s+[\p{L}-]+\b|strong\s+[\p{L}-]+\b|bachelor'?s?\s+degree\b|master'?s?\s+degree\b|at\s+least\s+\d+\b))/giu;
+
+  return fragments
+    .flatMap((fragment) => fragment.split(itemStart))
+    .map((item) => item.replace(/^[\s:：\-–—•●▪◦]+|[\s]+$/gu, '').replace(/\s+/gu, ' ').trim())
+    .filter(Boolean);
+}
+
+/** Remove introductory grammar while retaining the actual qualification text. */
+function isolateHeadingQualification(quote: string): string {
+  return quote
+    .replace(
+      /^(?:du\s+(?:är|har|kan)|(?:har|är|kan|behärskar)|fluency\s+in|fluent\s+in|good\s+command\s+of|basic\s+understanding\s+of|experience\s+(?:with|of|in)|knowledge\s+of|proficiency\s+in|ability\s+to|familiarity\s+with|demonstrating|demonstrated|desire\s+to|willing\s+to)\s+/iu,
+      '',
+    )
+    .replace(/^(?:a|an|the)\s+/iu, '')
+    .replace(/^[\s:：\-–—]+|[\s.,;:]+$/gu, '')
+    .trim();
+}
+
+/**
+ * Explicit negative education statements are not candidate requirements:
+ * "no education is required" must not become a positive preferred item merely
+ * because it appears near a profile section.
+ */
+const EXPLICIT_NO_EDUCATION_REQUIRED_RE =
+  /(?:det\s+)?krävs\s+ingen\s+(?:formell\s+)?utbildning|ingen\s+(?:formell\s+)?utbildning\s+krävs|(?:no|without)\s+(?:formal\s+)?(?:education|degree)\s+(?:is\s+)?(?:required|needed|necessary)/iu;
+
+function extractHeadingSectionRequirements(
+  description: string,
+  existing: ExtractedRequirement[],
+): ExtractedRequirement[] {
+  const source = description
+    .replace(/<br\s*\/?>/giu, '\n')
+    .replace(/<\/(?:li|p|div|ul|ol|h[1-6]|section)>/giu, '\n')
+    .replace(/<(?:li|p|div|ul|ol|h[1-6]|section)\b[^>]*>/giu, '\n')
+    .replace(/<[^>]*>/gu, ' ');
+
+  const markers = [...source.matchAll(REQUIREMENT_SECTION_MARKER_RE)];
+  const existingQuotes = new Set(existing.map((item) => item.quote.toLocaleLowerCase()));
+  const extracted: ExtractedRequirement[] = [];
+
+  for (let index = 0; index < markers.length; index += 1) {
+    const marker = markers[index];
+    const heading = (marker[2] ?? '').toLocaleLowerCase();
+    if (!QUALIFICATION_SECTION_HEADINGS.has(heading)) continue;
+
+    const start = (marker.index ?? 0) + marker[0].length;
+    const nextMarker = markers[index + 1];
+    let end = nextMarker?.index ?? source.length;
+    // Keep a preceding sentence-ending punctuation mark in the exact source quote.
+    if (nextMarker && /^[.!?]/u.test(nextMarker[1] ?? '')) end += 1;
+    const section = source.slice(start, end);
+
+    for (const rawItem of splitHeadingSectionItems(section)) {
+      const quote = rawItem.replace(/\s+/gu, ' ').trim();
+      if (quote.length < 8 || quote.length > 300) continue;
+      if (existingQuotes.has(quote.toLocaleLowerCase())) continue;
+      // Explicitly signalled requirements are handled by the normal parser so
+      // their mandatory/preferred kind and negation handling remain unchanged.
+      if (MANDATORY_SIGNAL_RE.test(quote) || PREFERRED_SIGNAL_RE.test(quote)) continue;
+      if (EXPLICIT_NO_EDUCATION_REQUIRED_RE.test(quote)) continue;
+
+      const text = isolateHeadingQualification(quote);
+      if (text.length < 4) continue;
+
+      const normalizedQuote = quote.toLocaleLowerCase();
+      if (existingQuotes.has(normalizedQuote)) continue;
+      existingQuotes.add(normalizedQuote);
+
+      extracted.push({
+        kind: 'preferred',
+        category: requirementCategory(text),
+        text,
+        quote,
+        context: extractRequirementContext(quote),
+        ambiguous: false,
+      });
+    }
+  }
+
+  return extracted;
+}
+
+/**
+ * Deterministic requirement extraction (heuristic, conservative).
+ *
+ * Separates explicit requirement signals from heading-based candidate-profile
+ * sections. Heading-based items are preferred, not mandatory, and preserve the
+ * exact source quotation. The absence of an explicit mandatory signal is never
+ * converted into a hard requirement.
+ */
 export function extractRequirements(description: string): ExtractedRequirement[] {
   const out: ExtractedRequirement[] = [];
   const sentences = splitSentences(description.replace(/<[^>]*>/g, ' '));
@@ -2129,6 +2265,8 @@ export function extractRequirements(description: string): ExtractedRequirement[]
     const hasMandatory = MANDATORY_SIGNAL_RE.test(lower);
     const hasPreferred = PREFERRED_SIGNAL_RE.test(lower);
     if (!hasMandatory && !hasPreferred) continue;
+
+    if (EXPLICIT_NO_EDUCATION_REQUIRED_RE.test(lower)) continue;
 
     let kind: ExtractedRequirement['kind'] | null = null;
     let ambiguous = false;
@@ -2171,6 +2309,8 @@ export function extractRequirements(description: string): ExtractedRequirement[]
       ambiguous,
     });
   }
+
+  out.push(...extractHeadingSectionRequirements(description, out));
   return out;
 }
 
