@@ -48,6 +48,7 @@ export interface ProactiveMatchingSummary {
   incompleteExtraction: number;
   noExtractedRequirements: number;
   assessmentsWithUnknownMandatory: number;
+  assessmentsWithUnassessedMandatory: number;
   assessmentsWithUnsatisfiedMandatory: number;
   notified: number;
   wouldNotify: number;
@@ -113,6 +114,7 @@ export async function runProactiveMatching(
     incompleteExtraction: 0,
     noExtractedRequirements: 0,
     assessmentsWithUnknownMandatory: 0,
+    assessmentsWithUnassessedMandatory: 0,
     assessmentsWithUnsatisfiedMandatory: 0,
     notified: 0,
     wouldNotify: 0,
@@ -334,6 +336,7 @@ export async function runProactiveMatching(
         if (assessmentDiagnostics.incompleteExtraction) summary.incompleteExtraction += 1;
         if (assessmentDiagnostics.noExtractedRequirements) summary.noExtractedRequirements += 1;
         if (assessmentDiagnostics.hasUnknownMandatory) summary.assessmentsWithUnknownMandatory += 1;
+        if (assessmentDiagnostics.hasUnassessedMandatory) summary.assessmentsWithUnassessedMandatory += 1;
         if (assessmentDiagnostics.hasUnsatisfiedMandatory) summary.assessmentsWithUnsatisfiedMandatory += 1;
 
         if (
