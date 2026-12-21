@@ -107,7 +107,7 @@ export async function evaluateRecentlyDiscoveredJobs(
       return { checked: 0, ready: 0, pending: 0, failed: 1, blocked: 0 };
     }
 
-    const jobs = data as Array<Record<string, unknown>>;
+    const jobs = data as Array<Record<string, unknown> & { id: string; description?: string | null; discovered_at?: string | null }>;
     if (jobs.length === 0) break;
 
     const jobIds = jobs.map((job) => String(job.id));
