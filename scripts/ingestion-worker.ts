@@ -28,6 +28,7 @@ import { getAdapter, resolveAdapterFetch } from '../src/lib/jobs/sources';
 import { aiForTask, type Adapter, type Task } from '../src/lib/ai/service';
 import { ensureCentralJobIntelligence, readCentralJobIntelligence } from '../src/lib/jobs/central-job-intelligence';
 import { resolveProactiveMatchingFlags, runProactiveMatching } from '../src/lib/jobs/proactive-matching';
+import { resolveCentralJobIntelligenceBatchLimit, selectPendingCentralJobs } from '../src/lib/jobs/central-job-intelligence-batch';
 
 /**
  * CORRECTION ROUND 4 — production enrichment wiring.
@@ -74,60 +75,70 @@ export async function evaluateRecentlyDiscoveredJobs(
   db: SupabaseClient,
   options: { limit?: number; concurrency?: number; since?: string; includeAll?: boolean } = {},
 ): Promise<{ checked: number; ready: number; pending: number; failed: number; blocked: number }> {
-  const cutoff = options.since ?? (options.includeAll ? null : new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString());
-  let jobsQuery = db
-    .from('jobs')
-    .select('id,title,company,location,source,description,discovered_at')
-    .eq('active', true);
-  if (cutoff) jobsQuery = jobsQuery.gte('discovered_at', cutoff);
-  const { data, error } = await jobsQuery
-    .order('discovered_at', { ascending: false, nullsFirst: false })
-    .limit(500);
+  // Default to the full active catalogue so older, still-active listings are
+  // not silently excluded. Callers can explicitly opt into the recent window.
+  const cutoff = options.since ?? (options.includeAll === false
+    ? new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
+    : null);
+  const pageSize = 500;
+  const extractionProviderConfigured = buildEnrichmentConfig().enrichment !== undefined;
+  const batchLimit = resolveCentralJobIntelligenceBatchLimit(extractionProviderConfigured, options.limit);
+  const pendingJobs: Array<Record<string, unknown>> = [];
+  let offset = 0;
 
-  if (error || !Array.isArray(data)) {
-    console.warn('Central job evaluation could not load active jobs');
-    return { checked: 0, ready: 0, pending: 0, failed: 1, blocked: 0 };
+  // Walk key-stable pages, oldest first. Each page is checked against the exact
+  // description hash before it is considered complete. Stop as soon as this
+  // worker run has enough pending work; completed pages are skipped on the next
+  // run, allowing the scan to advance through the catalogue without a cursor
+  // table or schema migration.
+  for (;;) {
+    let jobsQuery = db
+      .from('jobs')
+      .select('id,title,company,location,source,description,discovered_at')
+      .eq('active', true);
+    if (cutoff) jobsQuery = jobsQuery.gte('discovered_at', cutoff);
+    const { data, error } = await jobsQuery
+      .order('discovered_at', { ascending: true, nullsFirst: false })
+      .order('id', { ascending: true })
+      .range(offset, offset + pageSize - 1);
+
+    if (error || !Array.isArray(data)) {
+      console.warn('Central job evaluation could not load active jobs');
+      return { checked: 0, ready: 0, pending: 0, failed: 1, blocked: 0 };
+    }
+
+    const jobs = data as Array<Record<string, unknown> & { id: string; description?: string | null; discovered_at?: string | null }>;
+    if (jobs.length === 0) break;
+
+    const jobIds = jobs.map((job) => String(job.id));
+    const descriptions = new Map(jobs.map((job) => [
+      String(job.id),
+      String(job.description ?? ''),
+    ]));
+    const completed = await readCentralJobIntelligence(db, jobIds, descriptions);
+
+    // Keep retries ordered by their oldest attempt, but always process never-
+    // attempted jobs first within each stable page.
+    const { data: attemptRows } = await db
+      .from('job_enrichments')
+      .select('job_id,enriched_at')
+      .in('job_id', jobIds)
+      .order('enriched_at', { ascending: false });
+    const latestAttempt = new Map<string, number>();
+    for (const row of (attemptRows ?? []) as Array<Record<string, unknown>>) {
+      const id = String(row.job_id);
+      if (!latestAttempt.has(id)) {
+        const timestamp = new Date(String(row.enriched_at)).getTime();
+        latestAttempt.set(id, Number.isFinite(timestamp) ? timestamp : 0);
+      }
+    }
+
+    const pagePending = selectPendingCentralJobs(jobs, completed, latestAttempt, batchLimit - pendingJobs.length);
+    pendingJobs.push(...pagePending);
+
+    if (pendingJobs.length >= batchLimit || jobs.length < pageSize) break;
+    offset += pageSize;
   }
-
-  const jobs = data as Array<Record<string, unknown>>;
-  const descriptions = new Map(jobs.map((job) => [
-    String(job.id),
-    String(job.description ?? ''),
-  ]));
-  const completed = await readCentralJobIntelligence(
-    db,
-    jobs.map((job) => String(job.id)),
-    descriptions,
-  );
-
-  // Prefer jobs never attempted for the current inventory, then retry older
-  // failures. Small passes therefore advance through the catalogue.
-  const { data: attemptRows } = await db
-    .from('job_enrichments')
-    .select('job_id,enriched_at')
-    .in('job_id', jobs.map((job) => String(job.id)))
-    .order('enriched_at', { ascending: false });
-  const latestAttempt = new Map<string, number>();
-  for (const row of (attemptRows ?? []) as Array<Record<string, unknown>>) {
-    const id = String(row.job_id);
-    if (!latestAttempt.has(id)) latestAttempt.set(id, new Date(String(row.enriched_at)).getTime());
-  }
-
-  const batchLimit = Math.max(1, Math.min(options.limit ?? 15, 50));
-  const pendingJobs = jobs
-    .filter((job) => {
-      const id = String(job.id);
-      return !completed.has(id) && String(job.description ?? '').trim().length >= 40;
-    })
-    .sort((a, b) => {
-      const aAttempt = latestAttempt.get(String(a.id));
-      const bAttempt = latestAttempt.get(String(b.id));
-      if (aAttempt === undefined && bAttempt !== undefined) return -1;
-      if (aAttempt !== undefined && bAttempt === undefined) return 1;
-      if (aAttempt !== undefined && bAttempt !== undefined && aAttempt !== bAttempt) return aAttempt - bAttempt;
-      return new Date(String(b.discovered_at ?? 0)).getTime() - new Date(String(a.discovered_at ?? 0)).getTime();
-    })
-    .slice(0, batchLimit);
 
   let ready = 0;
   let pending = 0;
@@ -191,9 +202,7 @@ async function main() {
   // and keeps new jobs evaluated on subsequent cron runs.
   if (process.env.CENTRAL_AI_ONLY === '1') {
     const central = await evaluateRecentlyDiscoveredJobs(db, {
-      includeAll: process.env.CENTRAL_AI_EVALUATE_ALL === '1',
-      concurrency: 1,
-      limit: 15,
+      includeAll: process.env.CENTRAL_AI_EVALUATE_ALL !== '0',
     });
     console.log(`Central job intelligence: ${central.ready}/${central.checked} ready, ${central.pending} pending, ${central.failed} failed, ${central.blocked} source-policy blocked`);
     await runProactiveMatchingIfEnabled(db);
