@@ -887,18 +887,43 @@ export function buildCandidateEvidence(input: BuildCandidateEvidenceInput): Cand
     const kind = typeof entry.kind === 'string' ? entry.kind : 'experience';
     const title = typeof entry.title === 'string' ? entry.title : '';
     const description = typeof entry.description === 'string' ? entry.description : '';
+    const entryId = `${kind}:${title || String(idx)}`;
+    const confirmedEntry = entry.review_state === 'accepted'
+      && (entry.verification_level === 'user_confirmed'
+        || entry.verification_level === 'independently_verified');
+
+    // A confirmed work-history title establishes the role held, not the skills
+    // associated with that role. Keep it in a dedicated evidence field so
+    // skill, certification, education, and proficiency checks cannot use it.
+    if (
+      kind === 'experience'
+      && confirmedEntry
+      && title.trim()
+      && !/^(?:not|no|never|without)\\b/i.test(title.trim())
+    ) {
+      items.push({
+        field: 'experience_title',
+        origin: 'career_entries',
+        statement: `I worked as ${title.trim()}.`,
+        entryId,
+      });
+    }
+
     if (description.trim()) {
       items.push({
         field: kind,
         origin: 'career_entries',
         statement: description,
-        entryId: `${kind}:${title || String(idx)}`,
+        entryId,
       });
     }
   });
 
   const negations: NegationStatement[] = [];
   for (const item of items) {
+    // Generated role-title statements are positive role labels, not a source
+    // for interpreting negation or contradictory qualifications.
+    if (item.field === 'experience_title') continue;
     for (const neg of extractNegations(item.statement, item.field, item.entryId)) {
       negations.push(neg);
     }
@@ -928,6 +953,20 @@ const CATEGORY_TOKEN_SETS: Record<QualificationCategory, string[]> = {
  *  experience are SEPARATE families so a proficiency denial does not contradict
  *  an experience claim (or vice versa). */
 type AttributeFamily = 'certification' | 'experience' | 'proficiency' | 'education';
+
+/**
+ * Work-history titles can substantiate role-specific experience only. They are
+ * deliberately excluded from bare skills, proficiency, certification, and
+ * education checks because a job title does not prove those qualifications.
+ */
+function itemsForClaimFamily(
+  evidence: CandidateEvidence,
+  claimFamily: AttributeFamily | null,
+): EvidenceItem[] {
+  return allItems(evidence).filter(
+    (item) => item.field !== 'experience_title' || claimFamily === 'experience',
+  );
+}
 
 /** Map a raw token to its attribute family (checking both canonical and raw forms
  *  so inflected forms canonicalization may strip still resolve). */
@@ -1119,7 +1158,7 @@ function findGenuinePositiveItem(
 ): EvidenceItem | null {
   const requiredCanon = required.map(canonicalToken);
   if (requiredCanon.length === 0) return null;
-  for (const item of allItems(evidence)) {
+  for (const item of itemsForClaimFamily(evidence, claimFamily)) {
     for (const clause of splitClauses(item.statement)) {
       for (const p of clausePredicates(clause)) {
         if (!isGenuinePositivePredicate(p, claimFamily, requiredCanon, strict)) continue;
@@ -1147,7 +1186,7 @@ function findGenuinePositiveClause(
 ): string | null {
   const requiredCanon = required.map(canonicalToken);
   if (requiredCanon.length === 0) return null;
-  for (const item of allItems(evidence)) {
+  for (const item of itemsForClaimFamily(evidence, claimFamily)) {
     for (const clause of splitClauses(item.statement)) {
       for (const p of clausePredicates(clause)) {
         if (!isGenuinePositivePredicate(p, claimFamily, requiredCanon, strict)) continue;
@@ -1192,7 +1231,7 @@ function findGroundingItem(
 ): { item: EvidenceItem; alias: boolean } | null {
   const requiredCanon = required.map(canonicalToken);
   if (requiredCanon.length === 0) return null;
-  for (const item of allItems(evidence)) {
+  for (const item of itemsForClaimFamily(evidence, claimFamily)) {
     const clauses = splitClauses(item.statement);
     for (const clause of clauses) {
       // A clause grounds only if it does not negate this subject+family.
@@ -1270,7 +1309,7 @@ function findLeveledGrounding(
   levels: string[],
 ): { item: EvidenceItem; alias: boolean } | null {
   if (requiredCanon.length === 0) return null;
-  for (const item of allItems(evidence)) {
+  for (const item of itemsForClaimFamily(evidence, null)) {
     const clauses = splitClauses(item.statement);
     for (const clause of clauses) {
       const clauseToks = materialScopeOf(canonicalSet(clause));
@@ -1627,7 +1666,7 @@ export function assessGeneralClaim(claim: string, evidence: CandidateEvidence): 
     else positives.push(part);
   }
 
-  const items = allItems(evidence);
+  const items = itemsForClaimFamily(evidence, null);
 
   const unverifiedComponents: string[] = [];
   const contradictedComponents: string[] = [];
@@ -1824,7 +1863,7 @@ function evidenceHasYearsForSubject(
 ): boolean {
   const requiredCanon = subjectTokensArr.map(canonicalToken);
   if (requiredCanon.length === 0) return false;
-  return allItems(evidence).some((item) =>
+  return itemsForClaimFamily(evidence, null).some((item) =>
     splitClauses(item.statement).some((clause) =>
       clausePredicates(clause).some((p) => {
         if (p.negated || p.intent || p.reported) return false;
@@ -1854,7 +1893,7 @@ function evidenceHasLevelForSubject(
   const levelCanon = canonicalToken(level);
   const requiredCanon = subjectTokensArr.map(canonicalToken);
   if (requiredCanon.length === 0) return false;
-  return allItems(evidence).some((item) =>
+  return itemsForClaimFamily(evidence, null).some((item) =>
     splitClauses(item.statement).some((clause) =>
       clausePredicates(clause).some((p) => {
         if (p.negated || p.intent || p.reported) return false;
