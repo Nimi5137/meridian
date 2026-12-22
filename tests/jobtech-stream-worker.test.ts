@@ -45,6 +45,7 @@ function sampleJob(): RawListing {
 }
 
 function makeDb(cursorCreatedAt: string) {
+  let claimCount = 0;
   const events: Array<Record<string, unknown>> = [{
     source: 'jobtech_stream', board: 'all', event: 'crawl_complete', created_at: cursorCreatedAt,
   }];
@@ -52,10 +53,8 @@ function makeDb(cursorCreatedAt: string) {
   const rpc = vi.fn(async (name: string, args?: Record<string, unknown>) => {
     if (name === 'enqueue_due_boards') return { data: [], error: null };
     if (name === 'claim_ingestion_task') {
-      if ((rpc.mock.calls.filter(([called]) => called === name).length) === 1) {
-        return { data: [TASK], error: null };
-      }
-      return { data: [], error: null };
+      claimCount += 1;
+      return { data: claimCount === 1 ? [TASK] : [], error: null };
     }
     if (name === 'commit_ingestion_batch') {
       commits.push(...((args?.p_jobs as Array<Record<string, unknown>>) ?? []));
