@@ -1,0 +1,200 @@
+-- Durable notification email delivery and owner-scoped employer conversations.
+-- This migration is additive. Do not apply to a hosted database until the
+-- migration-governance gate and staging schema verification are complete.
+
+create table public.notification_email_outbox (
+  id uuid primary key default gen_random_uuid(),
+  notification_id uuid not null unique references public.notifications(notif_id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  recipient_email text not null check(length(recipient_email) between 3 and 320 and recipient_email ~* '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$'),
+  subject text not null check(length(subject) between 1 and 250),
+  body text not null check(length(body) between 1 and 20000),
+  status text not null default 'pending' check(status in ('pending','processing','sent','failed')),
+  attempt_count integer not null default 0 check(attempt_count between 0 and 8),
+  next_attempt_at timestamptz not null default clock_timestamp(),
+  lease_token uuid,
+  lease_until timestamptz,
+  provider_message_id text check(length(provider_message_id)<=500),
+  last_error_code text check(length(last_error_code)<=100),
+  created_at timestamptz not null default clock_timestamp(),
+  updated_at timestamptz not null default clock_timestamp(),
+  sent_at timestamptz,
+  check((status='processing') = (lease_token is not null and lease_until is not null))
+);
+create index notification_email_outbox_due_idx
+  on public.notification_email_outbox(status,next_attempt_at,created_at)
+  where status in ('pending','processing');
+alter table public.notification_email_outbox enable row level security;
+revoke all on public.notification_email_outbox from anon,authenticated;
+grant select,insert,update,delete on public.notification_email_outbox to service_role;
+
+create or replace function public.claim_notification_email_outbox(
+  p_lease uuid,
+  p_limit integer default 25,
+  p_lease_seconds integer default 90
+)
+returns table(
+  id uuid,
+  user_id uuid,
+  notification_id uuid,
+  recipient_email text,
+  subject text,
+  body text,
+  attempt_count integer
+)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if p_lease is null or p_limit is null or p_limit < 1 or p_limit > 100
+     or p_lease_seconds is null or p_lease_seconds < 15 or p_lease_seconds > 600 then
+    return;
+  end if;
+
+  return query
+  with claimable as (
+    select o.id
+    from public.notification_email_outbox o
+    where o.attempt_count < 8
+      and (
+        (o.status='pending' and o.next_attempt_at<=clock_timestamp())
+        or (o.status='processing' and o.lease_until<clock_timestamp())
+      )
+    order by o.next_attempt_at,o.created_at
+    for update skip locked
+    limit p_limit
+  )
+  update public.notification_email_outbox o
+  set status='processing',
+      attempt_count=o.attempt_count+1,
+      lease_token=p_lease,
+      lease_until=clock_timestamp()+make_interval(secs=>p_lease_seconds),
+      updated_at=clock_timestamp()
+  from claimable c
+  where o.id=c.id
+  returning o.id,o.user_id,o.notification_id,o.recipient_email,o.subject,o.body,o.attempt_count;
+end
+$$;
+revoke all on function public.claim_notification_email_outbox(uuid,integer,integer) from public,anon,authenticated;
+grant execute on function public.claim_notification_email_outbox(uuid,integer,integer) to service_role;
+
+create or replace function public.finish_notification_email_outbox(
+  p_id uuid,
+  p_lease uuid,
+  p_sent boolean,
+  p_provider_message_id text default null,
+  p_error_code text default null,
+  p_retry_after_seconds integer default 300
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  current_attempt integer;
+begin
+  if p_id is null or p_lease is null or p_sent is null then return false; end if;
+  select o.attempt_count into current_attempt
+  from public.notification_email_outbox o
+  where o.id=p_id and o.status='processing' and o.lease_token=p_lease
+    and o.lease_until>clock_timestamp()
+  for update;
+  if not found then return false; end if;
+
+  if p_sent then
+    update public.notification_email_outbox
+    set status='sent',sent_at=clock_timestamp(),
+        provider_message_id=left(coalesce(p_provider_message_id,''),500),
+        lease_token=null,lease_until=null,last_error_code=null,
+        updated_at=clock_timestamp()
+    where id=p_id and lease_token=p_lease;
+  elsif current_attempt>=8 then
+    update public.notification_email_outbox
+    set status='failed',last_error_code=left(coalesce(p_error_code,'delivery_failed'),100),
+        lease_token=null,lease_until=null,updated_at=clock_timestamp()
+    where id=p_id and lease_token=p_lease;
+  else
+    update public.notification_email_outbox
+    set status='pending',
+        next_attempt_at=clock_timestamp()+make_interval(secs=>greatest(60,least(coalesce(p_retry_after_seconds,300),86400))),
+        last_error_code=left(coalesce(p_error_code,'delivery_failed'),100),
+        lease_token=null,lease_until=null,updated_at=clock_timestamp()
+    where id=p_id and lease_token=p_lease;
+  end if;
+  return found;
+end
+$$;
+revoke all on function public.finish_notification_email_outbox(uuid,uuid,boolean,text,text,integer) from public,anon,authenticated;
+grant execute on function public.finish_notification_email_outbox(uuid,uuid,boolean,text,text,integer) to service_role;
+
+create table public.application_email_threads (
+  id uuid primary key default gen_random_uuid(),
+  application_id uuid not null,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  provider text not null check(provider in ('gmail','outlook')),
+  employer_email text not null check(length(employer_email) between 3 and 320 and employer_email ~* '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$'),
+  employer_name text not null default '' check(length(employer_name)<=200),
+  subject text not null check(length(subject) between 1 and 250),
+  provider_thread_id text check(length(provider_thread_id)<=500),
+  provider_conversation_id text check(length(provider_conversation_id)<=500),
+  status text not null default 'open' check(status in ('open','closed')),
+  last_message_at timestamptz,
+  last_synced_at timestamptz,
+  created_at timestamptz not null default clock_timestamp(),
+  updated_at timestamptz not null default clock_timestamp(),
+  foreign key(application_id,user_id) references public.applications(id,user_id) on delete cascade,
+  unique(id,user_id)
+);
+create index application_email_threads_owner_idx
+  on public.application_email_threads(user_id,application_id,updated_at desc);
+create unique index application_email_threads_gmail_id_idx
+  on public.application_email_threads(user_id,provider,provider_thread_id)
+  where provider_thread_id is not null;
+create unique index application_email_threads_outlook_id_idx
+  on public.application_email_threads(user_id,provider,provider_conversation_id)
+  where provider_conversation_id is not null;
+
+create table public.application_email_messages (
+  id uuid primary key default gen_random_uuid(),
+  thread_id uuid not null,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  provider text not null check(provider in ('gmail','outlook')),
+  direction text not null check(direction in ('outbound','inbound')),
+  status text not null check(status in ('draft','sending','sent','received','unknown','failed')),
+  provider_message_id text check(length(provider_message_id)<=500),
+  from_email text not null check(length(from_email) between 3 and 320),
+  to_email text not null check(length(to_email) between 3 and 320),
+  subject text not null check(length(subject) between 1 and 250),
+  body_text text not null check(length(body_text)<=20000),
+  approved_at timestamptz,
+  approved_body_sha256 text check(approved_body_sha256 is null or approved_body_sha256 ~ '^[a-f0-9]{64}$'),
+  sent_at timestamptz,
+  received_at timestamptz,
+  created_at timestamptz not null default clock_timestamp(),
+  foreign key(thread_id,user_id) references public.application_email_threads(id,user_id) on delete cascade,
+  check(
+    (direction='inbound' and status='received' and received_at is not null)
+    or
+    (direction='outbound' and status in ('draft','sending','sent','unknown','failed'))
+  ),
+  check(status not in ('sending','sent','unknown') or (approved_at is not null and approved_body_sha256 is not null))
+);
+create index application_email_messages_thread_idx
+  on public.application_email_messages(user_id,thread_id,created_at,id);
+create unique index application_email_messages_provider_id_idx
+  on public.application_email_messages(user_id,provider,provider_message_id)
+  where provider_message_id is not null;
+
+alter table public.application_email_threads enable row level security;
+alter table public.application_email_messages enable row level security;
+create policy application_email_threads_owner_read
+  on public.application_email_threads for select to authenticated
+  using(user_id=(select auth.uid()));
+create policy application_email_messages_owner_read
+  on public.application_email_messages for select to authenticated
+  using(user_id=(select auth.uid()));
+revoke all on public.application_email_threads,public.application_email_messages from anon,authenticated;
+grant select on public.application_email_threads,public.application_email_messages to authenticated;
+grant select,insert,update,delete on public.application_email_threads,public.application_email_messages to service_role;
