@@ -42,7 +42,8 @@ export async function sendOutlookMessage(
    signal:AbortSignal.timeout(15000),redirect:'error',cache:'no-store',
   });
  }
- const draft=z.object({id:z.string().min(1).max(1000),conversationId:z.string().max(1000).optional()}).parse(await jsonResponse(draftResponse));
+ const draft=z.object({id:z.string().min(1).max(1000),conversationId:z.string().max(1000).optional(),toRecipients:z.array(z.object({emailAddress:z.object({address:z.string().email().max(320)})})).max(50).optional()}).parse(await jsonResponse(draftResponse));
+ if(replyTo&&(!draft.toRecipients?.some(item=>item.emailAddress.address.toLowerCase()===to.toLowerCase())))throw new Error('Outlook reply recipient could not be verified against the approved employer address');
  if(replyTo){
   const updated=await transport(`https://graph.microsoft.com/v1.0/me/messages/${encodeURIComponent(draft.id)}`,{
    method:'PATCH',headers,body:JSON.stringify({body:{contentType:'Text',content:body}}),
