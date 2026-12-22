@@ -276,7 +276,7 @@ export async function recordOpportunityFeedback(form: FormData) {
   const parsed = matchFeedbackSchema.safeParse({
     job_id: form.get('job_id'),
     feedback: form.get('feedback'),
-    return_to: form.get('return_to'),
+    return_to: form.get('return_to') ?? undefined,
   });
   const returnTo = opportunityReturnPath(form.get('return_to'));
   if (!parsed.success) {
