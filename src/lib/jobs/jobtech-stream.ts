@@ -18,6 +18,225 @@ import { buildUrl, requestJson } from './provider-http';
 import { mapJobtechHit } from './jobtech';
 
 export const JOBTECH_STREAM_BASE_URL = 'https://jobstream.api.jobtechdev.se';
+
+export const JOBTECH_SNAPSHOT_PATH = '/v2/snapshot';
+const DEFAULT_SNAPSHOT_BATCH_SIZE = 100;
+const HARD_SNAPSHOT_BATCH_SIZE = 100;
+const DEFAULT_SNAPSHOT_MAX_RECORDS = 200_000;
+const HARD_SNAPSHOT_MAX_RECORDS = 250_000;
+const DEFAULT_SNAPSHOT_MAX_RESPONSE_BYTES = 384 * 1024 * 1024;
+const HARD_SNAPSHOT_MAX_RESPONSE_BYTES = 512 * 1024 * 1024;
+const DEFAULT_SNAPSHOT_MAX_LINE_BYTES = 2 * 1024 * 1024;
+const HARD_SNAPSHOT_MAX_LINE_BYTES = 4 * 1024 * 1024;
+
+export interface JobtechSnapshotBatchOptions {
+  /** Injected snapshot-start timestamp used as source verification evidence. */
+  verifiedAt: string;
+  /** Records per callback, bounded to the database RPC's maximum of 100. */
+  batchSize?: number;
+  /** Hard record ceiling. Reaching it returns complete=false. */
+  maxRecords?: number;
+  /** Hard response-byte ceiling. An oversized response is cancelled. */
+  maxResponseBytes?: number;
+  /** Hard single-line ceiling to prevent a malformed record growing without bound. */
+  maxLineBytes?: number;
+  /** Called in-order for each bounded batch. Must commit the batch before resolving. */
+  onBatch: (listings: RawListing[]) => Promise<void>;
+}
+
+export interface JobtechSnapshotSummary {
+  complete: boolean;
+  reason: string | null;
+  recordsSeen: number;
+  imported: number;
+  skipped: number;
+  batchesCommitted: number;
+  responseBytes: number;
+}
+
+/**
+ * Stream the official JobStream v2 snapshot as JSON Lines.
+ *
+ * The snapshot is a bulk bootstrap input (around 300 MB according to the
+ * provider's published guide), so this function deliberately never calls
+ * response.text(), JSON.parse() on the entire body, or accumulates all jobs.
+ * At most one bounded text line and one database-sized batch are retained.
+ *
+ * This is only the parser/batching boundary. The caller must provide a
+ * lease-fenced onBatch implementation and must not mark the snapshot complete
+ * unless this function returns complete=true AND the final batch is committed.
+ */
+export async function streamJobtechSnapshotResponse(
+  response: Response,
+  options: JobtechSnapshotBatchOptions,
+): Promise<JobtechSnapshotSummary> {
+  const batchSize = boundedInteger(options.batchSize, DEFAULT_SNAPSHOT_BATCH_SIZE, 1, HARD_SNAPSHOT_BATCH_SIZE);
+  const maxRecords = boundedInteger(options.maxRecords, DEFAULT_SNAPSHOT_MAX_RECORDS, 1, HARD_SNAPSHOT_MAX_RECORDS);
+  const maxResponseBytes = boundedInteger(
+    options.maxResponseBytes,
+    DEFAULT_SNAPSHOT_MAX_RESPONSE_BYTES,
+    1024,
+    HARD_SNAPSHOT_MAX_RESPONSE_BYTES,
+  );
+  const maxLineBytes = boundedInteger(
+    options.maxLineBytes,
+    DEFAULT_SNAPSHOT_MAX_LINE_BYTES,
+    1024,
+    HARD_SNAPSHOT_MAX_LINE_BYTES,
+  );
+
+  if (!response.ok) {
+    throw new BlockedSourceError('jobtech_stream', `JobStream snapshot returned HTTP ${response.status}`);
+  }
+  if (!Number.isFinite(Date.parse(options.verifiedAt))) {
+    throw new BlockedSourceError('jobtech_stream', 'Snapshot verification timestamp is invalid');
+  }
+
+  const declaredLength = response.headers.get('content-length');
+  if (declaredLength && /^\d+$/.test(declaredLength) && Number(declaredLength) > maxResponseBytes) {
+    await response.body?.cancel().catch(() => {});
+    throw new BlockedSourceError('jobtech_stream', `JobStream snapshot exceeded the byte limit (${maxResponseBytes})`);
+  }
+  if (!response.body) {
+    throw new BlockedSourceError('jobtech_stream', 'JobStream snapshot had no streaming response body');
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  const encoder = new TextEncoder();
+  let pending = '';
+  let responseBytes = 0;
+  let recordsSeen = 0;
+  let imported = 0;
+  let skipped = 0;
+  let batchesCommitted = 0;
+  let partial = false;
+  let reason: string | null = null;
+  let firstLine = true;
+  let batch: RawListing[] = [];
+
+  const commitBatch = async () => {
+    if (batch.length === 0) return;
+    const current = batch;
+    batch = [];
+    await options.onBatch(current);
+    batchesCommitted += 1;
+    imported += current.length;
+  };
+
+  const parseLine = async (rawLine: string): Promise<void> => {
+    let line = rawLine.trim();
+    if (!line) return;
+    if (firstLine) {
+      line = line.replace(/^\uFEFF/, '');
+      firstLine = false;
+    }
+    const lineBytes = encoder.encode(line).byteLength;
+    if (lineBytes > maxLineBytes) {
+      throw new BlockedSourceError('jobtech_stream', `JobStream snapshot line exceeded the byte limit (${maxLineBytes})`);
+    }
+    let record: unknown;
+    try {
+      record = JSON.parse(line) as unknown;
+    } catch {
+      throw new BlockedSourceError('jobtech_stream', 'JobStream snapshot contained a malformed JSON Lines record');
+    }
+    recordsSeen += 1;
+    if (recordsSeen > maxRecords) {
+      partial = true;
+      reason = `JobTech snapshot record limit reached (${maxRecords})`;
+      return;
+    }
+    const { ad, removed } = unwrapAd(record);
+    if (!ad || removed) {
+      skipped += 1;
+      return;
+    }
+    const mapped = mapJobtechHit(ad, 'jobtech_stream', options.verifiedAt);
+    if (!mapped) {
+      skipped += 1;
+      return;
+    }
+    let listingUrl: URL | null = null;
+    try {
+      if (typeof mapped.url === 'string') listingUrl = new URL(mapped.url);
+    } catch {
+      listingUrl = null;
+    }
+    // The lease-fenced commit RPC requires a public HTTPS listing URL. Do not
+    // count a row as imported if it would be rejected only after batching.
+    if (!listingUrl || listingUrl.protocol !== 'https:' || listingUrl.username || listingUrl.password) {
+      skipped += 1;
+      return;
+    }
+    const meta = object(mapped.source_meta) ?? {};
+    mapped.source_meta = {
+      ...meta,
+      provider: 'JobTech JobStream',
+      original_source_url: mapped.url ?? null,
+      snapshot_verified_at: options.verifiedAt,
+    };
+    batch.push(mapped);
+    if (batch.length >= batchSize) await commitBatch();
+  };
+
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      responseBytes += value.byteLength;
+      if (responseBytes > maxResponseBytes) {
+        partial = true;
+        reason = `JobTech snapshot response exceeded the byte limit (${maxResponseBytes})`;
+        await reader.cancel();
+        break;
+      }
+
+      pending += decoder.decode(value, { stream: true });
+      let newline = pending.indexOf('\n');
+      while (newline >= 0) {
+        const line = pending.slice(0, newline).replace(/\r$/, '');
+        pending = pending.slice(newline + 1);
+        if (encoder.encode(pending).byteLength > maxLineBytes) {
+          throw new BlockedSourceError('jobtech_stream', `JobStream snapshot line exceeded the byte limit (${maxLineBytes})`);
+        }
+        await parseLine(line);
+        if (partial) {
+          await reader.cancel();
+          break;
+        }
+        newline = pending.indexOf('\n');
+      }
+      if (partial) break;
+      if (new TextEncoder().encode(pending).byteLength > maxLineBytes) {
+        throw new BlockedSourceError('jobtech_stream', `JobStream snapshot line exceeded the byte limit (${maxLineBytes})`);
+      }
+    }
+
+    if (!partial) {
+      pending += decoder.decode();
+      if (pending.trim()) await parseLine(pending);
+    }
+    if (!partial) await commitBatch();
+  } catch (error) {
+    await reader.cancel().catch(() => {});
+    throw error;
+  } finally {
+    reader.releaseLock();
+  }
+
+  return {
+    complete: !partial && skipped === 0,
+    reason: reason ?? (skipped > 0 ? `JobTech snapshot skipped ${skipped} unrecognized or invalid records` : null),
+    recordsSeen,
+    imported,
+    skipped,
+    batchesCommitted,
+    responseBytes,
+  };
+}
+
 const DEFAULT_TIMEOUT_MS = 30_000;
 const DEFAULT_LOOKBACK_HOURS = 24;
 const MAX_LOOKBACK_HOURS = 24;
