@@ -24,7 +24,7 @@ function context(source: string, board: string): PipelineContext {
 function job(id: string): RawListing {
   return {
     id,
-    source_id: source,
+    source_id: 'jobtech_stream',
     url: 'https://example.com/jobs/123',
     title: 'Senior Data Engineer',
     company: 'Example AB',
