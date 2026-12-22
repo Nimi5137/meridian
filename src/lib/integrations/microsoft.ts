@@ -1,14 +1,13 @@
-import 'server-only';
 import {createHash} from 'node:crypto';
 import {z} from 'zod';
-import {appOrigin} from '@/lib/billing/config';
 import {integrationKeyConfigured} from './crypto';
 import type {Tokens} from './google';
+function integrationAppOrigin():string {const raw=process.env.NEXT_PUBLIC_APP_URL;if(!raw)throw new Error('Application URL not configured');const url=new URL(raw);if(url.protocol!=='https:'&&!(url.protocol==='http:'&&['localhost','127.0.0.1'].includes(url.hostname)))throw new Error('Application URL must use HTTPS');return url.origin;}
 export const microsoftKinds=['outlook','microsoft_calendar'] as const;
 export type MicrosoftKind=typeof microsoftKinds[number];
 const scope:Record<MicrosoftKind,string[]>={outlook:['Mail.Read','Mail.Send'],microsoft_calendar:['Calendars.ReadBasic']};
 function requested(kind:MicrosoftKind){return `openid profile email offline_access User.Read ${scope[kind].join(' ')}`;}
-export function microsoftConfig(){const clientId=process.env.MICROSOFT_OAUTH_CLIENT_ID,clientSecret=process.env.MICROSOFT_OAUTH_CLIENT_SECRET;if(!clientId||!clientSecret||!process.env.SUPABASE_SERVICE_ROLE_KEY||!process.env.NEXT_PUBLIC_SUPABASE_URL||!integrationKeyConfigured())throw new Error('Microsoft integration is not configured');return {clientId,clientSecret,redirectUri:`${appOrigin()}/api/integrations/microsoft/callback`};}
+export function microsoftConfig(){const clientId=process.env.MICROSOFT_OAUTH_CLIENT_ID,clientSecret=process.env.MICROSOFT_OAUTH_CLIENT_SECRET;if(!clientId||!clientSecret||!process.env.SUPABASE_SERVICE_ROLE_KEY||!process.env.NEXT_PUBLIC_SUPABASE_URL||!integrationKeyConfigured())throw new Error('Microsoft integration is not configured');return {clientId,clientSecret,redirectUri:`${integrationAppOrigin()}/api/integrations/microsoft/callback`};}
 export function microsoftConfigured(){try{microsoftConfig();return true;}catch{return false;}}
 export function microsoftAuthorizationUrl(kind:MicrosoftKind,state:string,verifier:string){const config=microsoftConfig();const u=new URL('https://login.microsoftonline.com/common/oauth2/v2.0/authorize');u.search=new URLSearchParams({client_id:config.clientId,redirect_uri:config.redirectUri,response_type:'code',response_mode:'query',scope:requested(kind),state,code_challenge:createHash('sha256').update(verifier).digest('base64url'),code_challenge_method:'S256'}).toString();return u.toString();}
 async function jsonResponse(response:Response):Promise<unknown>{if(!response.ok)throw new Error('Microsoft request failed');const length=response.headers.get('content-length');if(length&&Number(length)>1_000_000)throw new Error('Microsoft response too large');if(!response.body)throw new Error('Microsoft response missing');const reader=response.body.getReader();const chunks:Uint8Array[]=[];let size=0;try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>1_000_000){await reader.cancel();throw new Error('Microsoft response too large');}chunks.push(value);}}finally{reader.releaseLock();}return JSON.parse(Buffer.concat(chunks).toString('utf8'));}
