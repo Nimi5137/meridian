@@ -168,6 +168,7 @@ create table public.application_email_messages (
   direction text not null check(direction in ('outbound','inbound')),
   status text not null check(status in ('draft','sending','sent','received','unknown','failed')),
   provider_message_id text check(length(provider_message_id)<=500),
+  rfc_message_id text check(length(rfc_message_id)<=500),
   from_email text not null check(length(from_email) between 3 and 320),
   to_email text not null check(length(to_email) between 3 and 320),
   subject text not null check(length(subject) between 1 and 250),
