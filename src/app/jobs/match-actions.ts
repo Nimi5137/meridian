@@ -205,6 +205,13 @@ export async function analyzeMatch(form: FormData) {
   );
   if (error) redirect(`${back}?error=Could%20not%20save%20analysis`);
 
+  await log.info(db, 'activation.matching', 'personal_match_saved', {
+    eligibility: eligibility.eligibility,
+    fit_score: eligibility.fitScore,
+    evidence_confidence: eligibility.confidenceScore,
+    requirement_count: eligibility.requirements.length,
+  });
+
   try {
     const tpl = notificationTemplates.matchAlert(job.data.title, job.data.company ?? '');
     await notifyUser(db, { userId: user.id, email: user.email ?? undefined, ...tpl });
