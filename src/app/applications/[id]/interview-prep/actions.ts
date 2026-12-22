@@ -1,4 +1,5 @@
 'use server';
+import {interviewCoachEnabledFor} from '@/lib/features/interview-coach';
 import {z} from 'zod';
 import {requireUser} from '@/lib/auth';
 import {hasAiAccess} from '@/lib/billing/access';
@@ -11,6 +12,7 @@ export async function generateInterviewCoach(_previous:CoachState,form:FormData)
  const {db,user}=await requireUser();const id=z.string().uuid().safeParse(form.get('application_id'));
  const failure=(message:string):CoachState=>({kind:'error',message});
  if(!id.success)return failure('Invalid application.');
+ if(!interviewCoachEnabledFor(user.id))return failure('Interview Coach beta access is not enabled for this account.');
  if(!await hasAiAccess(db,user.id))return failure('An active subscription is required for AI features.');
  const [app,profile,entries]=await Promise.all([
   db.from('applications').select('id,jobs(title,company,description)').eq('id',id.data).eq('user_id',user.id).maybeSingle(),
