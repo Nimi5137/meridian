@@ -284,7 +284,7 @@ export function createJobtechStreamAdapter(
         }
         continue;
       }
-      const mapped = mapJobtechHit(ad, 'jobtech_stream', dateTimeParam(updatedBefore));
+      const mapped = mapJobtechHit(ad, 'jobtech_stream', updatedBefore.toISOString());
       if (!mapped) {
         skipped += 1;
         continue;
