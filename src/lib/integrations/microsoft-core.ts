@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {z} from 'zod';
-import {integrationKeyConfigured} from './crypto';
+import {integrationKeyConfigured} from './crypto-core';
 import type {Tokens} from './google-core';
 function integrationAppOrigin():string {const raw=process.env.NEXT_PUBLIC_APP_URL;if(!raw)throw new Error('Application URL not configured');const url=new URL(raw);if(url.protocol!=='https:'&&!(url.protocol==='http:'&&['localhost','127.0.0.1'].includes(url.hostname)))throw new Error('Application URL must use HTTPS');return url.origin;}
 export const microsoftKinds=['outlook','microsoft_calendar'] as const;
@@ -72,6 +72,17 @@ export async function outlookMessageConversationId(
   await graphGet(`https://graph.microsoft.com/v1.0/me/messages/${encodeURIComponent(id)}?$select=id,conversationId`,token,transport),
  );
  return data.conversationId;
+}
+
+function htmlToPlainText(value:string):string {
+ return value
+  .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,' ')
+  .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,' ')
+  .replace(/<\/(?:p|div|li|br|tr)>/gi,'\n')
+  .replace(/<[^>]{0,1000}>/g,' ')
+  .replace(/&nbsp;/gi,' ').replace(/&amp;/gi,'&').replace(/&lt;/gi,'<')
+  .replace(/&gt;/gi,'>').replace(/&quot;/gi,'"').replace(/&#39;/gi,"'")
+  .replace(/[ \t]+/g,' ').replace(/\n{3,}/g,'\n\n').trim().slice(0,8000);
 }
 
 export async function outlookConversation(
