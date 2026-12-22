@@ -6,7 +6,7 @@ Meridian records a small set of account-scoped activation events through the exi
 
 | Module | Event | Meaning | Safe detail |
 |---|---|---|---|
-| `activation.profile` | `profile_saved` | A profile update was persisted | Number of populated fields |
+| `activation.profile` | `profile_created` | A user's first profile save was persisted | Number of populated fields |
 | `activation.cv` | `original_cv_uploaded` | The scanner returned clean, private storage succeeded, and the metadata row was written | File type and size in bytes |
 | `activation.cv` | `profile_extraction_ready` | A structured extraction proposal was saved for user review | Suggested-field count, career-entry count, rejected-evidence counts |
 | `activation.profile` | `profile_import_reviewed` | The user successfully applied selected profile suggestions | Selected-field and career-entry counts |
