@@ -4,5 +4,42 @@ import {Shell} from '@/components/Shell';
 import {googleConfigured,kinds} from '@/lib/integrations/google';
 import {microsoftConfigured,microsoftKinds} from '@/lib/integrations/microsoft';
 import {connectGoogle,connectMicrosoft,disconnectIntegration} from './actions';
-const details={gmail:{title:'Gmail',provider:'Google',description:'Read up to ten recent message headers: sender, subject and date. Google grants access to mailbox metadata; message bodies are not requested.'},google_calendar:{title:'Google Calendar',provider:'Google',description:'Read up to twenty upcoming primary-calendar event titles and start times over the next 30 days.'},outlook:{title:'Outlook',provider:'Microsoft',description:'Read up to ten recent basic message headers. The requested Mail.ReadBasic permission excludes message bodies and attachments.'},microsoft_calendar:{title:'Microsoft Calendar',provider:'Microsoft',description:'Read up to twenty upcoming default-calendar event titles and start times over the next 30 days using Calendars.ReadBasic.'}};
-export default async function Integrations({searchParams}:{searchParams:Promise<{error?:string;connected?:string;disconnected?:string}>}){const {db,user}=await requireUser();const p=await searchParams;const google=googleConfigured(),microsoft=microsoftConfigured();const connections=await db.from('integration_connections').select('kind,account_email,connected_at').eq('user_id',user.id);return <Shell active="/settings" email={user.email||''}><div className="topline">YOUR ACCOUNT <span className="slash">/</span> CONNECTIONS</div><div className="page-heading"><div className="eyebrow"><span className="eyebrow-dot"/> YOUR CONNECTIONS</div><h1>You control access<span>.</span></h1><p>Connect only the services you choose. Each connection requests separate, read-only access.</p></div><Link className="back-link" href="/settings">← Back to settings</Link>{p.error&&<div className="alert error">{p.error}</div>}{p.connected&&<div className="alert">Authorization completed. Open the connection to check access.</div>}{p.disconnected&&<div className="alert">Stored credentials were removed. To revoke provider permissions too, remove this app in the provider’s third-party access settings. This may revoke other connections to that provider.</div>}{connections.error&&<div className="alert error">Could not load connection status.</div>}<div className="studio-note"><strong>Staging only.</strong> Connections require owner configuration and have not been tested against live Google or Microsoft accounts. Credentials are encrypted server-side; mail and calendar results are fetched when you open the view, not stored as a background sync. Disconnect removes local credentials but does not revoke provider access.</div><div className="readiness-grid">{[...kinds,...microsoftKinds].map(kind=>{const item=details[kind],connection=connections.data?.find(row=>row.kind===kind),configured=item.provider==='Google'?google:microsoft,connect=item.provider==='Google'?connectGoogle:connectMicrosoft;return <section className="panel form-section" key={kind}><div className="overline">READ-ONLY {item.provider.toUpperCase()} ACCESS</div><h3>{item.title}</h3><p>{item.description}</p>{connection?<><p>Connected as {connection.account_email} · {new Date(connection.connected_at).toLocaleDateString()}</p><Link className="button button-outline" prefetch={false} href={`/settings/integrations/${kind}`}>Open {item.title} ↗</Link><form action={disconnectIntegration} className="integration-disconnect"><input type="hidden" name="kind" value={kind}/><button className="plain-button danger">Disconnect and remove stored credentials</button></form></>:<><p>{configured?'Not connected':'Not configured by the owner'}</p>{configured&&!connections.error&&<form action={connect}><input type="hidden" name="kind" value={kind}/><button className="button button-outline">Connect {item.title} ↗</button></form>}</>}</section>})}</div></Shell>;}
+
+const details={
+ gmail:{title:'Gmail',provider:'Google',mode:'READ & SEND',description:'Send approved messages from your Gmail account and read only the exact employer conversation attached to an application. Meridian does not search unrelated inbox mail or download attachments.',notice:'Google treats Gmail body-reading access as a restricted OAuth scope. Before public launch, Google verification and potentially an independent security assessment are required.'},
+ google_calendar:{title:'Google Calendar',provider:'Google',mode:'READ-ONLY',description:'Read up to twenty upcoming primary-calendar event titles and start times over the next 30 days.'},
+ outlook:{title:'Outlook',provider:'Microsoft',mode:'READ & SEND',description:'Send approved messages from your Outlook account and read only the exact employer conversation attached to an application. Meridian does not search unrelated inbox mail or download attachments.',notice:'Microsoft delegated Mail.Read and Mail.Send permissions are required. You can disconnect the mailbox at any time.'},
+ microsoft_calendar:{title:'Microsoft Calendar',provider:'Microsoft',mode:'READ-ONLY',description:'Read up to twenty upcoming default-calendar event titles and start times over the next 30 days using Calendars.ReadBasic.'},
+} as const;
+
+export default async function Integrations({searchParams}:{searchParams:Promise<{error?:string;connected?:string;disconnected?:string}>}) {
+ const {db,user}=await requireUser();const p=await searchParams;
+ const google=googleConfigured(),microsoft=microsoftConfigured();
+ const connections=await db.from('integration_connections').select('kind,account_email,connected_at').eq('user_id',user.id);
+ return <Shell active="/settings" email={user.email||''}>
+  <div className="topline">YOUR ACCOUNT <span className="slash">/</span> CONNECTIONS</div>
+  <div className="page-heading"><div className="eyebrow"><span className="eyebrow-dot"/> YOUR CONNECTIONS</div><h1>You control access<span>.</span></h1><p>Choose which services Meridian can use. Mail can send only after you approve each individual message.</p></div>
+  <Link className="back-link" href="/settings">← Back to settings</Link>
+  {p.error&&<div className="alert error">{p.error}</div>}
+  {p.connected&&<div className="alert">Authorization completed. Your connection is ready to check.</div>}
+  {p.disconnected&&<div className="alert">Stored credentials were removed. To revoke provider permissions too, remove this app in the provider’s third-party access settings.</div>}
+  {connections.error&&<div className="alert error">Could not load connection status.</div>}
+  <div className="studio-note"><strong>Privacy and control.</strong> Mail messages are fetched only within an application conversation you create. Meridian does not perform background mailbox-wide scanning and does not fetch attachments. Disconnect removes the stored credentials; also revoke provider access in your Google or Microsoft account settings when you want to fully revoke consent.</div>
+  <div className="readiness-grid">
+   {[...kinds,...microsoftKinds].map(kind=>{
+    const item=details[kind],connection=connections.data?.find(row=>row.kind===kind);
+    const configured=item.provider==='Google'?google:microsoft,connect=item.provider==='Google'?connectGoogle:connectMicrosoft;
+    return <section className="panel form-section" key={kind}>
+     <div className="overline">{item.mode} · {item.provider.toUpperCase()}</div><h3>{item.title}</h3><p>{item.description}</p>
+     {'notice' in item&&<p className="disclaimer">{item.notice}</p>}
+     {connection?<><p>Connected as {connection.account_email} · {new Date(connection.connected_at).toLocaleDateString()}</p>
+      {kind==='gmail'||kind==='outlook'?<p className="disclaimer">Existing connections must be re-authorized to grant the new send and conversation-read permissions. Reconnect below.</p>:null}
+      <form action={connect}><input type="hidden" name="kind" value={kind}/><button className="button button-outline" disabled={!configured||!!connections.error}>Reconnect {item.title} ↗</button></form>
+      <Link className="button button-outline" prefetch={false} href="/applications">Open applications ↗</Link>
+      <form action={disconnectIntegration} className="integration-disconnect"><input type="hidden" name="kind" value={kind}/><button className="plain-button danger">Disconnect and remove stored credentials</button></form>
+     </>:<><p>{configured?'Not connected':'Not configured by the owner'}</p>{configured&&!connections.error&&<form action={connect}><input type="hidden" name="kind" value={kind}/><button className="button button-outline">Connect {item.title} ↗</button></form>}</>}
+    </section>;
+   })}
+  </div>
+ </Shell>;
+}
