@@ -101,7 +101,7 @@ export async function syncApplicationEmailThreads(db:SupabaseClient,limit=30):Pr
 
    const token=await accessToken(db,thread.user_id,thread.provider);
    let incoming:IncomingMessage[]=[];
-   let updates:Record<string,string>={};
+   const updates:Record<string,string>={};
    if(thread.provider==='gmail') {
     if(!thread.provider_thread_id)throw new Error('Gmail thread is not yet linked');
     const messages=await gmailThread(token,thread.provider_thread_id);
