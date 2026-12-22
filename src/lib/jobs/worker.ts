@@ -443,7 +443,10 @@ export async function runMission12Ingestion(
         fetchEnv.JOBTECH_STREAM_UPDATED_AFTER = window.updatedAfter;
         fetchEnv.JOBTECH_STREAM_UPDATED_BEFORE = window.updatedBefore;
       }
-      const fetchResult = toFetchResult(await fetchFn(task.board, task.company, undefined, fetchEnv));
+      const fetched = task.source === 'jobtech_stream'
+        ? await fetchFn(task.board, task.company, undefined, fetchEnv)
+        : await fetchFn(task.board, task.company);
+      const fetchResult = toFetchResult(fetched);
       const listings = fetchResult.listings;
 
       // Reads go through the real store; writes are buffered, not written
