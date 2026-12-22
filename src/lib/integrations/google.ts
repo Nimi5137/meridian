@@ -5,18 +5,101 @@ import {appOrigin} from '@/lib/billing/config';
 import {integrationKeyConfigured} from './crypto';
 export const kinds=['gmail','google_calendar'] as const;
 export type GoogleKind=typeof kinds[number];
-const scope:Record<GoogleKind,string>={gmail:'https://www.googleapis.com/auth/gmail.metadata',google_calendar:'https://www.googleapis.com/auth/calendar.events.readonly'};
+const scope:Record<GoogleKind,string[]>={gmail:['https://www.googleapis.com/auth/gmail.readonly','https://www.googleapis.com/auth/gmail.send'],google_calendar:['https://www.googleapis.com/auth/calendar.events.readonly']};
 export function googleConfig(){const clientId=process.env.GOOGLE_OAUTH_CLIENT_ID,clientSecret=process.env.GOOGLE_OAUTH_CLIENT_SECRET;if(!clientId||!clientSecret||!process.env.SUPABASE_SERVICE_ROLE_KEY||!process.env.NEXT_PUBLIC_SUPABASE_URL||!integrationKeyConfigured())throw new Error('Google integration is not configured');return {clientId,clientSecret,redirectUri:`${appOrigin()}/api/integrations/google/callback`};}
 export function googleConfigured(){try{googleConfig();return true;}catch{return false;}}
 export function randomOAuthValue(){return randomBytes(32).toString('base64url');}
 export function hashOAuthValue(value:string){return createHash('sha256').update(value).digest('hex');}
-export function authorizationUrl(kind:GoogleKind,state:string,verifier:string){const config=googleConfig();const u=new URL('https://accounts.google.com/o/oauth2/v2/auth');u.search=new URLSearchParams({client_id:config.clientId,redirect_uri:config.redirectUri,response_type:'code',include_granted_scopes:'false',scope:`openid email ${scope[kind]}`,access_type:'offline',prompt:'consent',state,code_challenge:createHash('sha256').update(verifier).digest('base64url'),code_challenge_method:'S256'}).toString();return u.toString();}
+export function authorizationUrl(kind:GoogleKind,state:string,verifier:string){const config=googleConfig();const u=new URL('https://accounts.google.com/o/oauth2/v2/auth');u.search=new URLSearchParams({client_id:config.clientId,redirect_uri:config.redirectUri,response_type:'code',include_granted_scopes:'false',scope:`openid email ${scope[kind].join(' ')}`,access_type:'offline',prompt:'consent',state,code_challenge:createHash('sha256').update(verifier).digest('base64url'),code_challenge_method:'S256'}).toString();return u.toString();}
 async function jsonResponse(response:Response):Promise<unknown>{if(!response.ok)throw new Error('Google request failed');const length=response.headers.get('content-length');if(length&&Number(length)>1_000_000)throw new Error('Google response too large');if(!response.body)throw new Error('Google response missing');const reader=response.body.getReader();const chunks:Uint8Array[]=[];let size=0;try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>1_000_000){await reader.cancel();throw new Error('Google response too large');}chunks.push(value);}}finally{reader.releaseLock();}return JSON.parse(Buffer.concat(chunks).toString('utf8'));}
 const tokenSchema=z.object({access_token:z.string().min(1).max(8192),refresh_token:z.string().min(1).max(8192).optional(),expires_in:z.number().int().min(30).max(86400),scope:z.string().max(4000).optional(),token_type:z.string().refine(v=>v.toLowerCase()==='bearer')});
 export type Tokens={accessToken:string;refreshToken:string;expiresAt:string};
-export async function exchangeCode(kind:GoogleKind,code:string,verifier:string,transport:typeof fetch=fetch):Promise<Tokens>{const config=googleConfig();const body=new URLSearchParams({code,client_id:config.clientId,client_secret:config.clientSecret,redirect_uri:config.redirectUri,grant_type:'authorization_code',code_verifier:verifier});const response=await transport('https://oauth2.googleapis.com/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body,signal:AbortSignal.timeout(15000),redirect:'error'});const parsed=tokenSchema.parse(await jsonResponse(response));if(!parsed.refresh_token||!parsed.scope?.split(' ').includes(scope[kind]))throw new Error('Google did not grant the required offline access and scope');return {accessToken:parsed.access_token,refreshToken:parsed.refresh_token,expiresAt:new Date(Date.now()+parsed.expires_in*1000).toISOString()};}
+export async function exchangeCode(kind:GoogleKind,code:string,verifier:string,transport:typeof fetch=fetch):Promise<Tokens>{const config=googleConfig();const body=new URLSearchParams({code,client_id:config.clientId,client_secret:config.clientSecret,redirect_uri:config.redirectUri,grant_type:'authorization_code',code_verifier:verifier});const response=await transport('https://oauth2.googleapis.com/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body,signal:AbortSignal.timeout(15000),redirect:'error'});const parsed=tokenSchema.parse(await jsonResponse(response));const granted=new Set(parsed.scope?.split(' ')||[]);if(!parsed.refresh_token||!scope[kind].every(required=>granted.has(required)))throw new Error('Google did not grant the required offline access and scopes');return {accessToken:parsed.access_token,refreshToken:parsed.refresh_token,expiresAt:new Date(Date.now()+parsed.expires_in*1000).toISOString()};}
 export async function refreshTokens(refreshToken:string,transport:typeof fetch=fetch):Promise<Tokens>{const config=googleConfig();const body=new URLSearchParams({refresh_token:refreshToken,client_id:config.clientId,client_secret:config.clientSecret,grant_type:'refresh_token'});const response=await transport('https://oauth2.googleapis.com/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body,signal:AbortSignal.timeout(15000),redirect:'error'});const parsed=tokenSchema.parse(await jsonResponse(response));return {accessToken:parsed.access_token,refreshToken:parsed.refresh_token||refreshToken,expiresAt:new Date(Date.now()+parsed.expires_in*1000).toISOString()};}
 async function googleGet(url:string,token:string,transport:typeof fetch=fetch){return jsonResponse(await transport(url,{headers:{authorization:`Bearer ${token}`},signal:AbortSignal.timeout(15000),redirect:'error',cache:'no-store'}));}
 export async function googleAccount(token:string,transport:typeof fetch=fetch){const result=z.object({sub:z.string().min(1).max(255),email:z.string().email().max(320),email_verified:z.literal(true)}).parse(await googleGet('https://openidconnect.googleapis.com/v1/userinfo',token,transport));return result.email;}
 export async function gmailHeaders(token:string,transport:typeof fetch=fetch){const list=z.object({messages:z.array(z.object({id:z.string().regex(/^[A-Za-z0-9_-]{1,200}$/)})).max(10).optional()}).parse(await googleGet('https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=10',token,transport));const messages=await Promise.all((list.messages||[]).map(async ({id})=>{const u=new URL(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}`);u.searchParams.set('format','metadata');for(const header of ['From','Subject','Date'])u.searchParams.append('metadataHeaders',header);const result=z.object({payload:z.object({headers:z.array(z.object({name:z.string().max(200),value:z.string().max(10000)})).max(500).optional()}).optional()}).parse(await googleGet(u.toString(),token,transport));const headers=result.payload?.headers||[];const get=(name:string)=>headers.find(h=>h.name.toLowerCase()===name)?.value||'';return {id,from:get('from'),subject:get('subject'),date:get('date')};}));return messages;}
+
+const gmailHeaderSchema=z.array(z.object({name:z.string().max(200),value:z.string().max(10000)})).max(500);
+const gmailPartSchema=z.object({
+  mimeType:z.string().max(200).optional(),
+  body:z.object({data:z.string().max(1_000_000).optional()}).passthrough().optional(),
+  parts:z.array(z.unknown()).max(100).optional(),
+}).passthrough();
+function gmailPlainText(part:unknown,depth=0):string {
+  if(depth>8||!part||typeof part!=='object')return '';
+  const value=part as {mimeType?:unknown;body?:{data?:unknown};parts?:unknown[]};
+  let own='';
+  if(value.mimeType==='text/plain'&&typeof value.body?.data==='string') {
+    own=Buffer.from(value.body.data,'base64url').toString('utf8');
+  }
+  const children=Array.isArray(value.parts)?value.parts.map(child=>gmailPlainText(child,depth+1)).filter(Boolean):[];
+  return [own,...children].filter(Boolean).join('\n').slice(0,12000);
+}
+function gmailHeader(headers:Array<{name:string;value:string}>,name:string):string {
+  return headers.find(header=>header.name.toLowerCase()===name.toLowerCase())?.value||'';
+}
+const emailAddressSchema=z.string().email().max(320);
+const safeMessageIdSchema=z.string().regex(/^<[^<>\\r\\n]{1,250}>$/);
+export async function sendGmailMessage(
+  token:string,
+  input:{to:string;subject:string;body:string;threadId?:string;inReplyTo?:string;references?:string},
+  transport:typeof fetch=fetch,
+):Promise<{id:string;threadId:string}> {
+  const to=emailAddressSchema.parse(input.to.trim());
+  const subject=z.string().trim().min(1).max(250).refine(value=>!/[\\r\\n\\x00]/.test(value),'Invalid subject').parse(input.subject);
+  const body=z.string().min(1).max(20000).parse(input.body);
+  const threadId=input.threadId===undefined?undefined:z.string().regex(/^[A-Za-z0-9_-]{1,200}$/).parse(input.threadId);
+  const inReplyTo=input.inReplyTo===undefined?undefined:safeMessageIdSchema.parse(input.inReplyTo);
+  const references=input.references===undefined?undefined:safeMessageIdSchema.parse(input.references);
+  const encodedSubject=Buffer.from(subject,'utf8').toString('base64');
+  const encodedBody=Buffer.from(body,'utf8').toString('base64').match(/.{1,76}/g)?.join('\\r\\n')||'';
+  const headers=[
+    `To: ${to}`,
+    `Subject: =?UTF-8?B?${encodedSubject}?=`,
+    'MIME-Version: 1.0',
+    'Content-Type: text/plain; charset=UTF-8',
+    'Content-Transfer-Encoding: base64',
+    ...(inReplyTo?[`In-Reply-To: ${inReplyTo}`]:[]),
+    ...(references?[`References: ${references}`]:[]),
+  ];
+  const raw=Buffer.from(`${headers.join('\\r\\n')}\\r\\n\\r\\n${encodedBody}`,'utf8').toString('base64url');
+  const response=await transport('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{
+    method:'POST',headers:{authorization:`Bearer ${token}`,'content-type':'application/json'},
+    body:JSON.stringify({raw,...(threadId?{threadId}:{})}),
+    signal:AbortSignal.timeout(15000),redirect:'error',cache:'no-store',
+  });
+  const result=z.object({id:z.string().regex(/^[A-Za-z0-9_-]{1,200}$/),threadId:z.string().regex(/^[A-Za-z0-9_-]{1,200}$/)}).parse(await jsonResponse(response));
+  return {id:result.id,threadId:result.threadId};
+}
+export async function gmailThread(
+  token:string,
+  threadId:string,
+  transport:typeof fetch=fetch,
+):Promise<Array<{id:string;threadId:string;from:string;to:string;subject:string;date:string;messageId:string;text:string}>> {
+  const id=z.string().regex(/^[A-Za-z0-9_-]{1,200}$/).parse(threadId);
+  const data=z.object({messages:z.array(z.object({
+    id:z.string().regex(/^[A-Za-z0-9_-]{1,200}$/),
+    threadId:z.string().regex(/^[A-Za-z0-9_-]{1,200}$/),
+    internalDate:z.string().regex(/^\\d{1,20}$/).optional(),
+    snippet:z.string().max(10000).optional(),
+    payload:z.object({headers:gmailHeaderSchema.optional(),body:z.object({data:z.string().max(1_000_000).optional()}).passthrough().optional(),parts:z.array(z.unknown()).max(100).optional(),mimeType:z.string().max(200).optional()}).passthrough().optional(),
+  }).passthrough()).max(30)}).passthrough().parse(await googleGet(`https://gmail.googleapis.com/gmail/v1/users/me/threads/${id}?format=full`,token,transport));
+  let total=0;
+  return data.messages.map(message=>{
+    const headers=message.payload?.headers||[];
+    const text=gmailPlainText(message.payload).slice(0,8000);
+    total+=text.length;
+    return {
+      id:message.id,threadId:message.threadId,
+      from:gmailHeader(headers,'From').slice(0,1000),
+      to:gmailHeader(headers,'To').slice(0,1000),
+      subject:gmailHeader(headers,'Subject').slice(0,500),
+      date:message.internalDate?new Date(Number(message.internalDate)).toISOString():'',
+      messageId:gmailHeader(headers,'Message-ID').slice(0,300),
+      text:text.slice(0,Math.max(0,30000-(total-text.length))),
+    };
+  });
+}
+
 export async function calendarEvents(token:string,transport:typeof fetch=fetch,now=new Date()){const u=new URL('https://www.googleapis.com/calendar/v3/calendars/primary/events');u.search=new URLSearchParams({timeMin:now.toISOString(),timeMax:new Date(now.getTime()+30*86400000).toISOString(),singleEvents:'true',orderBy:'startTime',maxResults:'20'}).toString();const data=z.object({items:z.array(z.object({id:z.string().max(1000),summary:z.string().max(10000).optional(),start:z.object({date:z.string().optional(),dateTime:z.string().optional()}).optional()})).max(20).optional()}).parse(await googleGet(u.toString(),token,transport));return (data.items||[]).map(item=>({id:item.id,summary:item.summary||'(No title)',start:item.start?.dateTime||item.start?.date||''}));}
