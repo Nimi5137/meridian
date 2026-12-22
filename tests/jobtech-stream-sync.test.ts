@@ -21,7 +21,7 @@ function context(source: string, board: string): PipelineContext {
   };
 }
 
-function job(id: string, source = 'jobtech_stream', board = 'all'): RawListing {
+function job(id: string): RawListing {
   return {
     id,
     source_id: source,
@@ -187,7 +187,7 @@ describe('JobTech JobStream source removals', () => {
     const greenhouseContext = context('greenhouse', 'acme');
     await processListing(normalizeListing(job('123'), jobtechContext.meta), store, jobtechContext);
     const other = {
-      ...job('external-123', 'greenhouse', 'acme'),
+      ...job('external-123'),
       url: 'https://example.com/jobs/123',
     };
     await processListing(normalizeListing(other, greenhouseContext.meta), store, greenhouseContext);
