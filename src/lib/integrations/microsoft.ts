@@ -63,6 +63,18 @@ export async function sendOutlookMessage(
  } catch { /* Sending is already accepted; caller must preserve unknown conversation state. */ }
  return {id:draft.id,conversationId};
 }
+export async function outlookMessageConversationId(
+ token:string,
+ messageId:string,
+ transport:typeof fetch=fetch,
+):Promise<string> {
+ const id=z.string().min(1).max(1000).parse(messageId);
+ const data=z.object({id:z.string().optional(),conversationId:z.string().min(1).max(1000)}).parse(
+  await graphGet(`https://graph.microsoft.com/v1.0/me/messages/${encodeURIComponent(id)}?$select=id,conversationId`,token,transport),
+ );
+ return data.conversationId;
+}
+
 export async function outlookConversation(
  token:string,
  conversationId:string,
