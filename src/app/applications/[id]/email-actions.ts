@@ -8,7 +8,7 @@ import {adminClient} from '@/lib/supabase/admin';
 import {googleAccessToken} from '@/lib/integrations/google-store';
 import {microsoftAccessToken} from '@/lib/integrations/microsoft-store';
 import {sendGmailMessage,gmailThread} from '@/lib/integrations/google';
-import {sendOutlookMessage,outlookConversation} from '@/lib/integrations/microsoft';
+import {sendOutlookMessage,outlookConversation,outlookMessageConversationId} from '@/lib/integrations/microsoft';
 
 export type EmailActionState={kind:'idle'|'error'|'success'|'unknown';message:string};
 const initialError=(message:string):EmailActionState=>({kind:'error',message});
@@ -21,9 +21,9 @@ function gmailAddress(value:string):string {
   const address=(match?.[1]||value).trim().toLowerCase();
   return emailSchema.safeParse(address).success?address:'';
 }
-function plainDate(value:string):string {
+function plainDate(value:string):string|null {
   const date=new Date(value);
-  return Number.isFinite(date.getTime())?date.toISOString():new Date().toISOString();
+  return Number.isFinite(date.getTime())?date.toISOString():null;
 }
 function bodyHash(body:string):string {
   return createHash('sha256').update(body,'utf8').digest('hex');
@@ -165,8 +165,19 @@ export async function refreshApplicationEmailThread(_previous:EmailActionState,f
       incoming=messages.map(message=>({id:message.id,from:gmailAddress(message.from),to:message.to,
         subject:message.subject,date:message.date,text:message.text,rfcMessageId:message.messageId||undefined}));
     } else {
-      if(!thread.provider_conversation_id)return initialError('The mailbox has not returned an Outlook conversation ID yet.');
-      const messages=await outlookConversation(await microsoftAccessToken(user.id,'outlook'),thread.provider_conversation_id);
+      const token=await microsoftAccessToken(user.id,'outlook');
+      let conversationId=thread.provider_conversation_id;
+      if(!conversationId) {
+        const lastSent=await db.from('application_email_messages').select('provider_message_id')
+          .eq('thread_id',thread.id).eq('user_id',user.id).eq('direction','outbound')
+          .not('provider_message_id','is',null).order('created_at',{ascending:false}).limit(1).maybeSingle();
+        if(lastSent.error||!lastSent.data?.provider_message_id)return initialError('The mailbox has not returned an Outlook conversation ID yet.');
+        conversationId=await outlookMessageConversationId(token,lastSent.data.provider_message_id);
+        const saved=await adminClient().from('application_email_threads').update({provider_conversation_id:conversationId,updated_at:new Date().toISOString()})
+          .eq('id',thread.id).eq('user_id',user.id);
+        if(saved.error)return initialError('Could not save the Outlook conversation reference.');
+      }
+      const messages=await outlookConversation(token,conversationId);
       incoming=messages.map(message=>({id:message.id,from:message.from.toLowerCase(),to:message.to,
         subject:message.subject,date:message.date,text:message.text}));
     }
@@ -182,6 +193,7 @@ export async function refreshApplicationEmailThread(_previous:EmailActionState,f
       if(duplicate.error)return initialError('Could not verify whether a message was already imported; nothing further was imported.');
       if(duplicate.data)continue;
       const date=plainDate(message.date);
+      if(!date)continue;
       const inserted=await admin.from('application_email_messages').insert({
         thread_id:thread.id,user_id:user.id,provider:thread.provider,direction,
         status:direction==='inbound'?'received':'sent',provider_message_id:message.id,
