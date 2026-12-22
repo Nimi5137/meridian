@@ -3,7 +3,7 @@ vi.mock('server-only',()=>({}));
 const m=vi.hoisted(()=>({smtpConfigured:vi.fn(),send:vi.fn()}));
 vi.mock('../src/lib/notifications/email-transport',()=>({smtpConfigured:m.smtpConfigured,sendTransactionalEmail:m.send}));
 import {processNotificationEmailOutbox} from '../src/lib/notifications/email-outbox';
-function dbWith(rows:unknown[]){const rpc=vi.fn(async(name:string,args:Record<string,unknown>)=>name==='claim_notification_email_outbox'?{data:rows,error:null}:{data:true,error:null});return {db:{rpc} as never,rpc};}
+function dbWith(rows:unknown[]){const rpc=vi.fn(async(name:string)=>name==='claim_notification_email_outbox'?{data:rows,error:null}:{data:true,error:null});return {db:{rpc} as never,rpc};}
 beforeEach(()=>{vi.clearAllMocks();m.smtpConfigured.mockReturnValue(true);m.send.mockResolvedValue({messageId:'<outbox@meridian>'});});
 describe('durable notification email delivery',()=>{
  it('does not claim work until SMTP is configured',async()=>{m.smtpConfigured.mockReturnValue(false);const {db,rpc}=dbWith([]);expect(await processNotificationEmailOutbox(db)).toMatchObject({claimed:0,skipped:true});expect(rpc).not.toHaveBeenCalled();});
@@ -23,5 +23,5 @@ describe('durable notification email delivery',()=>{
   expect(m.send).toHaveBeenCalledTimes(1);
  });
  it('does not automatically retry after the eighth attempt',async()=>{m.send.mockRejectedValue(new Error('temporary'));const {db,rpc}=dbWith([{id:'email-3',user_id:'u1',notification_id:'n1',recipient_email:'a@example.org',subject:'Hello',body:'Body',attempt_count:8}]);expect(await processNotificationEmailOutbox(db)).toMatchObject({claimed:1,failed:1});expect(rpc.mock.calls[1][1]).toMatchObject({p_sent:false,p_error_code:'smtp_delivery_failed'});});
- it('does not leak an unclaimed or unparsed database result into delivery',async()=>{const {db,rpc}=dbWith([]);expect(await processNotificationEmailOutbox(db)).toMatchObject({claimed:0,sent:0});expect(m.send).not.toHaveBeenCalled();});
+ it('does not leak an unclaimed or unparsed database result into delivery',async()=>{const {db}=dbWith([]);expect(await processNotificationEmailOutbox(db)).toMatchObject({claimed:0,sent:0});expect(m.send).not.toHaveBeenCalled();});
 });
