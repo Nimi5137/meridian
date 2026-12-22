@@ -2,7 +2,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { fetchBoard, type Source } from './connectors';
-import { processBatch, CollectingRecordStore, type RecordStore, type PipelineContext, type JobRecord } from './pipeline';
+import { processBatch, processSourceRemovals, CollectingRecordStore, type RecordStore, type PipelineContext, type JobRecord } from './pipeline';
+import { createJobtechStreamWindow } from './jobtech-stream';
 import { SourceRegistry, type SourceRegistration } from './source-registry';
 import type { FetchResult } from './sources';
 import type { RawListing } from './normalize';
@@ -111,7 +112,7 @@ export type SourceFetchFn = (
 /** Normalize a fetch result (RawListing[] or FetchResult) into a FetchResult. */
 function toFetchResult(result: RawListing[] | FetchResult): FetchResult {
   return Array.isArray(result)
-    ? { listings: result, partial: false, reason: null, pages: 0, total: null, skipped: 0 }
+    ? { listings: result, removedSourceJobIds: [], partial: false, reason: null, pages: 0, total: null, skipped: 0 }
     : result;
 }
 
@@ -138,6 +139,13 @@ function toFetchResult(result: RawListing[] | FetchResult): FetchResult {
  * The fetch adapter, store, and registry are injected so the flow is testable
  * without a hosted database or network.
  */
+/** Resolve adapter configuration without exposing it through diagnostics. */
+function sourceEnvForWorker(
+  configured?: Record<string, string | undefined>,
+): Record<string, string | undefined> {
+  return configured ?? globalThis.process?.env ?? {};
+}
+
 export interface Mission12WorkerOptions {
   /** Read-through store for candidate lookup and reconciliation. */
   store: RecordStore;
@@ -165,6 +173,10 @@ export interface Mission12WorkerOptions {
   batchSize?: number;
   /** Clock for deterministic lifecycle/enrichment timestamps. */
   now?: () => string;
+  /** Per-source secrets/configuration passed to adapters; never logged. */
+  sourceEnv?: Record<string, string | undefined>;
+  /** Replay window overlap for JobStream's event cursor (0–300 seconds). */
+  jobtechStreamOverlapSeconds?: number;
 }
 
 export interface Mission12WorkerResult {
@@ -178,6 +190,10 @@ export interface Mission12WorkerResult {
   enriched: number;
   /** Records blocked from AI enrichment by the source-level policy (e.g. NAV). */
   enrichment_blocked: number;
+  /** Explicit JobStream removal events applied to known source links. */
+  removed: number;
+  /** Canonical jobs closed because no active source representation remained. */
+  closed: number;
 }
 
 /**
@@ -398,18 +414,52 @@ export async function runMission12Ingestion(
         throw new Error('No source resolution configured (registry or fetchListings)');
       }
 
-      const fetchResult = toFetchResult(await fetchFn(task.board, task.company));
+      const ctxNow = clock();
+      const fetchEnv = { ...(sourceEnvForWorker(options.sourceEnv)) };
+      if (task.source === 'jobtech_stream') {
+        // source_ingestion_events is the existing durable success watermark;
+        // it is written only after all listing and removal changes are committed.
+        // Querying only crawl_complete means partial/failed fetches replay the
+        // previous window. A two-minute overlap protects the gap between the
+        // provider's updated-before timestamp and the DB event timestamp.
+        const cursorResult = await db.from('source_ingestion_events')
+          .select('created_at')
+          .eq('source', task.source)
+          .eq('board', task.board)
+          .eq('event', 'crawl_complete')
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (cursorResult.error) throw new Error('JobStream success cursor is unavailable; fetch stopped safely');
+        const lookback = Number(fetchEnv.JOBTECH_STREAM_LOOKBACK_HOURS ?? 24);
+        const window = createJobtechStreamWindow(
+          typeof cursorResult.data?.created_at === 'string' ? cursorResult.data.created_at : null,
+          new Date(ctxNow),
+          options.jobtechStreamOverlapSeconds ?? 120,
+          Number.isInteger(lookback) ? lookback : 24,
+        );
+        fetchEnv.JOBTECH_STREAM_UPDATED_AFTER = window.updatedAfter;
+        fetchEnv.JOBTECH_STREAM_UPDATED_BEFORE = window.updatedBefore;
+      }
+      const fetchResult = toFetchResult(await fetchFn(task.board, task.company, undefined, fetchEnv));
       const listings = fetchResult.listings;
 
       // Reads go through the real store; writes are buffered, not written
       // directly, so the lease-fenced RPC remains the only write path.
       const collecting = new CollectingRecordStore(store);
       const ctx: PipelineContext = {
-        meta: { source: task.source, board: task.board, company: task.company, now: clock() },
-        now: clock(),
+        meta: { source: task.source, board: task.board, company: task.company, now: ctxNow },
+        now: ctxNow,
         enrichment: enrichment as PipelineContext['enrichment'],
       };
       const { outcomes, summary } = await processBatch(listings, collecting, ctx, batchSize);
+      const removalSummary = await processSourceRemovals(
+        task.source,
+        task.board,
+        fetchResult.removedSourceJobIds ?? [],
+        collecting,
+        ctx,
+      );
 
       const records = collecting.clear();
 
@@ -477,6 +527,8 @@ export async function runMission12Ingestion(
       result.rejected += summary.rejected;
       result.enriched += summary.enriched;
       result.enrichment_blocked += summary.enrichment_blocked;
+      result.removed += removalSummary.processed;
+      result.closed += removalSummary.closed;
     } catch (error) {
       result.failed += 1;
       const message = error instanceof Error ? error.message : 'Provider or storage error';
