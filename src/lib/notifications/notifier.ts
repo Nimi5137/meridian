@@ -2,14 +2,14 @@
  * Meridian notification service.
  *
  * Server-only. Delivers in-app notifications (via the `notify_user` RPC) and
- * optional email (via a configured SMTP/transactional provider). Email is
- * only sent when both the provider env is configured and the user's
- * preference for that notification type is enabled. Templates keep message
+ * optional email (via the durable SMTP outbox). Email is only queued when
+ * the user has explicitly enabled that notification category. Templates keep message
  * construction in one place and never include PII beyond what the event
  * itself carries.
  */
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import {adminClient} from '@/lib/supabase/admin';
 
 export type NotificationType = 'match_alert' | 'subscription' | 'security' | 'system' | 'application';
 
@@ -33,57 +33,6 @@ export interface NotificationInput {
 }
 
 const VALID_TYPES: ReadonlySet<string> = new Set(['match_alert', 'subscription', 'security', 'system', 'application']);
-
-/** Send a raw email through the configured SMTP provider. Best-effort. */
-async function sendEmail(to: string, subject: string, body: string, env: Record<string, string | undefined> = process.env): Promise<boolean> {
-  // Email is opt-in: no provider configured -> silently skip (in-app still fires).
-  const host = env.SMTP_HOST?.trim();
-  const from = env.SMTP_FROM?.trim();
-  const rawPort = env.SMTP_PORT?.trim() || '587';
-  const port = Number(rawPort);
-  const user = env.SMTP_USER?.trim();
-  const pass = env.SMTP_PASSWORD;
-  const hasUser = Boolean(user);
-  const hasPassword = Boolean(pass?.trim());
-
-  // Fail closed on malformed transport settings. Keep the port fallback here
-  // identical to readiness so an empty environment value still means 587.
-  const invalidHost = /\s/.test(host || '') || Boolean(host && (host.includes('/') || host.includes('\\')));
-  if (!host || host.length > 253 || invalidHost
-    || !from || /[\r\n]/.test(from)
-    || !/^\d+$/.test(rawPort) || !Number.isInteger(port) || port < 1 || port > 65535
-    || hasUser !== hasPassword) {
-    return false;
-  }
-
-  try {
-    // Dynamic import keeps the optional dependency out of the client bundle
-    // and degrades gracefully when no provider is configured.
-    const nodemailer = await import('nodemailer').catch(() => null);
-    if (!nodemailer) return false;
-    const transport = nodemailer.createTransport({
-      host,
-      port,
-      secure: port === 465,
-      auth: hasUser && hasPassword ? { user, pass } : undefined,
-      connectionTimeout: 10_000,
-      greetingTimeout: 10_000,
-      socketTimeout: 20_000,
-      tls: { minVersion: 'TLSv1.2' },
-    });
-    try {
-      await transport.sendMail({ from, to, subject, text: body });
-      return true;
-    } finally {
-      // A transport is created per message; close it so sockets are not kept
-      // alive between jobs or after a best-effort delivery attempt.
-      transport.close();
-    }
-  } catch {
-    // Email delivery is best-effort; never throw into the caller's flow.
-    return false;
-  }
-}
 
 /** Per-user notification preference flags (keyed by the plural preference). */
 export interface NotificationPreferences {
@@ -163,7 +112,7 @@ export async function setNotificationPreferences(
 
 /**
  * Deliver a notification. In-app delivery can respect the matching preference;
- * email is sent only when configured and explicitly enabled by the user. Never throws.
+ * email is queued only when explicitly enabled by the user. Never throws.
  */
 export async function notifyUser(
   db: SupabaseClient,
@@ -175,6 +124,7 @@ export async function notifyUser(
   const message = input.message.slice(0, 2000);
   if (input.dedupKey && input.dedupKey.length > 200) return result;
 
+  let notificationId: string | null = null;
   const prefKey = EMAIL_PREFERENCE_BY_TYPE[input.type];
   let preferences: NotificationPreferences = { ...DEFAULT_PREFERENCES };
   let preferenceReadSucceeded = true;
@@ -219,7 +169,8 @@ export async function notifyUser(
           message,
           dedup_key: input.dedupKey ?? null,
         }).select('notif_id').maybeSingle();
-        result.inApp = !error && data !== null;
+        notificationId = !error && typeof data?.notif_id === 'string' ? data.notif_id : null;
+        result.inApp = notificationId !== null;
       } else {
         const { data, error } = await db.rpc('notify_user', {
           p_user_id: input.userId,
@@ -228,18 +179,27 @@ export async function notifyUser(
           p_message: message,
           p_dedup_key: input.dedupKey ?? null,
         });
-        result.inApp = !error && data !== null;
+        notificationId = !error && typeof data === 'string' ? data : null;
+        result.inApp = notificationId !== null;
       }
     } catch {
       result.inApp = false;
     }
   }
 
-  // Email is sent only after the idempotent notification insert created
-  // a new row. A duplicate dedup key or failed persistence must never result
-  // in a second email for the same event.
-  if (prefKey && optedIn && input.email && result.inApp) {
-    result.email = await sendEmail(input.email, title, message);
+  // Email is queued only after a new in-app notification was persisted.
+  // The unique notification_id is the durable idempotency boundary.
+  if (prefKey && optedIn && input.email && notificationId) {
+    try {
+      const {data,error} = await adminClient().from('notification_email_outbox').insert({
+        notification_id: notificationId,
+        user_id: input.userId,
+        recipient_email: input.email,
+        subject: title,
+        body: message,
+      }).select('id').maybeSingle();
+      result.email = !error && typeof data?.id === 'string';
+    } catch { result.email = false; }
   }
   return result;
 }
