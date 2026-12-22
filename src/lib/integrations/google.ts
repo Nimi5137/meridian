@@ -42,7 +42,7 @@ export async function sendGmailMessage(
   transport:typeof fetch=fetch,
 ):Promise<{id:string;threadId:string}> {
   const to=emailAddressSchema.parse(input.to.trim());
-  const subject=z.string().trim().min(1).max(250).refine(value=>!/[\\r\\n\\x00]/.test(value),'Invalid subject').parse(input.subject);
+  const subject=z.string().trim().min(1).max(250).refine(value=>!/[\r\n\x00]/.test(value),'Invalid subject').parse(input.subject);
   const body=z.string().min(1).max(20000).parse(input.body);
   const threadId=input.threadId===undefined?undefined:z.string().regex(/^[A-Za-z0-9_-]{1,200}$/).parse(input.threadId);
   const inReplyTo=input.inReplyTo===undefined?undefined:safeMessageIdSchema.parse(input.inReplyTo);
@@ -58,7 +58,7 @@ export async function sendGmailMessage(
     ...(inReplyTo?[`In-Reply-To: ${inReplyTo}`]:[]),
     ...(references?[`References: ${references}`]:[]),
   ];
-  const raw=Buffer.from(\`\${headers.join('\r\n')}\r\n\r\n\${encodedBody}\`,'utf8').toString('base64url');
+  const raw=Buffer.from(headers.join('\r\n') + '\r\n\r\n' + encodedBody,'utf8').toString('base64url');
   const response=await transport('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{
     method:'POST',headers:{authorization:`Bearer ${token}`,'content-type':'application/json'},
     body:JSON.stringify({raw,...(threadId?{threadId}:{})}),
