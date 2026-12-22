@@ -34,6 +34,7 @@ describe('preference-aware idempotent notifications', () => {
       security_alerts: true,
       application_updates: true,
     });
+    mock.rpc.mockResolvedValue({data:[{notification_id:null,email_queued:false}],error:null});
     const result = await notifyUser(mock.db, {
       userId: '11111111-1111-4111-8111-111111111111',
       ...notificationTemplates.matchAlert('Engineer', 'Example Co'),
