@@ -27,7 +27,7 @@ describe('Google OAuth and application-scoped mail APIs',()=>{
   expect(calendar.searchParams.get('scope')).not.toContain('gmail');
  });
  it('requires both granted Gmail scopes and a refresh token',async()=>{
-  const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify({access_token:'access',refresh_token:'refresh',expires_in:3600,token_type:'Bearer',scope:\`openid email \${gmailScope} \${gmailSendScope}\`})));
+  const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify({access_token:'access',refresh_token:'refresh',expires_in:3600,token_type:'Bearer',scope:'openid email '+gmailScope+' '+gmailSendScope})));
   expect(await exchangeCode('gmail','code','verifier',fetcher)).toMatchObject({accessToken:'access',refreshToken:'refresh'});
   expect(fetcher.mock.calls[0][1]).toMatchObject({redirect:'error',method:'POST'});
   expect(String(fetcher.mock.calls[0][1].body)).toContain('code_verifier=verifier');
