@@ -30,6 +30,7 @@ import { ensureCentralJobIntelligence, readCentralJobIntelligence } from '../src
 import { resolveProactiveMatchingFlags, runProactiveMatching } from '../src/lib/jobs/proactive-matching';
 import { resolveCentralJobIntelligenceBatchLimit, selectPendingCentralJobs } from '../src/lib/jobs/central-job-intelligence-batch';
 import {processNotificationEmailOutbox} from '../src/lib/notifications/email-outbox';
+import {syncApplicationEmailThreads} from '../src/lib/integrations/application-email-sync';
 
 /**
  * CORRECTION ROUND 4 — production enrichment wiring.
@@ -201,6 +202,13 @@ async function main() {
   const emailOutbox = await processNotificationEmailOutbox(db);
   if (emailOutbox.claimed > 0) {
     console.log(`Notification email outbox: ${emailOutbox.sent} sent, ${emailOutbox.retrying} retrying, ${emailOutbox.failed} exhausted.`);
+  }
+
+  // Refresh only employer conversations explicitly linked to an application.
+  // No mailbox-wide scan occurs, and every new reply creates a deduplicated notice.
+  const emailSync = await syncApplicationEmailThreads(db, 30);
+  if (emailSync.checked > 0 || emailSync.failed > 0) {
+    console.log(`Employer email sync: ${emailSync.checked} threads checked, ${emailSync.imported} replies stored, ${emailSync.failed} failed.`);
   }
 
   // A targeted proactive-matching dry-run avoids claiming an ingestion task or
