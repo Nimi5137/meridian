@@ -630,9 +630,12 @@ export async function reconcileCrawl(
 
     // Any other active source representation (including a different board
     // under the same provider) still confirms this canonical vacancy.
-    const currentLinkKey = sourceLinkKey(link);
     const confirmedByOther = record.provenance.some(
-      (other) => sourceLinkKey(other) !== currentLinkKey && sourceLinkIsActive(other, removedLinks),
+      (other) => {
+        const otherBoard = other.source_job_id.split(':', 1)[0];
+        const isOtherRepresentation = other.source_id !== sourceId || otherBoard !== board;
+        return isOtherRepresentation && sourceLinkIsActive(other, removedLinks);
+      },
     );
     if (confirmedByOther) continue;
 
