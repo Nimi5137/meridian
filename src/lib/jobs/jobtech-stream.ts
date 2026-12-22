@@ -25,6 +25,58 @@ const HARD_MAX_RECORDS = 100;
 const DEFAULT_MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
 const HARD_MAX_RESPONSE_BYTES = 32 * 1024 * 1024;
 
+export interface JobtechStreamWindow {
+  updatedAfter: string;
+  updatedBefore: string;
+}
+
+/**
+ * Derive a replay-safe JobStream time window from the last fully committed
+ * source event. The overlap intentionally re-fetches a small interval because
+ * the durable watermark is recorded after the provider request and DB commit.
+ * Replays are safe: listing upserts and source-removal markers are idempotent.
+ *
+ * A cursor older than 90 days is rejected because JobStream removal events are
+ * retained for 90 days only; a full snapshot is required to recover safely.
+ * With no cursor, the bounded 24-hour bootstrap window is a delta sample, not a
+ * substitute for the full initial /v2/snapshot.
+ */
+export function createJobtechStreamWindow(
+  lastCompletedAt: string | null,
+  now: Date,
+  overlapSeconds = 120,
+  bootstrapLookbackHours = DEFAULT_LOOKBACK_HOURS,
+): JobtechStreamWindow {
+  const nowMs = now.getTime();
+  if (!Number.isFinite(nowMs)) throw new Error('Invalid JobStream clock');
+  if (!Number.isInteger(overlapSeconds) || overlapSeconds < 0 || overlapSeconds > 300) {
+    throw new Error('JobStream overlap must be between 0 and 300 seconds');
+  }
+
+  let afterMs: number;
+  if (lastCompletedAt) {
+    const cursorMs = Date.parse(lastCompletedAt);
+    if (!Number.isFinite(cursorMs) || cursorMs > nowMs) {
+      throw new Error('JobStream success cursor is invalid or in the future');
+    }
+    if (nowMs - cursorMs > 90 * 24 * 60 * 60 * 1000) {
+      throw new Error('JobStream success cursor is older than its 90-day removal retention; a snapshot bootstrap is required');
+    }
+    afterMs = cursorMs - overlapSeconds * 1000;
+  } else {
+    if (!Number.isInteger(bootstrapLookbackHours) || bootstrapLookbackHours < 1 || bootstrapLookbackHours > 24) {
+      throw new Error('JobStream initial delta lookback must be between 1 and 24 hours');
+    }
+    afterMs = nowMs - bootstrapLookbackHours * 60 * 60 * 1000;
+  }
+
+  if (afterMs >= nowMs) throw new Error('JobStream updated-after must be earlier than updated-before');
+  return {
+    updatedAfter: new Date(afterMs).toISOString(),
+    updatedBefore: new Date(nowMs).toISOString(),
+  };
+}
+
 export interface JobtechStreamAdapterOptions {
   /** Look back no more than 24 hours; use shorter windows for smaller tests. */
   lookbackHours?: number;
@@ -232,7 +284,7 @@ export function createJobtechStreamAdapter(
         }
         continue;
       }
-      const mapped = mapJobtechHit(ad, 'jobtech_stream');
+      const mapped = mapJobtechHit(ad, 'jobtech_stream', dateTimeParam(updatedBefore));
       if (!mapped) {
         skipped += 1;
         continue;
@@ -246,9 +298,15 @@ export function createJobtechStreamAdapter(
       listings.push(mapped);
     }
 
+    const activeIds = new Set(
+      listings.map((listing) => String(listing.id ?? '')).filter(Boolean),
+    );
+    // An ad that is present as a current active record wins over a removal
+    // tombstone for the same ID in this response window.
+    const effectiveRemovals = removedSourceJobIds.filter((id) => !activeIds.has(id));
     return {
       listings,
-      removedSourceJobIds,
+      removedSourceJobIds: effectiveRemovals,
       partial,
       reason,
       pages: 1,
