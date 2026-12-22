@@ -58,7 +58,7 @@ describe('JobTech JobStream v2 adapter', () => {
       transport,
     });
 
-    expect(result).toMatchObject({ partial: false, pages: 1, total: null, skipped: 2 });
+    expect(result).toMatchObject({ partial: false, pages: 1, total: null, skipped: 1, removedSourceJobIds: ['closed-1'] });
     expect(result.listings).toHaveLength(1);
     expect(result.listings[0]).toMatchObject({
       id: '31809273',
