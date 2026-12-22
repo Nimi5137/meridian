@@ -7,6 +7,7 @@ import {
 import {
   InMemoryRecordStore,
   processListing,
+  processListing,
   type PipelineContext,
 } from '../src/lib/jobs/pipeline';
 import { normalizeListing, type RawListing } from '../src/lib/jobs/normalize';
