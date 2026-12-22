@@ -21,11 +21,6 @@ export async function googleAccount(token:string,transport:typeof fetch=fetch){c
 export async function gmailHeaders(token:string,transport:typeof fetch=fetch){const list=z.object({messages:z.array(z.object({id:z.string().regex(/^[A-Za-z0-9_-]{1,200}$/)})).max(10).optional()}).parse(await googleGet('https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=10',token,transport));const messages=await Promise.all((list.messages||[]).map(async ({id})=>{const u=new URL(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}`);u.searchParams.set('format','metadata');for(const header of ['From','Subject','Date'])u.searchParams.append('metadataHeaders',header);const result=z.object({payload:z.object({headers:z.array(z.object({name:z.string().max(200),value:z.string().max(10000)})).max(500).optional()}).optional()}).parse(await googleGet(u.toString(),token,transport));const headers=result.payload?.headers||[];const get=(name:string)=>headers.find(h=>h.name.toLowerCase()===name)?.value||'';return {id,from:get('from'),subject:get('subject'),date:get('date')};}));return messages;}
 
 const gmailHeaderSchema=z.array(z.object({name:z.string().max(200),value:z.string().max(10000)})).max(500);
-const gmailPartSchema=z.object({
-  mimeType:z.string().max(200).optional(),
-  body:z.object({data:z.string().max(1_000_000).optional()}).passthrough().optional(),
-  parts:z.array(z.unknown()).max(100).optional(),
-}).passthrough();
 function gmailPlainText(part:unknown,depth=0):string {
   if(depth>8||!part||typeof part!=='object')return '';
   const value=part as {mimeType?:unknown;body?:{data?:unknown};parts?:unknown[]};
@@ -95,7 +90,7 @@ export async function gmailThread(
       from:gmailHeader(headers,'From').slice(0,1000),
       to:gmailHeader(headers,'To').slice(0,1000),
       subject:gmailHeader(headers,'Subject').slice(0,500),
-      date:message.internalDate?new Date(Number(message.internalDate)).toISOString():'',
+      date:(()=>{const timestamp=message.internalDate?Number(message.internalDate):NaN;return Number.isSafeInteger(timestamp)&&timestamp>0&&timestamp<8.64e15?new Date(timestamp).toISOString():'';})(),
       messageId:gmailHeader(headers,'Message-ID').slice(0,300),
       text:text.slice(0,Math.max(0,30000-(total-text.length))),
     };
