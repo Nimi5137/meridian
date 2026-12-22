@@ -206,9 +206,14 @@ async function main() {
 
   // Refresh only employer conversations explicitly linked to an application.
   // No mailbox-wide scan occurs, and every new reply creates a deduplicated notice.
-  const emailSync = await syncApplicationEmailThreads(db, 30);
-  if (emailSync.checked > 0 || emailSync.failed > 0) {
-    console.log(`Employer email sync: ${emailSync.checked} threads checked, ${emailSync.imported} replies stored, ${emailSync.failed} failed.`);
+  try {
+    const emailSync = await syncApplicationEmailThreads(db, 30);
+    if (emailSync.checked > 0 || emailSync.failed > 0) {
+      console.log(`Employer email sync: ${emailSync.checked} threads checked, ${emailSync.imported} replies stored, ${emailSync.failed} failed.`);
+    }
+  } catch {
+    // Mailbox/API/database failures must not block job ingestion or scoring.
+    console.warn('Employer email sync unavailable; continuing scheduled worker.');
   }
 
   // A targeted proactive-matching dry-run avoids claiming an ingestion task or
