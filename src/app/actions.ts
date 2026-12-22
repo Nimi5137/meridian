@@ -42,7 +42,7 @@ export async function saveProfile(previous:ProfileFormState,form:FormData):Promi
  if(error||!data||typeof data!=='object')return fail('Could not save the profile. Your edits remain in the form.');
  if(data.outcome==='changed'){const current=profileSchema.safeParse(data.profile);const version=typeof data.profile?.updated_at==='string'?data.profile.updated_at:null;if(!current.success||!version)return fail('Your profile changed or is unavailable. Copy your edits before reloading.');return {kind:'conflict',message:'Your profile changed while you were editing. Nothing was saved.',version,current:current.data};}
  if(data.outcome!=='saved'||typeof data.version!=='string')return fail('Could not save the profile. Your edits remain in the form.');
- await log.info(db,'activation.profile','profile_saved',{populated_fields:profileFields.filter(field=>parsed.data[field].trim().length>0).length});
+ if(!expected) await log.info(db,'activation.profile','profile_created',{populated_fields:profileFields.filter(field=>parsed.data[field].trim().length>0).length});
  revalidatePath('/profile');return {kind:'saved',message:'Your profile has been saved.',version:data.version};
 }
 export async function saveJob(form:FormData) { const {db,user}=await requireUser(); const id=z.string().uuid().safeParse(value(form,'job_id')); if(!id.success) redirect('/jobs?error=Invalid%20job'); const {error}=await db.from('applications').insert({user_id:user.id,job_id:id.data}); if(error && error.code !== '23505') redirect('/jobs?error=Could%20not%20save%20job'); if(!error) await log.info(db,'activation.application','application_saved',{source:'opportunity'}); revalidatePath('/applications'); redirect('/applications'); }
