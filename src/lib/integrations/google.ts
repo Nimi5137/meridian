@@ -35,7 +35,7 @@ function gmailHeader(headers:Array<{name:string;value:string}>,name:string):stri
   return headers.find(header=>header.name.toLowerCase()===name.toLowerCase())?.value||'';
 }
 const emailAddressSchema=z.string().email().max(320);
-const safeMessageIdSchema=z.string().regex(/^<[^<>\\r\\n]{1,250}>$/);
+const safeMessageIdSchema=z.string().regex(/^<[^<>\r\n]{1,250}>$/);
 export async function sendGmailMessage(
   token:string,
   input:{to:string;subject:string;body:string;threadId?:string;inReplyTo?:string;references?:string},
@@ -48,7 +48,7 @@ export async function sendGmailMessage(
   const inReplyTo=input.inReplyTo===undefined?undefined:safeMessageIdSchema.parse(input.inReplyTo);
   const references=input.references===undefined?undefined:safeMessageIdSchema.parse(input.references);
   const encodedSubject=Buffer.from(subject,'utf8').toString('base64');
-  const encodedBody=Buffer.from(body,'utf8').toString('base64').match(/.{1,76}/g)?.join('\\r\\n')||'';
+  const encodedBody=Buffer.from(body,'utf8').toString('base64').match(/.{1,76}/g)?.join('\r\n')||'';
   const headers=[
     `To: ${to}`,
     `Subject: =?UTF-8?B?${encodedSubject}?=`,
@@ -58,7 +58,7 @@ export async function sendGmailMessage(
     ...(inReplyTo?[`In-Reply-To: ${inReplyTo}`]:[]),
     ...(references?[`References: ${references}`]:[]),
   ];
-  const raw=Buffer.from(`${headers.join('\\r\\n')}\\r\\n\\r\\n${encodedBody}`,'utf8').toString('base64url');
+  const raw=Buffer.from(\`\${headers.join('\r\n')}\r\n\r\n\${encodedBody}\`,'utf8').toString('base64url');
   const response=await transport('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{
     method:'POST',headers:{authorization:`Bearer ${token}`,'content-type':'application/json'},
     body:JSON.stringify({raw,...(threadId?{threadId}:{})}),
@@ -76,7 +76,7 @@ export async function gmailThread(
   const data=z.object({messages:z.array(z.object({
     id:z.string().regex(/^[A-Za-z0-9_-]{1,200}$/),
     threadId:z.string().regex(/^[A-Za-z0-9_-]{1,200}$/),
-    internalDate:z.string().regex(/^\\d{1,20}$/).optional(),
+    internalDate:z.string().regex(/^\d{1,20}$/).optional(),
     snippet:z.string().max(10000).optional(),
     payload:z.object({headers:gmailHeaderSchema.optional(),body:z.object({data:z.string().max(1_000_000).optional()}).passthrough().optional(),parts:z.array(z.unknown()).max(100).optional(),mimeType:z.string().max(200).optional()}).passthrough().optional(),
   }).passthrough()).max(30)}).passthrough().parse(await googleGet(`https://gmail.googleapis.com/gmail/v1/users/me/threads/${id}?format=full`,token,transport));
