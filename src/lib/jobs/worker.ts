@@ -376,6 +376,8 @@ export async function runMission12Ingestion(
     processed: 0, failed: 0, imported: 0,
     created: 0, updated: 0, merged: 0, rejected: 0, enriched: 0,
     enrichment_blocked: 0,
+    removed: 0,
+    closed: 0,
   };
 
   for (let i = 0; i < maxClaims; i += 1) {
