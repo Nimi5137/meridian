@@ -274,7 +274,7 @@ export function createJobtechStreamAdapter(
       }
       if (processed >= maxRecords) {
         partial = true;
-        reason = `JobTech JobStream event limit reached (${maxRecords} events)`;
+        reason = `JobTech JobStream event sample limit reached (${maxRecords} events)`;
         break;
       }
       processed += 1;
@@ -294,6 +294,7 @@ export function createJobtechStreamAdapter(
       mapped.source_meta = {
         ...meta,
         provider: 'JobTech JobStream',
+        attribution_required: true,
         original_source_url: mapped.url ?? null,
       };
       listings.push(mapped);
