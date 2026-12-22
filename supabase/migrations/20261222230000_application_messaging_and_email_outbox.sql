@@ -168,6 +168,7 @@ create table public.application_email_messages (
   direction text not null check(direction in ('outbound','inbound')),
   status text not null check(status in ('draft','sending','sent','received','unknown','failed')),
   provider_message_id text check(length(provider_message_id)<=500),
+  client_request_id uuid not null default gen_random_uuid(),
   rfc_message_id text check(length(rfc_message_id)<=500),
   from_email text not null check(length(from_email) between 3 and 320),
   to_email text not null check(length(to_email) between 3 and 320),
@@ -186,6 +187,8 @@ create table public.application_email_messages (
   ),
   check(status not in ('sending','sent','unknown') or (approved_at is not null and approved_body_sha256 is not null))
 );
+create unique index application_email_messages_request_idx
+  on public.application_email_messages(user_id,client_request_id);
 create index application_email_messages_thread_idx
   on public.application_email_messages(user_id,thread_id,created_at,id);
 create unique index application_email_messages_provider_id_idx
