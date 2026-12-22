@@ -21,10 +21,9 @@ function RefreshConversation({thread}:{thread:Thread}) {
   <Notice state={state}/>
  </form>;
 }
-function Conversation({thread}:{thread:Thread}) {
+function Conversation({thread,applicationId}:{thread:Thread;applicationId:string}) {
  const [state,action,pending]=useActionState(sendApplicationEmail,initial);
  const canSync=thread.provider==='gmail'?Boolean(thread.provider_thread_id):Boolean(thread.provider_conversation_id);
- const latest=thread.messages[thread.messages.length-1];
  const canReply=thread.provider==='gmail'?Boolean(thread.provider_thread_id&&thread.messages.some(m=>m.direction==='inbound')):Boolean(thread.provider_conversation_id&&thread.messages.some(m=>m.direction==='inbound'));
  return <details className="panel form-section" open>
   <summary><strong>{thread.subject}</strong> · {thread.employer_email} · {thread.provider==='gmail'?'Gmail':'Outlook'}</summary>
@@ -42,7 +41,7 @@ function Conversation({thread}:{thread:Thread}) {
   {canReply&&<section className="manual-confirm">
    <h4>Reply to {thread.employer_email}</h4>
    <form action={action} className="stack-form">
-    <input type="hidden" name="application_id" value={thread.messages[0]?.id?undefined:undefined}/>
+    <input type="hidden" name="application_id" value={applicationId}/>
     <input type="hidden" name="thread_id" value={thread.id}/>
     <input type="hidden" name="provider" value={thread.provider}/>
     <input type="hidden" name="to" value={thread.employer_email}/>
@@ -73,6 +72,6 @@ export function ApplicationEmailPanel({applicationId,mailboxes,threads,loadError
    <button className="button button-dark" disabled={pending}>{pending?'Sending…':'Approve and send email'}</button>
   </form>}
   <Notice state={state}/>
-  {threads.length>0&&<div className="email-threads"><div className="overline">APPLICATION CONVERSATIONS ({threads.length})</div>{threads.map(thread=><Conversation key={thread.id} thread={thread}/>)}</div>}
+  {threads.length>0&&<div className="email-threads"><div className="overline">APPLICATION CONVERSATIONS ({threads.length})</div>{threads.map(thread=><Conversation key={thread.id} thread={thread} applicationId={applicationId}/>)}</div>}
  </section>;
 }
