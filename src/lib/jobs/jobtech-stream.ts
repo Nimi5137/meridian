@@ -35,6 +35,8 @@ export interface JobtechStreamAdapterOptions {
   timeoutMs?: number;
   /** Injected clock for deterministic tests. */
   now?: () => Date;
+  /** Optional overlap (seconds) added before an explicit incremental cursor. */
+  overlapSeconds?: number;
   maxAttempts?: number;
   backoffMs?: number;
 }
@@ -50,6 +52,14 @@ function object(value: unknown): JsonObject | null {
 function boundedInteger(value: unknown, fallback: number, min: number, max: number): number {
   const parsed = typeof value === 'number' ? value : Number(value);
   return Number.isInteger(parsed) ? Math.min(max, Math.max(min, parsed)) : fallback;
+}
+
+function parseDateTime(value: string, field: string): Date {
+  const parsed = new Date(value);
+  if (!Number.isFinite(parsed.getTime())) {
+    throw new BlockedSourceError('jobtech_stream', `Invalid JobStream ${field} timestamp`);
+  }
+  return parsed;
 }
 
 function dateTimeParam(value: Date): string {
@@ -144,17 +154,34 @@ export function createJobtechStreamAdapter(
       HARD_MAX_RESPONSE_BYTES,
     );
     const now = options.now?.() ?? new Date();
-    const updatedAfter = new Date(now.getTime() - lookbackHours * 60 * 60 * 1000);
+    const updatedBefore = env.JOBTECH_STREAM_UPDATED_BEFORE
+      ? parseDateTime(env.JOBTECH_STREAM_UPDATED_BEFORE, 'updated-before')
+      : now;
+    const fallbackAfter = new Date(updatedBefore.getTime() - lookbackHours * 60 * 60 * 1000);
+    const configuredAfter = env.JOBTECH_STREAM_UPDATED_AFTER
+      ? parseDateTime(env.JOBTECH_STREAM_UPDATED_AFTER, 'updated-after')
+      : fallbackAfter;
+    const overlapSeconds = boundedInteger(options.overlapSeconds, 0, 0, 300);
+    const updatedAfter = new Date(configuredAfter.getTime() - overlapSeconds * 1000);
+    if (updatedAfter >= updatedBefore) {
+      throw new BlockedSourceError('jobtech_stream', 'JobStream updated-after must be earlier than updated-before');
+    }
     const url = buildUrl(`${JOBTECH_STREAM_BASE_URL}/v2/stream`, {
       'updated-after': dateTimeParam(updatedAfter),
-      'updated-before': dateTimeParam(now),
+      'updated-before': dateTimeParam(updatedBefore),
     });
     const transport = ctx.transport ?? fetch;
+    const headers: Record<string, string> = { Accept: 'application/jsonl' };
+    // The current v2 Swagger omits a security scheme, but older JobTech
+    // onboarding material documents API-key authentication. Support an
+    // operator-supplied key without requiring or logging it.
+    const apiKey = env.JOBTECH_STREAM_API_KEY?.trim();
+    if (apiKey) headers['api-key'] = apiKey;
     const response = await requestJson(
       'jobtech_stream',
       transport,
       url,
-      { headers: { Accept: 'application/jsonl' } },
+      { headers },
       {
         timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
         maxAttempts: options.maxAttempts,
@@ -169,14 +196,40 @@ export function createJobtechStreamAdapter(
 
     const records = parseStreamBody(response.data);
     const listings: RawListing[] = [];
+    const removedSourceJobIds: string[] = [];
+    const seenRemovedIds = new Set<string>();
     let skipped = 0;
+    let processed = 0;
     let partial = false;
     let reason: string | null = null;
 
     for (const record of records) {
       const { ad, removed } = unwrapAd(record);
-      if (removed || !ad) {
+      if (!ad) {
         skipped += 1;
+        continue;
+      }
+      const rawId = ad.id ?? ad.ad_id ?? ad.job_id;
+      const sourceJobId = typeof rawId === 'string'
+        ? rawId.trim()
+        : typeof rawId === 'number' && Number.isSafeInteger(rawId) && rawId >= 0
+          ? String(rawId)
+          : '';
+      if (!sourceJobId || sourceJobId.length > 4096) {
+        skipped += 1;
+        continue;
+      }
+      if (processed >= maxRecords) {
+        partial = true;
+        reason = `JobTech JobStream event limit reached (${maxRecords} events)`;
+        break;
+      }
+      processed += 1;
+      if (removed) {
+        if (!seenRemovedIds.has(sourceJobId)) {
+          seenRemovedIds.add(sourceJobId);
+          removedSourceJobIds.push(sourceJobId);
+        }
         continue;
       }
       const mapped = mapJobtechHit(ad, 'jobtech_stream');
@@ -184,16 +237,10 @@ export function createJobtechStreamAdapter(
         skipped += 1;
         continue;
       }
-      if (listings.length >= maxRecords) {
-        partial = true;
-        reason = `JobTech JobStream sample limit reached (${maxRecords} records)`;
-        break;
-      }
       const meta = object(mapped.source_meta) ?? {};
       mapped.source_meta = {
         ...meta,
         provider: 'JobTech JobStream',
-        attribution_required: true,
         original_source_url: mapped.url ?? null,
       };
       listings.push(mapped);
@@ -201,6 +248,7 @@ export function createJobtechStreamAdapter(
 
     return {
       listings,
+      removedSourceJobIds,
       partial,
       reason,
       pages: 1,
