@@ -181,19 +181,51 @@ describe('eligibility: qualified, not qualified, needs review', () => {
     expect(result.eligibility).toBe('NEEDS_REVIEW');
   });
 
-  it('returns NOT_QUALIFIED when a mandatory requirement is contradicted', () => {
+  it('returns NOT_QUALIFIED when the profile explicitly denies a mandatory qualification', () => {
     const contradicting = profileWith({
-      summary: 'Frontend designer with no backend experience.',
-      skills: 'Figma, CSS, JavaScript',
+      summary: 'I do not have Python experience.',
+      skills: '',
       experience: [],
     });
     const result = assessEligibility(
-      inputFor('You must have Python backend experience.', contradicting),
+      inputFor('You must have Python experience.', contradicting),
     );
-    // The engine cannot find Python backend evidence -> not satisfied/unknown;
-    // a direct contradiction should also disqualify. Use explicit contradiction
-    // evidence via skills absence + a contradictory claim check.
-    expect(result.eligibility).not.toBe('QUALIFIED');
+    const python = result.requirements.find((requirement) => /Python/i.test(requirement.text));
+
+    expect(python?.state).toBe('CONFLICTED');
+    expect(result.evidence.contradicted).toContain(python?.text);
+    expect(result.eligibility).toBe('NOT_QUALIFIED');
+    expect(result.recommendation.disadvantages.some((item) => item.includes('contradicted'))).toBe(true);
+  });
+
+  it('does not turn a negative attitude toward a qualification into a disqualifier', () => {
+    const uninterested = profileWith({
+      summary: 'I am not interested in Python experience.',
+      skills: '',
+      experience: [],
+    });
+    const result = assessEligibility(
+      inputFor('You must have Python experience.', uninterested),
+    );
+    const python = result.requirements.find((requirement) => /Python/i.test(requirement.text));
+
+    expect(python?.state).toBe('UNKNOWN');
+    expect(result.eligibility).toBe('NEEDS_REVIEW');
+  });
+
+  it('keeps contradictory positive and negative profile statements uncertain', () => {
+    const conflicting = profileWith({
+      summary: 'I have Python experience. I do not have Python experience.',
+      skills: '',
+      experience: [],
+    });
+    const result = assessEligibility(
+      inputFor('You must have Python experience.', conflicting),
+    );
+    const python = result.requirements.find((requirement) => /Python/i.test(requirement.text));
+
+    expect(python?.state).toBe('UNKNOWN');
+    expect(result.eligibility).toBe('NEEDS_REVIEW');
   });
 
   it('returns NEEDS_REVIEW when a mandatory requirement cannot be verified', () => {
