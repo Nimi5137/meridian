@@ -48,6 +48,52 @@ export const JOBTECH_ADAPTER_DEFAULTS = {
   maxResponseBytes: 8 * 1024 * 1024,
 } as const;
 
+/** Query filters encoded in an operator-managed JobTech board identifier. */
+export interface JobtechBoardFilters {
+  /** Free-text query used by legacy/custom board names. */
+  query?: string;
+  region?: string;
+  municipality?: string;
+  occupationField?: string;
+}
+
+/**
+ * Resolve a board identifier to one JobTech search partition.
+ *
+ * Supported geographic/taxonomy forms:
+ * - `all`: no query filter (the existing broad search).
+ * - `region__<id>`: one region/län taxonomy id.
+ * - `municipality__<id>`: one municipality taxonomy id.
+ * - `occupation_field__<id>`: one occupation-field taxonomy id.
+ *
+ * Other board names keep their legacy meaning as a free-text query. Values
+ * are deliberately opaque bounded identifiers: the adapter never guesses or
+ * translates taxonomy labels into provider IDs.
+ */
+export function parseJobtechBoardFilters(board: string): JobtechBoardFilters {
+  if (board === 'all') return {};
+
+  const partitions: Array<{
+    prefix: string;
+    field: 'region' | 'municipality' | 'occupationField';
+  }> = [
+    { prefix: 'region__', field: 'region' },
+    { prefix: 'municipality__', field: 'municipality' },
+    { prefix: 'occupation_field__', field: 'occupationField' },
+  ];
+
+  for (const partition of partitions) {
+    if (!board.startsWith(partition.prefix)) continue;
+    const value = board.slice(partition.prefix.length);
+    if (!/^[A-Za-z0-9_-]{1,80}$/.test(value)) {
+      throw new Error(`Invalid JobTech ${partition.field} partition identifier`);
+    }
+    return { [partition.field]: value };
+  }
+
+  return { query: board };
+}
+
 export interface JobtechAdapterOptions {
   /** Free-text search query. Defaults to the registry board value. */
   query?: string;
@@ -210,10 +256,16 @@ export function createJobtechAdapter(options: JobtechAdapterOptions = {}): Sourc
 
   const fetchDetailed = async (ctx: FetchContext): Promise<FetchResult> => {
     const transport = ctx.transport ?? fetch;
-    const query = options.query ?? (ctx.board === 'all' ? undefined : ctx.board);
+    const boardFilters = parseJobtechBoardFilters(ctx.board);
+    const query = options.query ?? boardFilters.query;
     // In the global provider registry, ctx.company identifies the source, not
     // an employer filter. Employer filtering is explicit via adapter options.
+    // Explicit adapter configuration takes precedence over board-encoded
+    // partitions, which makes the adapter composable in controlled tests.
     const employer = options.employer;
+    const region = options.region ?? boardFilters.region;
+    const municipality = options.municipality ?? boardFilters.municipality;
+    const occupationField = options.occupationField ?? boardFilters.occupationField;
 
     const listings: RawListing[] = [];
     const verifiedAt = new Date().toISOString();
@@ -241,9 +293,9 @@ export function createJobtechAdapter(options: JobtechAdapterOptions = {}): Sourc
         resdet: 'full',
         'published-after': options.publishedAfter,
         'published-before': options.publishedBefore,
-        region: options.region,
-        municipality: options.municipality,
-        'occupation-field': options.occupationField,
+        region,
+        municipality,
+        'occupation-field': occupationField,
       });
       const { data } = await requestJson('jobtech', transport, url, {}, {
         timeoutMs,
