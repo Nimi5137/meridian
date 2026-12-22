@@ -162,6 +162,7 @@ export async function syncApplicationEmailThreads(db:SupabaseClient,limit=30):Pr
     // subsequent poll can still create the customer alert.
     if(!userEmailKnown) {
      const account=await db.auth.admin.getUserById(thread.user_id);
+     if(account.error)throw new Error('Could not resolve application owner email');
      userEmail=account.data.user?.email||null;
      userEmails.set(thread.user_id,userEmail);
      userEmailKnown=true;
