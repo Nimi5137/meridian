@@ -7,7 +7,7 @@ import {sendApplicationEmail,refreshApplicationEmailThread,type EmailActionState
 const initial:EmailActionState={kind:'idle',message:''};
 type Mailbox={kind:'gmail'|'outlook';account_email:string};
 type Message={id:string;direction:'inbound'|'outbound';status:string;from_email:string;to_email:string;subject:string;body_text:string;created_at:string;sent_at:string|null;received_at:string|null};
-type Thread={id:string;provider:'gmail'|'outlook';employer_email:string;subject:string;provider_thread_id:string|null;provider_conversation_id:string|null;last_synced_at:string|null;messages:Message[]};
+type Thread={id:string;replyRequestId:string;provider:'gmail'|'outlook';employer_email:string;subject:string;provider_thread_id:string|null;provider_conversation_id:string|null;last_synced_at:string|null;messages:Message[]};
 
 function Notice({state}:{state:EmailActionState}) {
  if(!state.message)return null;
@@ -42,6 +42,7 @@ function Conversation({thread,applicationId}:{thread:Thread;applicationId:string
    <h4>Reply to {thread.employer_email}</h4>
    <form action={action} className="stack-form">
     <input type="hidden" name="application_id" value={applicationId}/>
+    <input type="hidden" name="request_id" value={thread.replyRequestId}/>
     <input type="hidden" name="thread_id" value={thread.id}/>
     <input type="hidden" name="provider" value={thread.provider}/>
     <input type="hidden" name="to" value={thread.employer_email}/>
@@ -55,7 +56,7 @@ function Conversation({thread,applicationId}:{thread:Thread;applicationId:string
   {!canReply&&<p className="disclaimer">Refresh this conversation after the employer replies. Meridian will not search or import unrelated mailbox messages.</p>}
  </details>;
 }
-export function ApplicationEmailPanel({applicationId,mailboxes,threads,loadError}:{applicationId:string;mailboxes:Mailbox[];threads:Thread[];loadError:boolean}) {
+export function ApplicationEmailPanel({applicationId,newEmailRequestId,mailboxes,threads,loadError}:{applicationId:string;newEmailRequestId:string;mailboxes:Mailbox[];threads:Thread[];loadError:boolean}) {
  const [state,action,pending]=useActionState(sendApplicationEmail,initial);
  return <section className="panel form-section">
   <div className="overline">EMPLOYER COMMUNICATION</div>
@@ -64,6 +65,7 @@ export function ApplicationEmailPanel({applicationId,mailboxes,threads,loadError
   {loadError&&<div className="alert error">Conversation data could not be loaded. Refresh before sending or replying.</div>}
   {mailboxes.length===0?<div className="alert">Connect Gmail or Outlook before starting an email conversation. <Link href="/settings/integrations">Open connections ↗</Link></div>:<form action={action} className="stack-form">
    <input type="hidden" name="application_id" value={applicationId}/>
+   <input type="hidden" name="request_id" value={newEmailRequestId}/>
    <label>Send from<select name="provider" required defaultValue={mailboxes[0].kind}>{mailboxes.map(mailbox=><option key={mailbox.kind} value={mailbox.kind}>{mailbox.kind==='gmail'?'Gmail':'Outlook'} — {mailbox.account_email}</option>)}</select></label>
    <label>Employer email<input name="to" type="email" required maxLength={320} placeholder="recruitment@company.com"/></label>
    <label>Subject<input name="subject" required maxLength={250} placeholder="Regarding the [role] position"/></label>
