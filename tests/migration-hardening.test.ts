@@ -244,7 +244,7 @@ describe('hardening migration: integration with application call sites', () => {
     // The call passes user, type, content and the optional idempotency key.
     const callBlock = notifierSrc.slice(
       notifierSrc.indexOf('db.rpc(\'notify_user_with_email_outbox\''),
-      notifierSrc.indexOf('})', notifierSrc.indexOf('db.rpc(\'notify_user\'')) + 2,
+      notifierSrc.indexOf('})', notifierSrc.indexOf('db.rpc(\'notify_user_with_email_outbox\'')) + 2,
     );
     expect(callBlock).toContain('p_user_id');
     expect(callBlock).toContain('p_type');
