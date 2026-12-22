@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { createJobtechAdapter, JOBTECH_ADAPTER_DEFAULTS, JOBTECH_BASE_URL } from '../src/lib/jobs/jobtech';
+import { createJobtechAdapter, JOBTECH_ADAPTER_DEFAULTS, JOBTECH_BASE_URL, parseJobtechBoardFilters } from '../src/lib/jobs/jobtech';
 import { ProviderHttpError } from '../src/lib/jobs/provider-http';
 import { BlockedSourceError } from '../src/lib/jobs/blocked-source';
 import type { RawListing } from '../src/lib/jobs/normalize';
@@ -77,6 +77,52 @@ describe('JobTech adapter — lease-bounded production defaults', () => {
     expect(result.listings).toHaveLength(1_200);
     expect(result.partial).toBe(true);
     expect(result.reason).toMatch(/page limit reached \(12 pages\)/);
+  });
+});
+
+describe('JobTech adapter — partition-aware board identifiers', () => {
+  it('keeps the all board as an unfiltered search and preserves legacy free-text boards', () => {
+    expect(parseJobtechBoardFilters('all')).toEqual({});
+    expect(parseJobtechBoardFilters('sweden')).toEqual({ query: 'sweden' });
+    expect(parseJobtechBoardFilters('utvecklare')).toEqual({ query: 'utvecklare' });
+  });
+
+  it.each([
+    ['region__01', 'region', '01'],
+    ['municipality__0180', 'municipality', '0180'],
+    ['occupation_field__2', 'occupation-field', '2'],
+  ])('maps %s to the official %s filter without turning it into free text', async (board, parameter, value) => {
+    let requestedUrl = '';
+    const transport: MockTransport = async (input) => {
+      requestedUrl = urlString(input);
+      return jsonResponse(envelope([], 0));
+    };
+    const adapter = createJobtechAdapter({ ...FAST_RETRY });
+    await adapter.fetch({ board, company: 'Swedish Public Employment Service', transport });
+
+    const params = new URL(requestedUrl).searchParams;
+    expect(params.get(parameter)).toBe(value);
+    expect(params.get('q')).toBeNull();
+    expect(params.get('limit')).toBe('100');
+    expect(params.get('offset')).toBe('0');
+  });
+
+  it('rejects empty or unsafe values after a known partition prefix', async () => {
+    expect(() => parseJobtechBoardFilters('region__')).toThrow(/Invalid JobTech region partition identifier/);
+    expect(() => parseJobtechBoardFilters('municipality__north/stockholm')).toThrow(/Invalid JobTech municipality partition identifier/);
+    expect(() => parseJobtechBoardFilters('occupation_field__a b')).toThrow(/Invalid JobTech occupationField partition identifier/);
+  });
+
+  it('allows explicit adapter filters to override a board-encoded partition', async () => {
+    let requestedUrl = '';
+    const transport: MockTransport = async (input) => {
+      requestedUrl = urlString(input);
+      return jsonResponse(envelope([], 0));
+    };
+    const adapter = createJobtechAdapter({ region: 'explicit-region', ...FAST_RETRY });
+    await adapter.fetch({ board: 'region__board-region', company: 'Swedish Public Employment Service', transport });
+
+    expect(new URL(requestedUrl).searchParams.get('region')).toBe('explicit-region');
   });
 });
 
