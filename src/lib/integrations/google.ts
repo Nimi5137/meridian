@@ -1,12 +1,11 @@
-import 'server-only';
 import {createHash,randomBytes} from 'node:crypto';
 import {z} from 'zod';
-import {appOrigin} from '@/lib/billing/config';
 import {integrationKeyConfigured} from './crypto';
+function integrationAppOrigin():string {const raw=process.env.NEXT_PUBLIC_APP_URL;if(!raw)throw new Error('Application URL not configured');const url=new URL(raw);if(url.protocol!=='https:'&&!(url.protocol==='http:'&&['localhost','127.0.0.1'].includes(url.hostname)))throw new Error('Application URL must use HTTPS');return url.origin;}
 export const kinds=['gmail','google_calendar'] as const;
 export type GoogleKind=typeof kinds[number];
 const scope:Record<GoogleKind,string[]>={gmail:['https://www.googleapis.com/auth/gmail.readonly','https://www.googleapis.com/auth/gmail.send'],google_calendar:['https://www.googleapis.com/auth/calendar.events.readonly']};
-export function googleConfig(){const clientId=process.env.GOOGLE_OAUTH_CLIENT_ID,clientSecret=process.env.GOOGLE_OAUTH_CLIENT_SECRET;if(!clientId||!clientSecret||!process.env.SUPABASE_SERVICE_ROLE_KEY||!process.env.NEXT_PUBLIC_SUPABASE_URL||!integrationKeyConfigured())throw new Error('Google integration is not configured');return {clientId,clientSecret,redirectUri:`${appOrigin()}/api/integrations/google/callback`};}
+export function googleConfig(){const clientId=process.env.GOOGLE_OAUTH_CLIENT_ID,clientSecret=process.env.GOOGLE_OAUTH_CLIENT_SECRET;if(!clientId||!clientSecret||!process.env.SUPABASE_SERVICE_ROLE_KEY||!process.env.NEXT_PUBLIC_SUPABASE_URL||!integrationKeyConfigured())throw new Error('Google integration is not configured');return {clientId,clientSecret,redirectUri:`${integrationAppOrigin()}/api/integrations/google/callback`};}
 export function googleConfigured(){try{googleConfig();return true;}catch{return false;}}
 export function randomOAuthValue(){return randomBytes(32).toString('base64url');}
 export function hashOAuthValue(value:string){return createHash('sha256').update(value).digest('hex');}
