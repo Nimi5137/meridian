@@ -1,10 +1,11 @@
 /**
  * JobTech JobStream v2 adapter.
  *
- * Uses the official change stream for a bounded, one-off sample. It deliberately
- * does NOT download the full /v2/snapshot dataset: that endpoint returns every
- * currently published Swedish ad. The sample defaults to the last 24 hours and
- * caps normalized results at 50 records / 16 MiB response bytes.
+ * Uses the official v2 change stream for bounded incremental synchronization.
+ * It deliberately does NOT download the full /v2/snapshot dataset: that endpoint
+ * returns every currently published Swedish ad and requires a separate,
+ * streaming bootstrap path. The delta adapter defaults to 50 events / 16 MiB
+ * response bytes and reports capped results as partial, never advancing the cursor.
  *
  * JobStream's ads are published under CC0. The API supports JSON and JSON Lines;
  * this adapter requests JSON Lines and accepts either representation defensively.
