@@ -314,6 +314,7 @@ export default async function Opportunities({
     category?: string;
     page?: string;
     error?: string;
+    feedback?: string;
     role?: string;
     max_fit?: string;
     requirement_category?: string;
@@ -590,6 +591,7 @@ export default async function Opportunities({
       </form>
 
       {typeof p.error === 'string' && <div className="alert error">{p.error}</div>}
+      {p.feedback === 'recorded' && <div className="alert">Thanks — your feedback was recorded.</div>}
       {p.feedback === 'recorded' && <div className="alert">Thanks — your feedback was recorded.</div>}
 
       <nav className="feed-categories" aria-label="Opportunity categories">
