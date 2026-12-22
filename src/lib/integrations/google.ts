@@ -21,15 +21,40 @@ export async function googleAccount(token:string,transport:typeof fetch=fetch){c
 export async function gmailHeaders(token:string,transport:typeof fetch=fetch){const list=z.object({messages:z.array(z.object({id:z.string().regex(/^[A-Za-z0-9_-]{1,200}$/)})).max(10).optional()}).parse(await googleGet('https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=10',token,transport));const messages=await Promise.all((list.messages||[]).map(async ({id})=>{const u=new URL(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}`);u.searchParams.set('format','metadata');for(const header of ['From','Subject','Date'])u.searchParams.append('metadataHeaders',header);const result=z.object({payload:z.object({headers:z.array(z.object({name:z.string().max(200),value:z.string().max(10000)})).max(500).optional()}).optional()}).parse(await googleGet(u.toString(),token,transport));const headers=result.payload?.headers||[];const get=(name:string)=>headers.find(h=>h.name.toLowerCase()===name)?.value||'';return {id,from:get('from'),subject:get('subject'),date:get('date')};}));return messages;}
 
 const gmailHeaderSchema=z.array(z.object({name:z.string().max(200),value:z.string().max(10000)})).max(500);
-function gmailPlainText(part:unknown,depth=0):string {
-  if(depth>8||!part||typeof part!=='object')return '';
-  const value=part as {mimeType?:unknown;body?:{data?:unknown};parts?:unknown[]};
-  let own='';
-  if(value.mimeType==='text/plain'&&typeof value.body?.data==='string') {
-    own=Buffer.from(value.body.data,'base64url').toString('utf8');
+function htmlToPlainText(value:string):string {
+  return value.replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script>/gi,' ')
+    .replace(/<style\\b[^>]*>[\\s\\S]*?<\\/style>/gi,' ')
+    .replace(/<\\/(?:p|div|li|br|tr)>/gi,'\\n')
+    .replace(/<[^>]{0,1000}>/g,' ')
+    .replace(/&nbsp;/gi,' ').replace(/&amp;/gi,'&').replace(/&lt;/gi,'<')
+    .replace(/&gt;/gi,'>').replace(/&quot;/gi,'"').replace(/&#39;/gi,"'")
+    .replace(/[ \\t]+/g,' ').replace(/\\n{3,}/g,'\\n\\n').trim().slice(0,12000);
+}
+function gmailPlainText(part:unknown):string {
+  const bodies:{plain:string[];html:string[];nodes:number}={plain:[],html:[],nodes:0};
+  const visit=(node:unknown,depth:number):void=>{
+    if(depth>8||bodies.nodes>=500||!node||typeof node!=='object')return;
+    bodies.nodes++;
+    const value=node as {mimeType?:unknown;body?:{data?:unknown};parts?:unknown[]};
+    if((value.mimeType==='text/plain'||value.mimeType==='text/html')&&typeof value.body?.data==='string') {
+      const decoded=Buffer.from(value.body.data,'base64url').toString('utf8').slice(0,12000);
+      if(value.mimeType==='text/plain')bodies.plain.push(decoded);
+      else bodies.html.push(decoded);
+    }
+    if(Array.isArray(value.parts))for(const child of value.parts)visit(child,depth+1);
+  };
+  visit(part,0);
+  const plain=bodies.plain.join('\\n').trim();
+  return (plain||htmlToPlainText(bodies.html.join('\\n'))).slice(0,12000);
+}
+function encodeMimeSubject(value:string):string {
+  const chunks:string[]=[];let current='';
+  for(const character of value) {
+    if(current&&Buffer.byteLength(current+character,'utf8')>42){chunks.push(current);current=character;}
+    else current+=character;
   }
-  const children=Array.isArray(value.parts)?value.parts.map(child=>gmailPlainText(child,depth+1)).filter(Boolean):[];
-  return [own,...children].filter(Boolean).join('\n').slice(0,12000);
+  if(current)chunks.push(current);
+  return chunks.map(chunk=>`=?UTF-8?B?${Buffer.from(chunk,'utf8').toString('base64')}?=`).join('\\r\\n ');
 }
 function gmailHeader(headers:Array<{name:string;value:string}>,name:string):string {
   return headers.find(header=>header.name.toLowerCase()===name.toLowerCase())?.value||'';
@@ -47,11 +72,11 @@ export async function sendGmailMessage(
   const threadId=input.threadId===undefined?undefined:z.string().regex(/^[A-Za-z0-9_-]{1,200}$/).parse(input.threadId);
   const inReplyTo=input.inReplyTo===undefined?undefined:safeMessageIdSchema.parse(input.inReplyTo);
   const references=input.references===undefined?undefined:safeMessageIdSchema.parse(input.references);
-  const encodedSubject=Buffer.from(subject,'utf8').toString('base64');
+  const encodedSubject=encodeMimeSubject(subject);
   const encodedBody=Buffer.from(body,'utf8').toString('base64').match(/.{1,76}/g)?.join('\r\n')||'';
   const headers=[
     `To: ${to}`,
-    `Subject: =?UTF-8?B?${encodedSubject}?=`,
+    `Subject: ${encodedSubject}`,
     'MIME-Version: 1.0',
     'Content-Type: text/plain; charset=UTF-8',
     'Content-Transfer-Encoding: base64',
