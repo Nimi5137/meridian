@@ -68,7 +68,7 @@ describe('JobTech JobStream v2 change parsing', () => {
     const body = [
       JSON.stringify({ id: 123, removed: true, removed_date: '2026-12-22T09:55:00' }),
       JSON.stringify({
-        id: 456,
+        id: '456',
         headline: 'Senior Data Engineer',
         employer: { name: 'Example AB' },
         description: { text: 'Build data pipelines with Python and SQL.' },
