@@ -24,6 +24,14 @@ describe('personalized opportunity feed page', () => {
     expect(page).toContain('applied: Boolean(row.is_applied)');
   });
 
+  it('asks for feedback only when a current personal assessment is present', () => {
+    expect(page).toContain('{hasPersonalScore && (');
+    expect(page).toContain('Was this assessment accurate?');
+    expect(page).toContain('name="feedback" value="accurate"');
+    expect(page).toContain('name="feedback" value="inaccurate"');
+    expect(page).toContain('recordOpportunityFeedback');
+  });
+
   it('preserves active filters and displays source-backed listing status', () => {
     expect(page).toContain('feedHref({ ...currentHrefOptions, category: key })');
     expect(page).toContain('feedHref({ ...currentHrefOptions, category, page: page + 1 })');
