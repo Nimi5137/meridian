@@ -280,7 +280,7 @@ export async function recordOpportunityFeedback(form: FormData) {
   });
   const returnTo = opportunityReturnPath(form.get('return_to'));
   if (!parsed.success) {
-    opportunityFeedbackRedirect(returnTo, 'error', 'Invalid%20match%20feedback');
+    opportunityFeedbackRedirect(returnTo, 'error', 'Invalid match feedback');
   }
 
   const [matchResult, profileResult, jobResult] = await Promise.all([
@@ -305,7 +305,7 @@ export async function recordOpportunityFeedback(form: FormData) {
     !matchResult.data || !profileResult.data || !jobResult.data ||
     typeof jobResult.data.description !== 'string'
   ) {
-    opportunityFeedbackRedirect(returnTo, 'error', 'This%20assessment%20is%20not%20available.%20Re-run%20the%20match%20before%20rating%20it');
+    opportunityFeedbackRedirect(returnTo, 'error', 'This assessment is not available. Re-run the match before rating it');
   }
 
   const match = matchResult.data as Record<string, unknown>;
@@ -320,12 +320,12 @@ export async function recordOpportunityFeedback(form: FormData) {
     match.job_verified_at !== job.last_verified_at ||
     match.job_snapshot_hash !== job.listing_snapshot_hash
   ) {
-    opportunityFeedbackRedirect(returnTo, 'error', 'This%20assessment%20is%20out%20of%20date.%20Re-run%20the%20match%20before%20rating%20it');
+    opportunityFeedbackRedirect(returnTo, 'error', 'This assessment is out of date. Re-run the match before rating it');
   }
 
   const eligibility = parsePersistedEligibility(match.eligibility, expectedContentHash);
   if (!eligibility) {
-    opportunityFeedbackRedirect(returnTo, 'error', 'This%20assessment%20is%20no%20longer%20valid.%20Re-run%20the%20match%20before%20rating%20it');
+    opportunityFeedbackRedirect(returnTo, 'error', 'This assessment is no longer valid. Re-run the match before rating it');
   }
 
   // Read only: verify that the centrally evaluated job record still matches
@@ -336,7 +336,7 @@ export async function recordOpportunityFeedback(form: FormData) {
     new Map([[job.id, job.description]]),
   );
   if (!central.has(job.id)) {
-    opportunityFeedbackRedirect(returnTo, 'error', 'The%20job%20evaluation%20changed.%20Re-run%20the%20match%20before%20rating%20it');
+    opportunityFeedbackRedirect(returnTo, 'error', 'The job evaluation changed. Re-run the match before rating it');
   }
 
   await log.info(db, 'activation.matching', 'personal_match_feedback', {
