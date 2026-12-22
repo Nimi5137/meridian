@@ -110,22 +110,6 @@ function removedSourceLinkKeys(sourceMeta: unknown): Set<string> {
 }
 
 /** Preserve provider metadata while recording/removing one source-link tombstone. */
-function updateRemovedSourceLink(
-  sourceMeta: unknown,
-  key: string,
-  removed: boolean,
-): Record<string, unknown> {
-  const meta = sourceMeta && typeof sourceMeta === 'object' && !Array.isArray(sourceMeta)
-    ? { ...(sourceMeta as Record<string, unknown>) }
-    : {};
-  const keys = removedSourceLinkKeys(meta);
-  if (removed) keys.add(key);
-  else keys.delete(key);
-  if (keys.size > 0) meta[REMOVED_SOURCE_LINKS_META_KEY] = [...keys].sort();
-  else delete meta[REMOVED_SOURCE_LINKS_META_KEY];
-  return meta;
-}
-
 function sourceLinkIsActive(link: SourceLink, removed: ReadonlySet<string>): boolean {
   return !removed.has(sourceLinkKey(link));
 }
