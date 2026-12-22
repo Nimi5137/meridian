@@ -237,13 +237,13 @@ describe('hardening migration: backward compatibility with existing history', ()
 });
 
 describe('hardening migration: integration with application call sites', () => {
-  it('notifier.ts passes an explicit deduplication parameter to notify_user', () => {
+  it('notifier.ts passes an explicit deduplication parameter to notify_user_with_email_outbox', () => {
     // The RPC receives a nullable idempotency key; proactive events supply one.
     const notifierSrc = readFileSync('src/lib/notifications/notifier.ts', 'utf8');
-    expect(notifierSrc).toMatch(/db\.rpc\('notify_user'/);
+    expect(notifierSrc).toMatch(/db\.rpc\('notify_user_with_email_outbox'/);
     // The call passes user, type, content and the optional idempotency key.
     const callBlock = notifierSrc.slice(
-      notifierSrc.indexOf('db.rpc(\'notify_user\''),
+      notifierSrc.indexOf('db.rpc(\'notify_user_with_email_outbox\''),
       notifierSrc.indexOf('})', notifierSrc.indexOf('db.rpc(\'notify_user\'')) + 2,
     );
     expect(callBlock).toContain('p_user_id');
