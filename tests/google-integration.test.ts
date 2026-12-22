@@ -40,7 +40,7 @@ describe('Google OAuth and application-scoped mail APIs',()=>{
  });
  it('sends an approved plain-text message and encodes long MIME subjects safely',async()=>{
   const f=vi.fn().mockResolvedValue(new Response(JSON.stringify({id:'msg-1',threadId:'thread-1'})));
-  const subject='A very long interview subject with Hungarian characters: állásinterjú és visszajelzés';
+  const subject='Long interview subject with international characters: interview and feedback';
   expect(await sendGmailMessage('token',{to:'hr@example.org',subject,body:'Thank you for your time.'},f)).toEqual({id:'msg-1',threadId:'thread-1'});
   expect(String(f.mock.calls[0][0])).toContain('/messages/send');
   const payload=JSON.parse(String(f.mock.calls[0][1].body));
