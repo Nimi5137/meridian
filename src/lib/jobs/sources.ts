@@ -40,6 +40,12 @@ export interface FetchResult {
   total: number | null;
   /** Number of individual records skipped as malformed/invalid. */
   skipped: number;
+  /**
+   * Source-native removal events, expressed as the provider's raw job IDs.
+   * The ingestion worker maps each ID to the claimed (source, board) identity
+   * and persists the closure through the same lease-fenced commit as updates.
+   */
+  removedSourceJobIds?: string[];
 }
 
 export interface FetchContext {
