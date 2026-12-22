@@ -29,6 +29,7 @@ import { aiForTask, type Adapter, type Task } from '../src/lib/ai/service';
 import { ensureCentralJobIntelligence, readCentralJobIntelligence } from '../src/lib/jobs/central-job-intelligence';
 import { resolveProactiveMatchingFlags, runProactiveMatching } from '../src/lib/jobs/proactive-matching';
 import { resolveCentralJobIntelligenceBatchLimit, selectPendingCentralJobs } from '../src/lib/jobs/central-job-intelligence-batch';
+import {processNotificationEmailOutbox} from '../src/lib/notifications/email-outbox';
 
 /**
  * CORRECTION ROUND 4 — production enrichment wiring.
@@ -194,6 +195,13 @@ async function main() {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) throw new Error('Missing server-side Supabase configuration');
   const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+
+  // Process a small, lease-fenced batch before the longer job-intelligence pass.
+  // When SMTP is not configured, the outbox remains pending and no rows are claimed.
+  const emailOutbox = await processNotificationEmailOutbox(db);
+  if (emailOutbox.claimed > 0) {
+    console.log(`Notification email outbox: ${emailOutbox.sent} sent, ${emailOutbox.retrying} retrying, ${emailOutbox.failed} exhausted.`);
+  }
 
   // A targeted proactive-matching dry-run avoids claiming an ingestion task or
   // re-evaluating the central catalogue. It is intentionally unavailable in
