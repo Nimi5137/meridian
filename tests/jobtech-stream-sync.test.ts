@@ -184,13 +184,27 @@ describe('JobTech JobStream source removals', () => {
   it('does not close a canonical job while another source still has an active provenance link', async () => {
     const store = new InMemoryRecordStore();
     const jobtechContext = context('jobtech_stream', 'all');
-    const greenhouseContext = context('greenhouse', 'acme');
     await processListing(normalizeListing(job('123'), jobtechContext.meta), store, jobtechContext);
-    const other = {
-      ...job('external-123', 'greenhouse'),
-      url: 'https://example.com/jobs/123',
-    };
-    await processListing(normalizeListing(other, greenhouseContext.meta), store, greenhouseContext);
+    const existing = await store.getBySourceJobId(
+      recordKey({ source_id: 'jobtech_stream', source_job_id: 'all:123' }),
+    );
+    expect(existing).not.toBeNull();
+    // Model a second already-known source representation directly. This test
+    // isolates removal handling from the separate multi-signal dedupe rules.
+    await store.upsert({
+      ...existing!,
+      provenance: [
+        ...existing!.provenance,
+        {
+          source_id: 'greenhouse',
+          source_job_id: 'acme:external-123',
+          canonical_url: existing!.canonical_url,
+          original_url: existing!.original_url,
+          first_seen_at: NOW,
+          last_seen_at: NOW,
+        },
+      ],
+    });
 
     const result = await processSourceRemovals('jobtech_stream', 'all', ['123'], store, jobtechContext);
     expect(result).toMatchObject({ processed: 1, closed: 0 });
