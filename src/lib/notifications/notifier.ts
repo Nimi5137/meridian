@@ -124,82 +124,27 @@ export async function notifyUser(
   const message = input.message.slice(0, 2000);
   if (input.dedupKey && input.dedupKey.length > 200) return result;
 
-  let notificationId: string | null = null;
-  const prefKey = EMAIL_PREFERENCE_BY_TYPE[input.type];
-  let preferences: NotificationPreferences = { ...DEFAULT_PREFERENCES };
-  let preferenceReadSucceeded = true;
-  if (prefKey) {
-    try {
-      const { data, error } = await db
-        .from('notification_preferences')
-        .select('match_alerts,subscription_reminders,security_alerts,application_updates')
-        .eq('user_id', input.userId)
-        .maybeSingle();
-      if (error) {
-        preferenceReadSucceeded = false;
-      } else if (data) {
-        preferences = {
-          match_alerts: Boolean(data.match_alerts),
-          subscription_reminders: Boolean(data.subscription_reminders),
-          security_alerts: Boolean(data.security_alerts),
-          application_updates: Boolean(data.application_updates),
-        };
-      }
-    } catch {
-      preferenceReadSucceeded = false;
-    }
-  }
-
-  const optedIn = preferenceReadSucceeded && (!prefKey || preferences[prefKey]);
-  // Existing interactive notifications keep their in-app behavior. Proactive
-  // events can opt into strict preference enforcement so disabling match
-  // alerts suppresses both in-app and email delivery.
-  if (!input.respectPreferenceForInApp || optedIn) {
-    try {
-      if (input.useServiceRolePersistence) {
-        // The scheduled worker runs with the service-role client, not a
-        // user JWT. Persist through the protected table API so notification
-        // delivery does not depend on execute grants intended for authenticated
-        // interactive callers. The unique (user_id, dedup_key) index remains
-        // the idempotency boundary; a conflict returns no row and sends no mail.
-        const { data, error } = await db.from('notifications').insert({
-          user_id: input.userId,
-          type: input.type,
-          title,
-          message,
-          dedup_key: input.dedupKey ?? null,
-        }).select('notif_id').maybeSingle();
-        notificationId = !error && typeof data?.notif_id === 'string' ? data.notif_id : null;
-        result.inApp = notificationId !== null;
-      } else {
-        const { data, error } = await db.rpc('notify_user', {
-          p_user_id: input.userId,
-          p_type: input.type,
-          p_title: title,
-          p_message: message,
-          p_dedup_key: input.dedupKey ?? null,
-        });
-        notificationId = !error && typeof data === 'string' ? data : null;
-        result.inApp = notificationId !== null;
-      }
-    } catch {
-      result.inApp = false;
-    }
-  }
-
-  // Email is queued only after a new in-app notification was persisted.
-  // The unique notification_id is the durable idempotency boundary.
-  if (prefKey && optedIn && input.email && notificationId) {
-    try {
-      const {data,error} = await adminClient().from('notification_email_outbox').insert({
-        notification_id: notificationId,
-        user_id: input.userId,
-        recipient_email: input.email,
-        subject: title,
-        body: message,
-      }).select('id').maybeSingle();
-      result.email = !error && typeof data?.id === 'string';
-    } catch { result.email = false; }
+  // One security-definer transaction creates the in-app notification and,
+  // when the stored category preference is opted in, its unique email outbox
+  // row. The database checks auth.uid() against p_user_id, or permits the
+  // scheduled service_role worker. "email" means queued, not yet delivered.
+  try {
+    const { data, error } = await db.rpc('notify_user_with_email_outbox', {
+      p_user_id: input.userId,
+      p_type: input.type,
+      p_title: title,
+      p_message: message,
+      p_dedup_key: input.dedupKey ?? null,
+      p_email: EMAIL_PREFERENCE_BY_TYPE[input.type] ? (input.email ?? null) : null,
+      p_respect_preference_for_in_app: input.respectPreferenceForInApp ?? false,
+    });
+    if (error || !Array.isArray(data) || data.length !== 1) return result;
+    const row = data[0] as { notification_id?: unknown; email_queued?: unknown };
+    result.inApp = typeof row?.notification_id === 'string';
+    result.email = row?.email_queued === true;
+  } catch {
+    // Notification delivery is best-effort for the caller. A failed atomic
+    // transaction persists neither half, so a later event retry can retry both.
   }
   return result;
 }
