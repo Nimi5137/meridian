@@ -624,12 +624,15 @@ export async function reconcileCrawl(
       (l) => l.source_id === sourceId && l.source_job_id.startsWith(`${board}:`),
     );
     if (!link) continue;
+    const removedLinks = removedSourceLinkKeys(record.source_meta);
+    if (!sourceLinkIsActive(link, removedLinks)) continue; // explicit removal supersedes miss accounting
     if (seenIds.has(link.source_job_id)) continue; // still present this crawl
 
-    // If another source still confirms this vacancy, do not count a miss.
-    const removedLinks = removedSourceLinkKeys(record.source_meta);
+    // Any other active source representation (including a different board
+    // under the same provider) still confirms this canonical vacancy.
+    const currentLinkKey = sourceLinkKey(link);
     const confirmedByOther = record.provenance.some(
-      (l) => l.source_id !== sourceId && sourceLinkIsActive(l, removedLinks),
+      (other) => sourceLinkKey(other) !== currentLinkKey && sourceLinkIsActive(other, removedLinks),
     );
     if (confirmedByOther) continue;
 
