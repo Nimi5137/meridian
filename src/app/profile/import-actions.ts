@@ -16,6 +16,7 @@ import { runAiStructuredTask, AiSpendCapError } from '@/lib/ai/task-runner';
 import { wrapAsData } from '@/lib/security/prompt-injection';
 import { extractIsolated } from '@/lib/cv/isolated-parser';
 import { scanCv } from '@/lib/cv/malware-scan';
+import { log } from '@/lib/logging';
 
 export async function extractProfile(form: FormData) {
   const { db, user } = await requireUser();
@@ -117,6 +118,12 @@ export async function extractProfile(form: FormData) {
     redirect('/profile?error=Could%20not%20save%20the%20extraction%20for%20review');
   }
 
+  await log.info(db, 'activation.cv', 'profile_extraction_ready', {
+    suggested_fields: extractionFields.filter((field) => proposed[field].trim().length > 0).length,
+    career_entries: proposed.career_entries.length,
+    evidence_rejected: proposed.evidence_rejected_count,
+    normalization_rejected: proposed.normalization_rejected_count,
+  });
   revalidatePath('/profile');
   redirect(`/profile/import/${record.id}`);
 }
@@ -165,6 +172,10 @@ export async function reviewProfileImport(form: FormData) {
     redirect(`/profile/import/${id.data}?error=${encodeURIComponent(message)}`);
   }
 
+  await log.info(db, 'activation.profile', 'profile_import_reviewed', {
+    selected_fields: fields.data.length,
+    selected_career_entries: indices.data.length,
+  });
   revalidatePath('/profile');
   revalidatePath('/opportunities');
   revalidatePath('/agent');
