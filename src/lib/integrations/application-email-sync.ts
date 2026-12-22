@@ -1,9 +1,9 @@
 import {createHash,randomUUID} from 'node:crypto';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {z} from 'zod';
-import {seal,unseal} from './crypto';
-import {gmailThread,refreshTokens as refreshGoogleTokens} from './google';
-import {outlookConversation,outlookMessageConversationId,refreshMicrosoftTokens} from './microsoft';
+import {seal,unseal} from './crypto-core';
+import {gmailThread,refreshTokens as refreshGoogleTokens} from './google-core';
+import {outlookConversation,outlookMessageConversationId,refreshMicrosoftTokens} from './microsoft-core';
 
 type Provider='gmail'|'outlook';
 type ThreadRow={
