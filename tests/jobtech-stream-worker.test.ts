@@ -123,6 +123,44 @@ describe('JobStream ingestion worker', () => {
     expect(mock.events.at(-1)?.event).toBe('crawl_complete');
   });
 
+  it('commits the exact board provenance when one provider has multiple board links', async () => {
+    const store = new InMemoryRecordStore();
+    const meta = { source: 'jobtech_stream', board: 'all', company: TASK.company, now: NOW };
+    const ctx: PipelineContext = { meta, now: NOW };
+    await processListing(normalizeListing(sampleJob(), meta), store, ctx);
+    const existing = await store.getBySourceJobId('jobtech_stream::all:123');
+    expect(existing).not.toBeNull();
+    await store.upsert({
+      ...existing!,
+      provenance: [
+        {
+          ...existing!.provenance[0],
+          source_job_id: 'region__01:123',
+        },
+        ...existing!.provenance,
+      ],
+    });
+
+    const { registry } = buildRegistry([registration]);
+    const mock = makeDb('2026-12-22T09:59:00.000Z');
+    const result = await runMission12Ingestion(mock.db, {
+      store,
+      registry,
+      sourceEnv: {},
+      now: () => NOW,
+      resolveFetch: () => async () => ({
+        listings: [],
+        removedSourceJobIds: ['123'],
+        partial: false, reason: null, pages: 1, total: 1, skipped: 0,
+      }),
+    });
+
+    expect(result).toMatchObject({ failed: 0, removed: 1, closed: 0 });
+    expect(mock.commits).toHaveLength(1);
+    expect(mock.commits[0].source_id).toBe('all:123');
+    expect(mock.commits[0].status).toBe('ACTIVE_VERIFIED');
+  });
+
   it('does not advance the JobStream cursor when the provider window is partial', async () => {
     const { registry } = buildRegistry([registration]);
     const mock = makeDb('2026-12-22T09:59:00.000Z');
