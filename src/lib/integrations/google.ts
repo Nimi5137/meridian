@@ -21,13 +21,14 @@ export async function googleAccount(token:string,transport:typeof fetch=fetch){c
 
 const gmailHeaderSchema=z.array(z.object({name:z.string().max(200),value:z.string().max(10000)})).max(500);
 function htmlToPlainText(value:string):string {
-  return value.replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script>/gi,' ')
-    .replace(/<style\\b[^>]*>[\\s\\S]*?<\\/style>/gi,' ')
-    .replace(/<\\/(?:p|div|li|br|tr)>/gi,'\\n')
+  return value
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,' ')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,' ')
+    .replace(/<\/(?:p|div|li|br|tr)>/gi,'\n')
     .replace(/<[^>]{0,1000}>/g,' ')
     .replace(/&nbsp;/gi,' ').replace(/&amp;/gi,'&').replace(/&lt;/gi,'<')
     .replace(/&gt;/gi,'>').replace(/&quot;/gi,'"').replace(/&#39;/gi,"'")
-    .replace(/[ \\t]+/g,' ').replace(/\\n{3,}/g,'\\n\\n').trim().slice(0,12000);
+    .replace(/[ \t]+/g,' ').replace(/\n{3,}/g,'\n\n').trim().slice(0,12000);
 }
 function gmailPlainText(part:unknown):string {
   const bodies:{plain:string[];html:string[];nodes:number}={plain:[],html:[],nodes:0};
