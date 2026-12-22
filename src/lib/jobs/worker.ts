@@ -164,7 +164,7 @@ export interface Mission12WorkerOptions {
    * Test/fallback fetch function. Used only when no registry is supplied.
    * Production must supply `registry` + `resolveFetch`.
    */
-  fetchListings?: (source: string, board: string, company: string, transport?: typeof fetch) => Promise<RawListing[] | FetchResult>;
+  fetchListings?: (source: string, board: string, company: string, transport?: typeof fetch, env?: Record<string, string | undefined>) => Promise<RawListing[] | FetchResult>;
   /** Optional AI adapter for enrichment. */
   enrichment?: { adapter: unknown; concurrency?: number };
   /** Max task claims per run. Default 10. */
@@ -410,8 +410,8 @@ export async function runMission12Ingestion(
       } else if (fetchListings) {
         // Test fallback: the injected fetch function stands in for the
         // registry + adapter path.
-        fetchFn = (board, company, transport) =>
-          fetchListings(task.source, board, company, transport);
+        fetchFn = (board, company, transport, env) =>
+          fetchListings(task.source, board, company, transport, env);
       } else {
         throw new Error('No source resolution configured (registry or fetchListings)');
       }
