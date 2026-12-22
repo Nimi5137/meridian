@@ -179,7 +179,7 @@ describe('AI quota status', () => {
 
 describe('notifications', () => {
   it('notifies in-app via RPC and skips email without a provider', async () => {
-    const db = dbWithRpc({ notify_user: vi.fn().mockResolvedValue({ data: 'n1', error: null }) });
+    const db = dbWithRpc({ notify_user_with_email_outbox: vi.fn().mockResolvedValue({ data: [{ notification_id: 'n1', email_queued: false }], error: null }) });
     const result = await notifyUser(db, { userId: UID, type: 'match_alert', title: 'Match', message: 'Found a match' });
     expect(result.inApp).toBe(true);
     expect(result.email).toBe(false);
