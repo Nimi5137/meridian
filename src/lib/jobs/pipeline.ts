@@ -92,6 +92,134 @@ export function recordKey(record: { source_id: string; source_job_id: string }):
   return `${record.source_id}::${record.source_job_id}`;
 }
 
+const REMOVED_SOURCE_LINKS_META_KEY = 'meridian_removed_source_links';
+const CLOSED_JOB_STATUSES = new Set<JobState['status']>(['CLOSED', 'EXPIRED', 'REJECTED']);
+
+function sourceLinkKey(link: Pick<SourceLink, 'source_id' | 'source_job_id'>): string {
+  return recordKey(link);
+}
+
+/** Read the bounded tombstone set stored in the existing source_meta JSON. */
+function removedSourceLinkKeys(sourceMeta: unknown): Set<string> {
+  if (!sourceMeta || typeof sourceMeta !== 'object' || Array.isArray(sourceMeta)) return new Set();
+  const values = (sourceMeta as Record<string, unknown>)[REMOVED_SOURCE_LINKS_META_KEY];
+  if (!Array.isArray(values)) return new Set();
+  return new Set(values.filter((value): value is string =>
+    typeof value === 'string' && value.length > 0 && value.length <= 4200,
+  ));
+}
+
+/** Preserve provider metadata while recording/removing one source-link tombstone. */
+function sourceLinkIsActive(link: SourceLink, removed: ReadonlySet<string>): boolean {
+  return !removed.has(sourceLinkKey(link));
+}
+
+function mergeSourceMetadata(existing: unknown, incoming: unknown, removedLinks: Set<string>): Record<string, unknown> {
+  const left = existing && typeof existing === 'object' && !Array.isArray(existing)
+    ? existing as Record<string, unknown>
+    : {};
+  const right = incoming && typeof incoming === 'object' && !Array.isArray(incoming)
+    ? incoming as Record<string, unknown>
+    : {};
+  const merged: Record<string, unknown> = { ...left, ...right };
+  if (removedLinks.size > 0) merged[REMOVED_SOURCE_LINKS_META_KEY] = [...removedLinks].sort();
+  else delete merged[REMOVED_SOURCE_LINKS_META_KEY];
+  return merged;
+}
+
+export interface SourceRemovalSummary {
+  processed: number;
+  closed: number;
+  missing: number;
+  duplicate: number;
+}
+
+/**
+ * Apply explicit source-native removal events to existing canonical jobs.
+ * Provenance rows are retained for audit/history; an internal marker in the
+ * existing source_meta JSON identifies withdrawn representations. A canonical
+ * job is closed only when every known source representation is withdrawn.
+ */
+export async function processSourceRemovals(
+  sourceId: string,
+  board: string,
+  sourceJobIds: string[],
+  store: RecordStore,
+  ctx: PipelineContext,
+): Promise<SourceRemovalSummary> {
+  const summary: SourceRemovalSummary = { processed: 0, closed: 0, missing: 0, duplicate: 0 };
+  const uniqueIds = [...new Set(sourceJobIds.map((id) => id.trim()).filter(Boolean))];
+
+  for (const id of uniqueIds) {
+    if (id.length > 4096) {
+      summary.missing += 1;
+      continue;
+    }
+    const sourceJobId = `${board}:${id}`;
+    const key = recordKey({ source_id: sourceId, source_job_id: sourceJobId });
+    const record = await store.getBySourceJobId(key);
+    if (!record) {
+      summary.missing += 1;
+      continue;
+    }
+    const hasLink = record.provenance.some((link) =>
+      link.source_id === sourceId && link.source_job_id === sourceJobId,
+    );
+    if (!hasLink) {
+      summary.missing += 1;
+      continue;
+    }
+
+    const removed = removedSourceLinkKeys(record.source_meta);
+    if (removed.has(key)) {
+      summary.duplicate += 1;
+      continue;
+    }
+    removed.add(key);
+    const remainingActiveLinks = record.provenance.filter((link) => sourceLinkIsActive(link, removed));
+    const updatedSourceMeta = mergeSourceMetadata(record.source_meta, null, removed);
+    let updated: JobRecord = {
+      ...record,
+      source_meta: updatedSourceMeta,
+    };
+
+    if (remainingActiveLinks.length === 0) {
+      const result = evaluateLifecycle({
+        current: {
+          ...record,
+          status: record.status,
+          miss_count: record.miss_count,
+          outage_count: record.outage_count,
+          closure_evidence: record.closure_evidence,
+          source_confidence: record.source_confidence,
+          change_count: record.change_count,
+          last_fetched_at: record.last_fetched_at,
+          last_verified_at: record.last_verified_at,
+          discovered_at: record.discovered_at,
+          posted_at: record.posted_at,
+          last_changed_at: record.last_changed_at,
+          next_verification_at: record.next_verification_at,
+        },
+        event: 'CLOSURE_CONFIRMED',
+        now: ctx.now,
+        evidence: `JobTech JobStream explicitly removed ad ${id}`,
+      });
+      updated = { ...updated, ...result.state, source_meta: updatedSourceMeta };
+      summary.closed += 1;
+    } else {
+      // Another active source representation still confirms this canonical
+      // vacancy. Keep the job's current lifecycle state; only retire this link.
+      updated = { ...updated, last_fetched_at: ctx.now };
+    }
+
+    const stored = await store.upsert(updated);
+    await store.upsertProvenance(stored);
+    summary.processed += 1;
+  }
+
+  return summary;
+}
+
 export interface PipelineContext {
   meta: NormalizeMeta;
   now: string;
@@ -234,13 +362,38 @@ export async function processListing(
         now,
         canonical.provenance,
       );
+      const incomingLinkKey = recordKey(listing);
+      const removedLinks = removedSourceLinkKeys(canonical.source_meta);
+      removedLinks.delete(incomingLinkKey);
       const refreshed: JobRecord = {
         ...canonical,
         last_fetched_at: now,
         last_changed_at: now,
         provenance: mergedProv.sources,
         source_confidence: Math.max(canonical.source_confidence, decision.confidence),
+        source_meta: mergeSourceMetadata(canonical.source_meta, listing.source_meta, removedLinks),
       };
+      if (CLOSED_JOB_STATUSES.has(canonical.status)) {
+        const reopened = evaluateLifecycle({
+          current: canonical,
+          event: 'REOPENED',
+          now,
+          evidence: 'The source republished this job after a removal event',
+        });
+        const confirmed = evaluateLifecycle({
+          current: reopened.state,
+          event: listing.last_verified_at ? 'VERIFIED_ACTIVE' : 'DISCOVERED',
+          now,
+        });
+        Object.assign(refreshed, confirmed.state);
+      } else if (listing.last_verified_at) {
+        const confirmed = evaluateLifecycle({
+          current: canonical,
+          event: 'VERIFIED_ACTIVE',
+          now,
+        });
+        Object.assign(refreshed, confirmed.state);
+      }
       const stored = await store.upsert(refreshed);
       await store.upsertProvenance(stored);
       return { action: 'merged', record: stored, reason: decision.reason };
@@ -248,12 +401,25 @@ export async function processListing(
   }
 
   // No duplicate: apply lifecycle for the incoming event.
-  const event: LifecycleEvent = listing.last_verified_at ? 'VERIFIED_ACTIVE' : 'DISCOVERED';
   const prior = candidates.find((c) => recordKey(c) === recordKey(listing)) ?? null;
-  const baseState: JobState = prior
+  const linkKey = recordKey(listing);
+  const removedLinks = removedSourceLinkKeys(prior?.source_meta);
+  removedLinks.delete(linkKey);
+  let baseState: JobState = prior
     ? { ...prior, last_fetched_at: now, change_count: prior.change_count }
     : initialState(listing.posted_at, listing.discovered_at);
 
+  // A positive source update can reopen a listing that was previously closed
+  // by a JobStream removal. Reopening remains explicit and evidence-backed.
+  if (prior && CLOSED_JOB_STATUSES.has(prior.status)) {
+    baseState = evaluateLifecycle({
+      current: baseState,
+      event: 'REOPENED',
+      now,
+      evidence: 'The source republished this job after a removal event',
+    }).state;
+  }
+  const event: LifecycleEvent = listing.last_verified_at ? 'VERIFIED_ACTIVE' : 'DISCOVERED';
   const result = evaluateLifecycle({
     current: baseState,
     event,
@@ -264,7 +430,11 @@ export async function processListing(
 
   const provenance = prior ? prior.provenance : baseProvenance(listing, now);
   const record = toRecord(
-    { ...listing, last_verified_at: result.state.last_verified_at },
+    {
+      ...listing,
+      source_meta: mergeSourceMetadata(prior?.source_meta, listing.source_meta, removedLinks),
+      last_verified_at: result.state.last_verified_at,
+    },
     result.state,
     provenance,
     prior?.enrichment ?? null,
@@ -455,11 +625,18 @@ export async function reconcileCrawl(
       (l) => l.source_id === sourceId && l.source_job_id.startsWith(`${board}:`),
     );
     if (!link) continue;
+    const removedLinks = removedSourceLinkKeys(record.source_meta);
+    if (!sourceLinkIsActive(link, removedLinks)) continue; // explicit removal supersedes miss accounting
     if (seenIds.has(link.source_job_id)) continue; // still present this crawl
 
-    // If another source still confirms this vacancy, do not count a miss.
+    // Any other active source representation (including a different board
+    // under the same provider) still confirms this canonical vacancy.
     const confirmedByOther = record.provenance.some(
-      (l) => l.source_id !== sourceId,
+      (other) => {
+        const otherBoard = other.source_job_id.split(':', 1)[0];
+        const isOtherRepresentation = other.source_id !== sourceId || otherBoard !== board;
+        return isOtherRepresentation && sourceLinkIsActive(other, removedLinks);
+      },
     );
     if (confirmedByOther) continue;
 
