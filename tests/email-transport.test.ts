@@ -9,7 +9,7 @@ describe('transactional SMTP transport',()=>{
  it('requires a valid host, sender, port and complete authentication pair',()=>{
   expect(smtpConfigured(env)).toBe(true);
   expect(smtpConfigured({...env,SMTP_HOST:'bad host'})).toBe(false);
-  expect(smtpConfigured({...env,SMTP_FROM:'bad\\r\\nBcc:evil@example.org'})).toBe(false);
+  expect(smtpConfigured({...env,SMTP_FROM:'bad\r\nBcc:evil@example.org'})).toBe(false);
   expect(smtpConfigured({...env,SMTP_PORT:'587abc'})).toBe(false);
   expect(smtpConfigured({...env,SMTP_USER:'mailer',SMTP_PASSWORD:''})).toBe(false);
  });
@@ -20,7 +20,7 @@ describe('transactional SMTP transport',()=>{
   expect(m.close).toHaveBeenCalledTimes(1);
  });
  it('rejects header injection before creating a transport',async()=>{
-  await expect(sendTransactionalEmail({to:'candidate@example.org',subject:'Hello\\r\\nBcc:attacker@example.org',text:'Body'},env)).rejects.toThrow();
+  await expect(sendTransactionalEmail({to:'candidate@example.org',subject:'Hello\r\nBcc:attacker@example.org',text:'Body'},env)).rejects.toThrow();
   expect(m.createTransport).not.toHaveBeenCalled();
  });
  it('uses implicit TLS for port 465',async()=>{
