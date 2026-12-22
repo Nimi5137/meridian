@@ -1,4 +1,3 @@
-import 'server-only';
 import {z} from 'zod';
 
 export function smtpConfigured(env:Record<string,string|undefined>=process.env):boolean {
@@ -22,7 +21,7 @@ export async function sendTransactionalEmail(input:{to:string;subject:string;tex
   const user=env.SMTP_USER?.trim(),pass=env.SMTP_PASSWORD;
   const nodemailer=await import('nodemailer');
   const transport=nodemailer.createTransport({host,port,secure:port===465,auth:user&&pass?{user,pass}:undefined,
-    connectionTimeout:10000,greetingTimeout:10000,socketTimeout:20000,tls:{minVersion:'TLSv1.2'}});
+    connectionTimeout:10000,greetingTimeout:10000,socketTimeout:20000,requireTLS:port!==465,tls:{minVersion:'TLSv1.2'}});
   try {
     const result=await transport.sendMail({from,to,subject,text:body,messageId});
     return {messageId:String(result.messageId||messageId||'')};
