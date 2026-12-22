@@ -157,6 +157,18 @@ export async function streamJobtechSnapshotResponse(
       skipped += 1;
       return;
     }
+    let listingUrl: URL | null = null;
+    try {
+      if (typeof mapped.url === 'string') listingUrl = new URL(mapped.url);
+    } catch {
+      listingUrl = null;
+    }
+    // The lease-fenced commit RPC requires a public HTTPS listing URL. Do not
+    // count a row as imported if it would be rejected only after batching.
+    if (!listingUrl || listingUrl.protocol !== 'https:' || listingUrl.username || listingUrl.password) {
+      skipped += 1;
+      return;
+    }
     const meta = object(mapped.source_meta) ?? {};
     mapped.source_meta = {
       ...meta,
