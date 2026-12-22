@@ -24,17 +24,28 @@ export async function sendOutlookMessage(
  token:string,
  input:{to:string;subject:string;body:string},
  transport:typeof fetch=fetch,
-):Promise<{accepted:true}> {
+):Promise<{id:string;conversationId:string}> {
  const to=z.string().email().max(320).parse(input.to.trim());
  const subject=z.string().trim().min(1).max(250).refine(value=>!/[\r\n\x00]/.test(value),'Invalid subject').parse(input.subject);
  const body=z.string().min(1).max(20000).parse(input.body);
- const response=await transport('https://graph.microsoft.com/v1.0/me/sendMail',{
-  method:'POST',headers:{authorization:`Bearer ${token}`,'content-type':'application/json'},
-  body:JSON.stringify({message:{subject,body:{contentType:'Text',content:body},toRecipients:[{emailAddress:{address:to}}]},saveToSentItems:true}),
+ const headers={authorization:`Bearer ${token}`,'content-type':'application/json',Prefer:'IdType="ImmutableId"'};
+ const draftResponse=await transport('https://graph.microsoft.com/v1.0/me/messages',{
+  method:'POST',headers,body:JSON.stringify({subject,body:{contentType:'Text',content:body},toRecipients:[{emailAddress:{address:to}}]}),
   signal:AbortSignal.timeout(15000),redirect:'error',cache:'no-store',
  });
- if(response.status!==202)throw new Error('Microsoft did not accept the message');
- return {accepted:true};
+ const draft=z.object({id:z.string().min(1).max(1000),conversationId:z.string().max(1000).optional()}).parse(await jsonResponse(draftResponse));
+ const sent=await transport(`https://graph.microsoft.com/v1.0/me/messages/${encodeURIComponent(draft.id)}/send`,{
+  method:'POST',headers:{authorization:`Bearer ${token}`,Prefer:'IdType="ImmutableId"'},
+  signal:AbortSignal.timeout(15000),redirect:'error',cache:'no-store',
+ });
+ if(sent.status!==202)throw new Error('Microsoft did not accept the message');
+ let conversationId=draft.conversationId||'';
+ try {
+  const saved=z.object({id:z.string().optional(),conversationId:z.string().max(1000).optional()})
+   .parse(await graphGet(`https://graph.microsoft.com/v1.0/me/messages/${encodeURIComponent(draft.id)}?$select=id,conversationId`,token,transport));
+  conversationId=saved.conversationId||conversationId;
+ } catch { /* Sending is already accepted; caller must preserve unknown conversation state. */ }
+ return {id:draft.id,conversationId};
 }
 function normalizedSubject(value:string):string {
  return value.trim().replace(/^(?:(?:re|fw|fwd)\s*:\s*)+/i,'').replace(/\s+/g,' ').toLowerCase();
@@ -75,6 +86,36 @@ export async function outlookReplyCandidates(
  ).slice(0,20).map(message=>({
   id:message.id,conversationId:message.conversationId||'',subject:message.subject||'',
   from:message.from?.emailAddress?.address||'',date:message.receivedDateTime||'',
+  text:message.body?.contentType==='html'?htmlToPlainText(message.body.content||''):(message.body?.content||'').slice(0,8000),
+ }));
+}
+
+export async function outlookConversation(
+ token:string,
+ conversationId:string,
+ transport:typeof fetch=fetch,
+):Promise<Array<{id:string;conversationId:string;from:string;to:string;subject:string;date:string;text:string}>> {
+ const id=z.string().min(1).max(1000).parse(conversationId);
+ const escaped=id.replace(/'/g,"''");
+ const u=new URL('https://graph.microsoft.com/v1.0/me/messages');
+ u.search=new URLSearchParams({
+  '$filter':`conversationId eq '${escaped}'`,
+  '$select':'id,conversationId,subject,from,toRecipients,receivedDateTime,body',
+  '$top':'30','$orderby':'receivedDateTime asc',
+ }).toString();
+ const data=z.object({value:z.array(z.object({
+  id:z.string().min(1).max(1000),conversationId:z.string().max(1000).optional(),
+  subject:z.string().max(1000).nullable().optional(),
+  from:z.object({emailAddress:z.object({address:z.string().max(320).optional()}).optional()}).nullable().optional(),
+  toRecipients:z.array(z.object({emailAddress:z.object({address:z.string().max(320).optional()}).optional()})).max(50).optional(),
+  receivedDateTime:z.string().max(100).optional(),
+  body:z.object({contentType:z.enum(['text','html']).optional(),content:z.string().max(200000).optional()}).optional(),
+ }).passthrough()).max(30)}).parse(await graphGet(u.toString(),token,transport));
+ return data.value.map(message=>({
+  id:message.id,conversationId:message.conversationId||id,
+  from:message.from?.emailAddress?.address||'',
+  to:(message.toRecipients||[]).map(item=>item.emailAddress?.address||'').filter(Boolean).join(','),
+  subject:message.subject||'',date:message.receivedDateTime||'',
   text:message.body?.contentType==='html'?htmlToPlainText(message.body.content||''):(message.body?.content||'').slice(0,8000),
  }));
 }
