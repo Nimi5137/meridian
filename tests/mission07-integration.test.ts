@@ -784,7 +784,7 @@ describe('Mission007 analyzeMatch action', () => {
     form.set('return_to', '/opportunities?category=best&q=engineer&page=2');
 
     await expect(recordOpportunityFeedback(form)).rejects.toThrow(
-      '/opportunities?category=best&q=engineer&page=2&feedback=recorded',
+      '/opportunities?q=engineer&category=best&page=2&feedback=recorded',
     );
     expect(eqCalls).toContainEqual({ table: 'job_matches', column: 'user_id', value: USER_ID });
     expect(eqCalls).toContainEqual({ table: 'job_matches', column: 'job_id', value: JOB_ID });
