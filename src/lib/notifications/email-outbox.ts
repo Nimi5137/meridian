@@ -3,7 +3,6 @@ import type {SupabaseClient} from '@supabase/supabase-js';
 import {z} from 'zod';
 import {sendTransactionalEmail,smtpConfigured} from './email-transport';
 
-type OutboxRow={id:string;user_id:string;notification_id:string;recipient_email:string;subject:string;body:string;attempt_count:number};
 export async function processNotificationEmailOutbox(db:SupabaseClient,limit=25):Promise<{claimed:number;sent:number;retrying:number;failed:number;skipped:boolean}> {
   if(!smtpConfigured())return {claimed:0,sent:0,retrying:0,failed:0,skipped:true};
   const lease=randomUUID();
