@@ -9,7 +9,6 @@
  */
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import {adminClient} from '@/lib/supabase/admin';
 
 export type NotificationType = 'match_alert' | 'subscription' | 'security' | 'system' | 'application';
 
