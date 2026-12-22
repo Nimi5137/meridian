@@ -1,6 +1,6 @@
 import {describe,it,expect,vi,beforeEach,afterEach} from 'vitest';
 vi.mock('server-only',()=>({}));
-import {microsoftAuthorizationUrl,exchangeMicrosoftCode,refreshMicrosoftTokens,microsoftAccount,outlookHeaders,microsoftCalendarEvents,sendOutlookMessage,outlookConversation} from '../src/lib/integrations/microsoft';
+import {microsoftAuthorizationUrl,exchangeMicrosoftCode,refreshMicrosoftTokens,microsoftAccount,microsoftCalendarEvents,sendOutlookMessage,outlookConversation} from '../src/lib/integrations/microsoft';
 beforeEach(()=>{process.env.INTEGRATION_ENCRYPTION_KEY=Buffer.alloc(32,7).toString('base64');process.env.MICROSOFT_OAUTH_CLIENT_ID='test-client';process.env.MICROSOFT_OAUTH_CLIENT_SECRET='test-secret';process.env.SUPABASE_SERVICE_ROLE_KEY='test-server';process.env.NEXT_PUBLIC_SUPABASE_URL='https://example.supabase.co';process.env.NEXT_PUBLIC_APP_URL='https://app.example.org';});
 afterEach(()=>vi.restoreAllMocks());
 
