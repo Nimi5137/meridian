@@ -1,370 +1,63 @@
-/**
- * Priority 10 — Notification delivery tests.
- *
- * Covers the notifier's in-app delivery, email opt-in, and the critical fix:
- * email must be sent to the user's actual address, not their UUID. Also
- * verifies that a missing email address skips email without breaking the
- * in-app notification.
- */
-
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-
-vi.mock('server-only', () => ({}));
-
-// Mock nodemailer so email delivery is controllable without a real SMTP server.
-const transport = vi.hoisted(() => ({
-  sendMail: vi.fn(),
-  close: vi.fn(),
-  options: [] as Array<Record<string, unknown>>,
-}));
-vi.mock('nodemailer', () => {
-  const createTransport = (options: Record<string, unknown>) => {
-    transport.options.push(options);
-    return { sendMail: transport.sendMail, close: transport.close };
-  };
-  return {
-    createTransport,
-    default: { createTransport },
-  };
-});
-
-import { notifyUser, getNotificationPreferences } from '../src/lib/notifications/notifier';
-
-const UID = '00000000-0000-4000-8000-000000000333';
-const EMAIL = 'candidate@example.org';
-
-function dbWith(opts: {
-  notifyUserRpc?: (...args: unknown[]) => Promise<{ data: unknown; error: unknown }>;
-  prefs?: Record<string, boolean> | null;
-  notificationInsertResult?: { data: unknown; error: unknown };
-}) {
-  const rpc = vi.fn(async (name: string, args?: Record<string, unknown>) => {
-    if (name === 'notify_user') {
-      return opts.notifyUserRpc
-        ? await opts.notifyUserRpc(args)
-        : { data: 'n1', error: null };
-    }
-    return { data: null, error: null };
-  });
-  const from = vi.fn((table: string) => {
-    if (table === 'notifications') {
-      const builder = {
-        insert: vi.fn().mockReturnThis(),
-        select: vi.fn().mockReturnThis(),
-        maybeSingle: vi.fn().mockResolvedValue(
-          opts.notificationInsertResult ?? { data: { notif_id: 'n1' }, error: null },
-        ),
-      };
-      return builder;
-    }
-
-    const builder = {
-      select: vi.fn().mockReturnThis(),
-      eq: vi.fn().mockReturnThis(),
-      maybeSingle: vi.fn().mockResolvedValue({ data: opts.prefs ?? null, error: null }),
-      single: vi.fn().mockResolvedValue({
-        data: opts.prefs ?? null,
-        error: opts.prefs ? null : { code: 'PGRST116' },
-      }),
-    };
-    return builder;
-  });
-  return { rpc, from } as unknown as import('@supabase/supabase-js').SupabaseClient;
+import {beforeEach,describe,expect,it,vi} from 'vitest';
+vi.mock('server-only',()=>({}));
+const m=vi.hoisted(()=>({adminFrom:vi.fn(),queueInsert:vi.fn(),queueSelect:vi.fn(),queueMaybeSingle:vi.fn()}));
+vi.mock('@/lib/supabase/admin',()=>({adminClient:()=>({from:m.adminFrom})}));
+import {notifyUser,getNotificationPreferences} from '../src/lib/notifications/notifier';
+const UID='00000000-0000-4000-8000-000000000333',EMAIL='candidate@example.org';
+function dbWith(opts:{prefs?:Record<string,boolean>|null;rpcData?:unknown;rpcError?:unknown;insertData?:unknown;insertError?:unknown}={}) {
+ const rpc=vi.fn().mockResolvedValue({data:opts.rpcData===undefined?'notification-1':opts.rpcData,error:opts.rpcError??null});
+ const preferenceBuilder={select:vi.fn().mockReturnThis(),eq:vi.fn().mockReturnThis(),single:vi.fn().mockResolvedValue({data:opts.prefs??null,error:null}),maybeSingle:vi.fn().mockResolvedValue({data:opts.prefs??null,error:null})};
+ const notificationBuilder={insert:vi.fn().mockReturnThis(),select:vi.fn().mockReturnThis(),maybeSingle:vi.fn().mockResolvedValue({data:opts.insertData===undefined?{notif_id:'notification-1'}:opts.insertData,error:opts.insertError??null})};
+ const from=vi.fn((table:string)=>table==='notification_preferences'?preferenceBuilder:notificationBuilder);
+ return {db:{from,rpc} as never,rpc,from,notificationBuilder,preferenceBuilder};
 }
-
-// SMTP env that makes sendEmail attempt delivery.
-const SMTP_ENV = {
-  SMTP_HOST: 'smtp.example.org',
-  SMTP_FROM: 'noreply@meridian.test',
-  SMTP_PORT: '587',
-};
-
-beforeEach(() => {
-  vi.clearAllMocks();
-  transport.options.length = 0;
-  // Configure SMTP so sendEmail attempts delivery.
-  process.env.SMTP_HOST = SMTP_ENV.SMTP_HOST;
-  process.env.SMTP_FROM = SMTP_ENV.SMTP_FROM;
-  process.env.SMTP_PORT = SMTP_ENV.SMTP_PORT;
-  delete process.env.SMTP_USER;
-  delete process.env.SMTP_PASSWORD;
+beforeEach(()=>{
+ vi.clearAllMocks();
+ m.queueInsert.mockReturnThis();m.queueSelect.mockReturnThis();m.queueMaybeSingle.mockResolvedValue({data:{id:'outbox-1'},error:null});
+ m.adminFrom.mockImplementation(()=>({insert:m.queueInsert,select:m.queueSelect,maybeSingle:m.queueMaybeSingle}));
 });
-
-describe('notifier — email recipient (Priority 10)', () => {
-  it('sends email to the provided address, not the user id', async () => {
-    transport.sendMail.mockResolvedValue({ messageId: 'mid' });
-    const db = dbWith({ prefs: { match_alerts: true } });
-    const result = await notifyUser(db, {
-      userId: UID,
-      email: EMAIL,
-      type: 'match_alert',
-      title: 'Match',
-      message: 'Found a match',
-    });
-    expect(result.inApp).toBe(true);
-    expect(result.email).toBe(true);
-    // The recipient must be the email address, never the UUID.
-    expect(transport.sendMail).toHaveBeenCalledTimes(1);
-    const mail = transport.sendMail.mock.calls[0][0];
-    expect(mail.to).toBe(EMAIL);
-    expect(mail.to).not.toBe(UID);
-    expect(transport.options[0]).toMatchObject({
-      host: SMTP_ENV.SMTP_HOST,
-      port: 587,
-      secure: false,
-      connectionTimeout: 10_000,
-      greetingTimeout: 10_000,
-      socketTimeout: 20_000,
-      tls: { minVersion: 'TLSv1.2' },
-    });
-    expect(transport.close).toHaveBeenCalledTimes(1);
-  });
-
-  it('uses the service-role notification insert for background workers', async () => {
-    transport.sendMail.mockResolvedValue({ messageId: 'mid' });
-    const db = dbWith({ prefs: { match_alerts: true } });
-    const result = await notifyUser(db, {
-      userId: UID,
-      email: EMAIL,
-      type: 'match_alert',
-      title: 'Match',
-      message: 'Found a match',
-      dedupKey: 'proactive-match:job-3:profile-1:snapshot-3',
-      respectPreferenceForInApp: true,
-      useServiceRolePersistence: true,
-    });
-
-    expect(result.inApp).toBe(true);
-    expect(result.email).toBe(true);
-    expect(transport.sendMail).toHaveBeenCalledTimes(1);
-    expect(db.from).toHaveBeenCalledWith('notifications');
-    expect(db.rpc).not.toHaveBeenCalled();
-  });
-
-  it('does not send email when a service-role insert hits a deduplication conflict', async () => {
-    const db = dbWith({
-      prefs: { match_alerts: true },
-      notificationInsertResult: { data: null, error: { code: '23505' } },
-    });
-
-    const result = await notifyUser(db, {
-      userId: UID,
-      email: EMAIL,
-      type: 'match_alert',
-      title: 'Match',
-      message: 'Found a match',
-      dedupKey: 'proactive-match:job-4:profile-1:snapshot-4',
-      respectPreferenceForInApp: true,
-      useServiceRolePersistence: true,
-    });
-
-    expect(result.inApp).toBe(false);
-    expect(result.email).toBe(false);
-    expect(transport.sendMail).not.toHaveBeenCalled();
-  });
-
-  it('does not send duplicate email when the notification deduplication key already exists', async () => {
-    const notifyRpc = vi.fn().mockResolvedValue({ data: null, error: null });
-    const db = dbWith({ prefs: { match_alerts: true }, notifyUserRpc: notifyRpc });
-
-    const result = await notifyUser(db, {
-      userId: UID,
-      email: EMAIL,
-      type: 'match_alert',
-      title: 'Match',
-      message: 'Found a match',
-      dedupKey: 'proactive-match:job-1:profile-1:snapshot-1',
-    });
-
-    expect(result.inApp).toBe(false);
-    expect(result.email).toBe(false);
-    expect(notifyRpc).toHaveBeenCalledTimes(1);
-    expect(transport.sendMail).not.toHaveBeenCalled();
-  });
-
-  it('does not send email when notification persistence fails', async () => {
-    const notifyRpc = vi.fn().mockResolvedValue({
-      data: null,
-      error: { message: 'database unavailable' },
-    });
-    const db = dbWith({ prefs: { match_alerts: true }, notifyUserRpc: notifyRpc });
-
-    const result = await notifyUser(db, {
-      userId: UID,
-      email: EMAIL,
-      type: 'match_alert',
-      title: 'Match',
-      message: 'Found a match',
-      dedupKey: 'proactive-match:job-2:profile-1:snapshot-2',
-    });
-
-    expect(result.inApp).toBe(false);
-    expect(result.email).toBe(false);
-    expect(transport.sendMail).not.toHaveBeenCalled();
-  });
-
-  it('uses port 587 when SMTP_PORT is empty', async () => {
-    process.env.SMTP_PORT = '';
-    transport.sendMail.mockResolvedValue({ messageId: 'mid' });
-    const db = dbWith({ prefs: { match_alerts: true } });
-
-    const result = await notifyUser(db, {
-      userId: UID,
-      email: EMAIL,
-      type: 'match_alert',
-      title: 'Match',
-      message: 'Found a match',
-    });
-
-    expect(result.email).toBe(true);
-    expect(transport.options[0]?.port).toBe(587);
-  });
-
-  it('fails closed on partial SMTP authentication or unsafe transport values', async () => {
-    process.env.SMTP_USER = 'smtp-user';
-    process.env.SMTP_PASSWORD = '   ';
-    const db = dbWith({ prefs: { match_alerts: true } });
-    const authResult = await notifyUser(db, {
-      userId: UID,
-      email: EMAIL,
-      type: 'match_alert',
-      title: 'Match',
-      message: 'Found a match',
-    });
-    expect(authResult.email).toBe(false);
-    expect(transport.sendMail).not.toHaveBeenCalled();
-    expect(transport.options).toHaveLength(0);
-
-    process.env.SMTP_USER = '';
-    process.env.SMTP_PASSWORD = '';
-    process.env.SMTP_FROM = 'noreply@example.org' + String.fromCharCode(13, 10) + 'Bcc: attacker@example.org';
-    const senderResult = await notifyUser(db, {
-      userId: UID,
-      email: EMAIL,
-      type: 'match_alert',
-      title: 'Match',
-      message: 'Found a match',
-    });
-    expect(senderResult.email).toBe(false);
-    expect(transport.sendMail).not.toHaveBeenCalled();
-    expect(transport.options).toHaveLength(0);
-
-    process.env.SMTP_FROM = 'noreply@example.org';
-    process.env.SMTP_HOST = 'smtp example.org';
-    const hostResult = await notifyUser(db, {
-      userId: UID,
-      email: EMAIL,
-      type: 'match_alert',
-      title: 'Match',
-      message: 'Found a match',
-    });
-    expect(hostResult.email).toBe(false);
-    expect(transport.sendMail).not.toHaveBeenCalled();
-    expect(transport.options).toHaveLength(0);
-  });
-
-  it('closes the SMTP transport after a failed send', async () => {
-    transport.sendMail.mockRejectedValue(new Error('connection failed'));
-    const db = dbWith({ prefs: { match_alerts: true } });
-
-    const result = await notifyUser(db, {
-      userId: UID,
-      email: EMAIL,
-      type: 'match_alert',
-      title: 'Match',
-      message: 'Found a match',
-    });
-
-    expect(result.email).toBe(false);
-    expect(transport.close).toHaveBeenCalledTimes(1);
-  });
-
-  it('skips email when no address is provided, but still writes in-app', async () => {
-    const db = dbWith({ prefs: { match_alerts: true } });
-    const result = await notifyUser(db, {
-      userId: UID,
-      type: 'match_alert',
-      title: 'Match',
-      message: 'Found a match',
-    });
-    expect(result.inApp).toBe(true);
-    expect(result.email).toBe(false);
-    expect(transport.sendMail).not.toHaveBeenCalled();
-  });
-
-  it('does not send email when the preference is disabled', async () => {
-    transport.sendMail.mockResolvedValue({ messageId: 'mid' });
-    const db = dbWith({ prefs: { match_alerts: false } });
-    const result = await notifyUser(db, {
-      userId: UID,
-      email: EMAIL,
-      type: 'match_alert',
-      title: 'Match',
-      message: 'Found a match',
-    });
-    expect(result.inApp).toBe(true);
-    expect(result.email).toBe(false);
-    expect(transport.sendMail).not.toHaveBeenCalled();
-  });
-
-  it('does not send email when the account has never saved a preference row', async () => {
-    transport.sendMail.mockResolvedValue({ messageId: 'mid' });
-    const db = dbWith({ prefs: null });
-    const result = await notifyUser(db, {
-      userId: UID,
-      email: EMAIL,
-      type: 'match_alert',
-      title: 'Match',
-      message: 'Found a match',
-    });
-    expect(result.inApp).toBe(true);
-    expect(result.email).toBe(false);
-    expect(transport.sendMail).not.toHaveBeenCalled();
-  });
-});
-
-describe('notifier — in-app delivery', () => {
-  it('always writes the in-app row even when email is skipped', async () => {
-    const notifyRpc = vi.fn().mockResolvedValue({ data: 'n1', error: null });
-    const db = dbWith({ notifyUserRpc: notifyRpc, prefs: { match_alerts: false } });
-    const result = await notifyUser(db, {
-      userId: UID,
-      email: EMAIL,
-      type: 'security',
-      title: 'Alert',
-      message: 'Suspicious activity',
-    });
-    expect(result.inApp).toBe(true);
-    expect(notifyRpc).toHaveBeenCalledTimes(1);
-    const args = notifyRpc.mock.calls[0][0];
-    expect(args.p_user_id).toBe(UID);
-    expect(args.p_type).toBe('security');
-  });
-
-  it('rejects unknown notification types without writing', async () => {
-    const db = dbWith({});
-    const result = await notifyUser(db, {
-      userId: UID,
-      email: EMAIL,
-      // type is cast through as to simulate a bad input at the boundary
-      type: 'unknown_type' as never,
-      title: 'X',
-      message: 'Y',
-    });
-    expect(result.inApp).toBe(false);
-    expect(result.email).toBe(false);
-  });
-});
-
-describe('notifier — preferences', () => {
-  it('defaults every email category to disabled when no preference row exists', async () => {
-    const db = dbWith({ prefs: null });
-    const prefs = await getNotificationPreferences(db, UID);
-    expect(prefs).toEqual({
-      match_alerts: false,
-      subscription_reminders: false,
-      security_alerts: false,
-      application_updates: false,
-    });
-  });
+describe('notification email outbox enqueue',()=>{
+ it('queues an email only after a new notification is persisted and the category is opted in',async()=>{
+  const {db,rpc}=dbWith({prefs:{match_alerts:true}});
+  const result=await notifyUser(db,{userId:UID,email:EMAIL,type:'match_alert',title:'New match',message:'A role matches your profile.'});
+  expect(result).toEqual({inApp:true,email:true});
+  expect(rpc).toHaveBeenCalledTimes(1);
+  expect(m.queueInsert).toHaveBeenCalledWith(expect.objectContaining({notification_id:'notification-1',user_id:UID,recipient_email:EMAIL,subject:'New match',body:'A role matches your profile.'}));
+ });
+ it('keeps email disabled for users without an explicit preference row',async()=>{
+  const {db}=dbWith({prefs:null});
+  const result=await notifyUser(db,{userId:UID,email:EMAIL,type:'match_alert',title:'Match',message:'Body'});
+  expect(result).toEqual({inApp:true,email:false});expect(m.queueInsert).not.toHaveBeenCalled();
+ });
+ it('does not enqueue a duplicate or failed notification',async()=>{
+  const duplicate=dbWith({prefs:{match_alerts:true},rpcData:null});
+  expect(await notifyUser(duplicate.db,{userId:UID,email:EMAIL,type:'match_alert',title:'Match',message:'Body'})).toEqual({inApp:false,email:false});
+  expect(m.queueInsert).not.toHaveBeenCalled();
+  const failed=dbWith({prefs:{match_alerts:true},rpcData:null,rpcError:{message:'unavailable'}});
+  expect(await notifyUser(failed.db,{userId:UID,email:EMAIL,type:'match_alert',title:'Match',message:'Body'})).toEqual({inApp:false,email:false});
+  expect(m.queueInsert).not.toHaveBeenCalled();
+ });
+ it('does not enqueue if the outbox insert fails while preserving the in-app notice',async()=>{
+  m.queueMaybeSingle.mockResolvedValue({data:null,error:{message:'outbox unavailable'}});
+  const {db}=dbWith({prefs:{application_updates:true}});
+  expect(await notifyUser(db,{userId:UID,email:EMAIL,type:'application',title:'Update',message:'Body'})).toEqual({inApp:true,email:false});
+ });
+ it('does not queue without a recipient address or when opt-out is explicit',async()=>{
+  const optedOut=dbWith({prefs:{match_alerts:false}});
+  expect(await notifyUser(optedOut.db,{userId:UID,email:EMAIL,type:'match_alert',title:'Match',message:'Body'})).toEqual({inApp:true,email:false});
+  const missing=dbWith({prefs:{match_alerts:true}});
+  expect(await notifyUser(missing.db,{userId:UID,type:'match_alert',title:'Match',message:'Body'})).toEqual({inApp:true,email:false});
+  expect(m.queueInsert).not.toHaveBeenCalled();
+ });
+ it('fails closed on malformed notification types and defaults preferences off',async()=>{
+  const {db}=dbWith({prefs:null});
+  expect(await notifyUser(db,{userId:UID,email:EMAIL,type:'invalid' as never,title:'X',message:'Y'})).toEqual({inApp:false,email:false});
+  expect(await getNotificationPreferences(db,UID)).toEqual({match_alerts:false,subscription_reminders:false,security_alerts:false,application_updates:false});
+ });
+ it('uses the service-role notification insert id as the outbox foreign key',async()=>{
+  const {db,notificationBuilder}=dbWith({prefs:{security_alerts:true}});
+  expect(await notifyUser(db,{userId:UID,email:EMAIL,type:'security',title:'Alert',message:'Body',useServiceRolePersistence:true})).toEqual({inApp:true,email:true});
+  expect(notificationBuilder.insert).toHaveBeenCalledWith(expect.objectContaining({user_id:UID,type:'security'}));
+  expect(m.queueInsert).toHaveBeenCalledWith(expect.objectContaining({notification_id:'notification-1'}));
+ });
 });
