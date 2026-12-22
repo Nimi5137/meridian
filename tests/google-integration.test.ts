@@ -3,7 +3,8 @@ vi.mock('server-only',()=>({}));
 import {seal,unseal,integrationKeyConfigured} from '../src/lib/integrations/crypto';
 import {authorizationUrl,exchangeCode,refreshTokens,googleAccount,gmailHeaders,calendarEvents} from '../src/lib/integrations/google';
 const key=Buffer.alloc(32,7).toString('base64');
-const gmailScope='https://www.googleapis.com/auth/gmail.readonly';\nconst gmailSendScope='https://www.googleapis.com/auth/gmail.send';
+const gmailScope='https://www.googleapis.com/auth/gmail.readonly';
+const gmailSendScope='https://www.googleapis.com/auth/gmail.send';
 beforeEach(()=>{process.env.INTEGRATION_ENCRYPTION_KEY=key;process.env.GOOGLE_OAUTH_CLIENT_ID='test-client';process.env.GOOGLE_OAUTH_CLIENT_SECRET='test-secret';process.env.SUPABASE_SERVICE_ROLE_KEY='test-server';process.env.NEXT_PUBLIC_SUPABASE_URL='https://example.supabase.co';process.env.NEXT_PUBLIC_APP_URL='https://app.example.org';});
 afterEach(()=>vi.restoreAllMocks());
 describe('integration encryption',()=>{
