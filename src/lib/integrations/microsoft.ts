@@ -26,7 +26,7 @@ export async function sendOutlookMessage(
  transport:typeof fetch=fetch,
 ):Promise<{accepted:true}> {
  const to=z.string().email().max(320).parse(input.to.trim());
- const subject=z.string().trim().min(1).max(250).refine(value=>!/[\\r\\n\\x00]/.test(value),'Invalid subject').parse(input.subject);
+ const subject=z.string().trim().min(1).max(250).refine(value=>!/[\r\n\x00]/.test(value),'Invalid subject').parse(input.subject);
  const body=z.string().min(1).max(20000).parse(input.body);
  const response=await transport('https://graph.microsoft.com/v1.0/me/sendMail',{
   method:'POST',headers:{authorization:`Bearer ${token}`,'content-type':'application/json'},
@@ -37,16 +37,16 @@ export async function sendOutlookMessage(
  return {accepted:true};
 }
 function normalizedSubject(value:string):string {
- return value.trim().replace(/^(?:(?:re|fw|fwd)\\s*:\\s*)+/i,'').replace(/\\s+/g,' ').toLowerCase();
+ return value.trim().replace(/^(?:(?:re|fw|fwd)\s*:\s*)+/i,'').replace(/\s+/g,' ').toLowerCase();
 }
 function htmlToPlainText(value:string):string {
- return value.replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script>/gi,' ')
-  .replace(/<style\\b[^>]*>[\\s\\S]*?<\\/style>/gi,' ')
-  .replace(/<\\/(?:p|div|li|br|tr)>/gi,'\\n')
+ return value.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,' ')
+  .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,' ')
+  .replace(/<\/(?:p|div|li|br|tr)>/gi,'\n')
   .replace(/<[^>]{0,1000}>/g,' ')
   .replace(/&nbsp;/gi,' ').replace(/&amp;/gi,'&').replace(/&lt;/gi,'<')
   .replace(/&gt;/gi,'>').replace(/&quot;/gi,'"').replace(/&#39;/gi,"'")
-  .replace(/[ \\t]+/g,' ').replace(/\\n{3,}/g,'\\n\\n').trim().slice(0,8000);
+  .replace(/[ \t]+/g,' ').replace(/\n{3,}/g,'\n\n').trim().slice(0,8000);
 }
 /**
  * Return possible employer replies, not an automatic thread association.
