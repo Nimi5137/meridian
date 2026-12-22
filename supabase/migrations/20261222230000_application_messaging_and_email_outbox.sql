@@ -224,7 +224,7 @@ returns table(notification_id uuid,email_queued boolean)
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $notify$
 declare
   v_notification_id uuid;
   v_email_queued boolean := false;
@@ -232,6 +232,7 @@ declare
   v_opted_in boolean := false;
 begin
   if p_user_id is null or p_type is null or p_title is null or p_message is null
+    or p_type not in ('match_alert','subscription','security','system','application')
     or length(p_title)>200 or length(p_message)>2000
     or (p_dedup_key is not null and length(p_dedup_key)>200) then
     return query select null::uuid,false;
@@ -265,7 +266,7 @@ begin
     v_opted_in := coalesce(v_opted_in,false);
   end if;
 
-  if p_respect_preference_for_in_app
+  if coalesce(p_respect_preference_for_in_app,false)
     and v_preference_key is not null and not v_opted_in then
     return query select null::uuid,false;
     return;
@@ -286,7 +287,7 @@ begin
   if v_preference_key is not null and v_opted_in
     and p_email is not null
     and length(p_email) between 3 and 320
-    and p_email ~* '^[^[:space:]@]+@[^[:space:]@]+\\.[^[:space:]@]+ then
+    and p_email ~* '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$' then
     insert into public.notification_email_outbox(
       notification_id,user_id,recipient_email,subject,body
     ) values (
@@ -298,7 +299,7 @@ begin
 
   return query select v_notification_id,v_email_queued;
 end
-$;
+$notify$;
+
 revoke all on function public.notify_user_with_email_outbox(uuid,text,text,text,text,text,boolean) from public,anon,authenticated;
 grant execute on function public.notify_user_with_email_outbox(uuid,text,text,text,text,text,boolean) to authenticated,service_role;
-
