@@ -7,7 +7,7 @@ export function smtpConfigured(env:Record<string,string|undefined>=process.env):
   const user=env.SMTP_USER?.trim(),pass=env.SMTP_PASSWORD;
   const hostInvalid=/\s/.test(host||'')||Boolean(host&&(host.includes('/')||host.includes('\\')));
   return Boolean(host&&host.length<=253&&!hostInvalid&&from&&from.length<=500&&!/[\r\n]/.test(from)
-    &&/^\\d+$/.test(rawPort)&&Number.isInteger(port)&&port>=1&&port<=65535
+    &&/^\d+$/.test(rawPort)&&Number.isInteger(port)&&port>=1&&port<=65535
     &&Boolean(user)===Boolean(pass?.trim()));
 }
 
