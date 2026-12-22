@@ -103,6 +103,7 @@ export async function streamJobtechSnapshotResponse(
 
   const reader = response.body.getReader();
   const decoder = new TextDecoder('utf-8', { fatal: true });
+  const encoder = new TextEncoder();
   let pending = '';
   let responseBytes = 0;
   let recordsSeen = 0;
@@ -130,7 +131,7 @@ export async function streamJobtechSnapshotResponse(
       line = line.replace(/^\uFEFF/, '');
       firstLine = false;
     }
-    const lineBytes = new TextEncoder().encode(line).byteLength;
+    const lineBytes = encoder.encode(line).byteLength;
     if (lineBytes > maxLineBytes) {
       throw new BlockedSourceError('jobtech_stream', `JobStream snapshot line exceeded the byte limit (${maxLineBytes})`);
     }
@@ -185,7 +186,7 @@ export async function streamJobtechSnapshotResponse(
       while (newline >= 0) {
         const line = pending.slice(0, newline).replace(/\r$/, '');
         pending = pending.slice(newline + 1);
-        if (new TextEncoder().encode(pending).byteLength > maxLineBytes) {
+        if (encoder.encode(pending).byteLength > maxLineBytes) {
           throw new BlockedSourceError('jobtech_stream', `JobStream snapshot line exceeded the byte limit (${maxLineBytes})`);
         }
         await parseLine(line);
