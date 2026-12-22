@@ -2,8 +2,8 @@
  * Meridian notification service.
  *
  * Server-only. Delivers in-app notifications (via the `notify_user` RPC) and
- * optional email (via the durable SMTP outbox). Email is only queued when
- * the user has explicitly enabled that notification category. Templates keep message
+ * optional email (via the durable SMTP outbox). The email result indicates
+ * a successful queue insert, not final SMTP delivery. Templates keep message
  * construction in one place and never include PII beyond what the event
  * itself carries.
  */
