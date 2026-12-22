@@ -22,18 +22,34 @@ export async function outlookHeaders(token:string,transport:typeof fetch=fetch){
 
 export async function sendOutlookMessage(
  token:string,
- input:{to:string;subject:string;body:string},
+ input:{to:string;subject:string;body:string;replyToMessageId?:string},
  transport:typeof fetch=fetch,
 ):Promise<{id:string;conversationId:string}> {
  const to=z.string().email().max(320).parse(input.to.trim());
  const subject=z.string().trim().min(1).max(250).refine(value=>!/[\r\n\x00]/.test(value),'Invalid subject').parse(input.subject);
  const body=z.string().min(1).max(20000).parse(input.body);
  const headers={authorization:`Bearer ${token}`,'content-type':'application/json',Prefer:'IdType="ImmutableId"'};
- const draftResponse=await transport('https://graph.microsoft.com/v1.0/me/messages',{
-  method:'POST',headers,body:JSON.stringify({subject,body:{contentType:'Text',content:body},toRecipients:[{emailAddress:{address:to}}]}),
-  signal:AbortSignal.timeout(15000),redirect:'error',cache:'no-store',
- });
+ const replyTo=input.replyToMessageId?z.string().min(1).max(1000).parse(input.replyToMessageId):undefined;
+ let draftResponse:Response;
+ if(replyTo){
+  draftResponse=await transport(`https://graph.microsoft.com/v1.0/me/messages/${encodeURIComponent(replyTo)}/createReply`,{
+   method:'POST',headers:{authorization:`Bearer ${token}`,Prefer:'IdType="ImmutableId"'},
+   signal:AbortSignal.timeout(15000),redirect:'error',cache:'no-store',
+  });
+ } else {
+  draftResponse=await transport('https://graph.microsoft.com/v1.0/me/messages',{
+   method:'POST',headers,body:JSON.stringify({subject,body:{contentType:'Text',content:body},toRecipients:[{emailAddress:{address:to}}]}),
+   signal:AbortSignal.timeout(15000),redirect:'error',cache:'no-store',
+  });
+ }
  const draft=z.object({id:z.string().min(1).max(1000),conversationId:z.string().max(1000).optional()}).parse(await jsonResponse(draftResponse));
+ if(replyTo){
+  const updated=await transport(`https://graph.microsoft.com/v1.0/me/messages/${encodeURIComponent(draft.id)}`,{
+   method:'PATCH',headers,body:JSON.stringify({body:{contentType:'Text',content:body}}),
+   signal:AbortSignal.timeout(15000),redirect:'error',cache:'no-store',
+  });
+  if(!updated.ok)throw new Error('Microsoft could not update the reply draft');
+ }
  const sent=await transport(`https://graph.microsoft.com/v1.0/me/messages/${encodeURIComponent(draft.id)}/send`,{
   method:'POST',headers:{authorization:`Bearer ${token}`,Prefer:'IdType="ImmutableId"'},
   signal:AbortSignal.timeout(15000),redirect:'error',cache:'no-store',
@@ -47,49 +63,6 @@ export async function sendOutlookMessage(
  } catch { /* Sending is already accepted; caller must preserve unknown conversation state. */ }
  return {id:draft.id,conversationId};
 }
-function normalizedSubject(value:string):string {
- return value.trim().replace(/^(?:(?:re|fw|fwd)\s*:\s*)+/i,'').replace(/\s+/g,' ').toLowerCase();
-}
-function htmlToPlainText(value:string):string {
- return value.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,' ')
-  .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,' ')
-  .replace(/<\/(?:p|div|li|br|tr)>/gi,'\n')
-  .replace(/<[^>]{0,1000}>/g,' ')
-  .replace(/&nbsp;/gi,' ').replace(/&amp;/gi,'&').replace(/&lt;/gi,'<')
-  .replace(/&gt;/gi,'>').replace(/&quot;/gi,'"').replace(/&#39;/gi,"'")
-  .replace(/[ \t]+/g,' ').replace(/\n{3,}/g,'\n\n').trim().slice(0,8000);
-}
-/**
- * Return possible employer replies, not an automatic thread association.
- * A user must choose the correct conversation when multiple matches exist.
- * Only the newest 50 inbox messages are inspected; no attachments are fetched.
- */
-export async function outlookReplyCandidates(
- token:string,
- input:{senderEmail:string;subject:string},
- transport:typeof fetch=fetch,
-):Promise<Array<{id:string;conversationId:string;subject:string;from:string;date:string;text:string}>> {
- const sender=z.string().email().max(320).parse(input.senderEmail.trim()).toLowerCase();
- const subject=normalizedSubject(z.string().min(1).max(250).parse(input.subject));
- const u=new URL('https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages');
- u.search=new URLSearchParams({'$select':'id,conversationId,subject,from,receivedDateTime,body','$top':'50','$orderby':'receivedDateTime desc'}).toString();
- const data=z.object({value:z.array(z.object({
-  id:z.string().min(1).max(1000),conversationId:z.string().max(1000).optional(),
-  subject:z.string().max(1000).nullable().optional(),
-  from:z.object({emailAddress:z.object({address:z.string().max(320).optional()}).optional()}).nullable().optional(),
-  receivedDateTime:z.string().max(100).optional(),
-  body:z.object({contentType:z.enum(['text','html']).optional(),content:z.string().max(200000).optional()}).optional(),
- }).passthrough()).max(50)}).parse(await graphGet(u.toString(),token,transport));
- return data.value.filter(message=>
-   (message.from?.emailAddress?.address||'').toLowerCase()===sender
-   && normalizedSubject(message.subject||'')===subject
- ).slice(0,20).map(message=>({
-  id:message.id,conversationId:message.conversationId||'',subject:message.subject||'',
-  from:message.from?.emailAddress?.address||'',date:message.receivedDateTime||'',
-  text:message.body?.contentType==='html'?htmlToPlainText(message.body.content||''):(message.body?.content||'').slice(0,8000),
- }));
-}
-
 export async function outlookConversation(
  token:string,
  conversationId:string,
