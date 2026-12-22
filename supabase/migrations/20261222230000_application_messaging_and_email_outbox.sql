@@ -227,6 +227,7 @@ set search_path = ''
 as $notify$
 declare
   v_notification_id uuid;
+  v_existing_notification_id uuid;
   v_email_queued boolean := false;
   v_preference_key text;
   v_opted_in boolean := false;
@@ -278,8 +279,16 @@ begin
   do nothing
   returning notif_id into v_notification_id;
 
-  -- Duplicate events return no new notification and never enqueue a second email.
-  if v_notification_id is null then
+  -- A duplicate does not create another in-app notice. It may still complete
+  -- a previously skipped email enqueue if the owner address/preference became
+  -- available after the original event. The unique notification_id prevents
+  -- duplicate outbox rows and SMTP delivery is still at-least-once.
+  if v_notification_id is null and p_dedup_key is not null then
+    select n.notif_id into v_existing_notification_id
+    from public.notifications n
+    where n.user_id=p_user_id and n.dedup_key=p_dedup_key;
+  end if;
+  if v_notification_id is null and v_existing_notification_id is null then
     return query select null::uuid,false;
     return;
   end if;
@@ -291,7 +300,7 @@ begin
     insert into public.notification_email_outbox(
       notification_id,user_id,recipient_email,subject,body
     ) values (
-      v_notification_id,p_user_id,p_email,p_title,p_message
+      coalesce(v_notification_id,v_existing_notification_id),p_user_id,p_email,p_title,p_message
     )
     on conflict(notification_id) do nothing;
     v_email_queued := found;
