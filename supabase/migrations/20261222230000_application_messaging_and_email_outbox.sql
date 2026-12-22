@@ -206,3 +206,99 @@ create policy application_email_messages_owner_read
 revoke all on public.application_email_threads,public.application_email_messages from anon,authenticated;
 grant select on public.application_email_threads,public.application_email_messages to authenticated;
 grant select,insert,update,delete on public.application_email_threads,public.application_email_messages to service_role;
+
+-- Persist the in-app notice and its opted-in email outbox row atomically.
+-- Authenticated callers may notify only themselves; the scheduled service
+-- worker may notify any user. The email preference is read inside this
+-- transaction so a concurrent preference change cannot be bypassed.
+create or replace function public.notify_user_with_email_outbox(
+  p_user_id uuid,
+  p_type text,
+  p_title text,
+  p_message text,
+  p_dedup_key text,
+  p_email text,
+  p_respect_preference_for_in_app boolean
+)
+returns table(notification_id uuid,email_queued boolean)
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_notification_id uuid;
+  v_email_queued boolean := false;
+  v_preference_key text;
+  v_opted_in boolean := false;
+begin
+  if p_user_id is null or p_type is null or p_title is null or p_message is null
+    or length(p_title)>200 or length(p_message)>2000
+    or (p_dedup_key is not null and length(p_dedup_key)>200) then
+    return query select null::uuid,false;
+    return;
+  end if;
+
+  if coalesce(auth.role(),'') <> 'service_role'
+    and auth.uid() is distinct from p_user_id then
+    return query select null::uuid,false;
+    return;
+  end if;
+
+  v_preference_key := case p_type
+    when 'match_alert' then 'match_alerts'
+    when 'subscription' then 'subscription_reminders'
+    when 'security' then 'security_alerts'
+    when 'application' then 'application_updates'
+    else null
+  end;
+
+  if v_preference_key is not null then
+    select case v_preference_key
+      when 'match_alerts' then p.match_alerts
+      when 'subscription_reminders' then p.subscription_reminders
+      when 'security_alerts' then p.security_alerts
+      when 'application_updates' then p.application_updates
+      else false
+    end into v_opted_in
+    from public.notification_preferences p
+    where p.user_id=p_user_id;
+    v_opted_in := coalesce(v_opted_in,false);
+  end if;
+
+  if p_respect_preference_for_in_app
+    and v_preference_key is not null and not v_opted_in then
+    return query select null::uuid,false;
+    return;
+  end if;
+
+  insert into public.notifications(user_id,type,title,message,dedup_key)
+  values(p_user_id,p_type,p_title,p_message,p_dedup_key)
+  on conflict(user_id,dedup_key) where dedup_key is not null
+  do nothing
+  returning notif_id into v_notification_id;
+
+  -- Duplicate events return no new notification and never enqueue a second email.
+  if v_notification_id is null then
+    return query select null::uuid,false;
+    return;
+  end if;
+
+  if v_preference_key is not null and v_opted_in
+    and p_email is not null
+    and length(p_email) between 3 and 320
+    and p_email ~* '^[^[:space:]@]+@[^[:space:]@]+\\.[^[:space:]@]+ then
+    insert into public.notification_email_outbox(
+      notification_id,user_id,recipient_email,subject,body
+    ) values (
+      v_notification_id,p_user_id,p_email,p_title,p_message
+    )
+    on conflict(notification_id) do nothing;
+    v_email_queued := found;
+  end if;
+
+  return query select v_notification_id,v_email_queued;
+end
+$;
+revoke all on function public.notify_user_with_email_outbox(uuid,text,text,text,text,text,boolean) from public,anon,authenticated;
+grant execute on function public.notify_user_with_email_outbox(uuid,text,text,text,text,text,boolean) to authenticated,service_role;
+
