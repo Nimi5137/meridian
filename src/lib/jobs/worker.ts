@@ -212,14 +212,16 @@ export interface Mission12WorkerResult {
  * The source field must match the board's source; source_id must be the
  * board-prefixed job identifier.
  */
-function toFlatJob(record: JobRecord, source: string): Record<string, unknown> {
+function toFlatJob(record: JobRecord, source: string, board: string): Record<string, unknown> {
   const discovered = record.first_discovered_at;
   // When a canonical job has been merged from multiple sources, the record's
   // `source_job_id` is the canonical source's job id. The RPC upserts on
   // (source, source_id), so we must use the CURRENT source's job id from the
   // provenance links — otherwise a cross-source merge would create a new row
   // with a mismatched key instead of updating the existing canonical row.
-  const currentLink = record.provenance.find((l) => l.source_id === source);
+  const currentLink = record.provenance.find((l) =>
+    l.source_id === source && l.source_job_id.startsWith(`${board}:`),
+  );
   const currentSourceJobId = currentLink?.source_job_id ?? record.source_job_id;
   return {
     source,
@@ -479,7 +481,7 @@ export async function runMission12Ingestion(
       let committed = 0;
       for (let offset = 0; offset < records.length; offset += COMMIT_BATCH) {
         const batch = records.slice(offset, offset + COMMIT_BATCH);
-        const flatJobs = batch.map((record) => toFlatJob(record, task.source));
+        const flatJobs = batch.map((record) => toFlatJob(record, task.source, task.board));
         const commit = await db.rpc('commit_ingestion_batch', {
           p_id: task.task_id,
           p_token: task.token,
