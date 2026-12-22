@@ -1,4 +1,3 @@
-import 'server-only';
 import {createCipheriv,createDecipheriv,randomBytes} from 'node:crypto';
 function key():Buffer {const raw=process.env.INTEGRATION_ENCRYPTION_KEY;if(!raw||!/^[A-Za-z0-9+/]{43}=$/.test(raw))throw new Error('Integration encryption key is not configured');const bytes=Buffer.from(raw,'base64');if(bytes.length!==32||bytes.toString('base64')!==raw)throw new Error('Integration encryption key is invalid');return bytes;}
 export function integrationKeyConfigured():boolean {try{key();return true;}catch{return false;}}
