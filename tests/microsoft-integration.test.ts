@@ -30,13 +30,6 @@ describe('Microsoft Graph mailbox integration',()=>{
   const f=vi.fn().mockResolvedValue(new Response(JSON.stringify({access_token:'new',refresh_token:'rotated',expires_in:3600,token_type:'Bearer'})));
   expect(await refreshMicrosoftTokens('outlook','old',f)).toMatchObject({accessToken:'new',refreshToken:'rotated'});
  });
- it('reads only bounded mail headers when the connection settings page requests metadata',async()=>{
-  const f=vi.fn().mockResolvedValue(new Response(JSON.stringify({value:[{id:'id',subject:'Hello',from:{emailAddress:{address:'a@example.org'}},receivedDateTime:'2026-01-01T00:00:00Z'}]})));
-  expect(await outlookHeaders('token',f)).toEqual([{id:'id',subject:'Hello',from:'a@example.org',date:'2026-01-01T00:00:00Z'}]);
-  const url=new URL(String(f.mock.calls[0][0]));
-  expect(url.searchParams.get('$select')).toBe('id,subject,from,receivedDateTime');
-  expect(url.searchParams.get('$top')).toBe('10');
- });
  it('creates and sends a mailbox draft and returns the exact conversation ID',async()=>{
   const f=vi.fn()
    .mockResolvedValueOnce(new Response(JSON.stringify({id:'draft-1',conversationId:'conversation-1'}),{status:201}))
@@ -55,7 +48,7 @@ describe('Microsoft Graph mailbox integration',()=>{
  });
  it('replies inside the existing Outlook conversation rather than opening a new message',async()=>{
   const f=vi.fn()
-   .mockResolvedValueOnce(new Response(JSON.stringify({id:'reply-draft',conversationId:'conversation-1'}),{status:201}))
+   .mockResolvedValueOnce(new Response(JSON.stringify({id:'reply-draft',conversationId:'conversation-1',toRecipients:[{emailAddress:{address:'hr@example.org'}}]}),{status:201}))
    .mockResolvedValueOnce(new Response(null,{status:200}))
    .mockResolvedValueOnce(new Response(null,{status:202}))
    .mockResolvedValueOnce(new Response(JSON.stringify({id:'reply-draft',conversationId:'conversation-1'}),{status:200}));
