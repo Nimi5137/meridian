@@ -47,6 +47,10 @@ security definer
 set search_path = ''
 as $$
 begin
+  update public.notification_email_outbox o
+  set status='failed',lease_token=null,lease_until=null,last_error_code='worker_lease_exhausted',updated_at=clock_timestamp()
+  where o.status='processing' and o.lease_until<clock_timestamp() and o.attempt_count>=8;
+
   if p_lease is null or p_limit is null or p_limit < 1 or p_limit > 100
      or p_lease_seconds is null or p_lease_seconds < 15 or p_lease_seconds > 600 then
     return;
