@@ -16,6 +16,7 @@ import {runAiTask,AiSpendCapError} from '@/lib/ai/task-runner';
 import {createDocumentVersion,loadProfileEvidence,parseDocumentClaims,validateUserAttestedClaims,EMPTY_CLAIMS,type DocumentClaims} from '@/lib/applications/documents';
 import {wrapAsData} from '@/lib/security/prompt-injection';
 import { applyProfileFieldProvenance, confirmedProfileFacts } from '@/lib/profile/provenance';
+import { log } from '@/lib/logging';
 const value = (f:FormData,k:string) => String(f.get(k) || '').trim();
 export async function authAction(form:FormData) {
  const mode=value(form,'mode'),email=value(form,'email');
@@ -43,7 +44,7 @@ export async function saveProfile(previous:ProfileFormState,form:FormData):Promi
  if(data.outcome!=='saved'||typeof data.version!=='string')return fail('Could not save the profile. Your edits remain in the form.');
  revalidatePath('/profile');return {kind:'saved',message:'Your profile has been saved.',version:data.version};
 }
-export async function saveJob(form:FormData) { const {db,user}=await requireUser(); const id=z.string().uuid().safeParse(value(form,'job_id')); if(!id.success) redirect('/jobs?error=Invalid%20job'); const {error}=await db.from('applications').insert({user_id:user.id,job_id:id.data}); if(error && error.code !== '23505') redirect('/jobs?error=Could%20not%20save%20job'); revalidatePath('/applications'); redirect('/applications'); }
+export async function saveJob(form:FormData) { const {db,user}=await requireUser(); const id=z.string().uuid().safeParse(value(form,'job_id')); if(!id.success) redirect('/jobs?error=Invalid%20job'); const {error}=await db.from('applications').insert({user_id:user.id,job_id:id.data}); if(error && error.code !== '23505') redirect('/jobs?error=Could%20not%20save%20job'); if(!error) await log.info(db,'activation.application','application_saved',{source:'opportunity'}); revalidatePath('/applications'); redirect('/applications'); }
 export async function updateApplication(form:FormData) {
  const {db}=await requireUser();
  const id=z.string().uuid().safeParse(value(form,'id'));
@@ -56,6 +57,7 @@ export async function updateApplication(form:FormData) {
  if(error || data==='invalid' || data==='not_found' || data==='invalid_transition') {
   redirect('/applications?error=That%20application%20status%20change%20is%20not%20allowed.%20Review%20the%20application%20workflow');
  }
+ await log.info(db,'activation.application','application_status_changed',{status:status.data});
  revalidatePath('/applications');
  redirect('/applications?saved=1');
 }
@@ -108,6 +110,7 @@ export async function generateDocument(form:FormData) {
   redirect(`${back}?error=Profile%20evidence%20could%20not%20be%20validated.%20Review%20your%20career%20entries%20and%20try%20again`);
  }
  let result; try { result=await createDocumentVersion(db,{userId:user.id,applicationId:id.data,kind:kind.data,content:outcome.text,claims,provider:outcome.provider,model:outcome.model}); } catch { redirect(`${back}?error=Could%20not%20save%20the%20generated%20document`); }
+ await log.info(db,'activation.application','application_document_generated',{kind:kind.data,content_characters:outcome.text.length});
  revalidatePath(back); redirect(`${back}?saved=1&v=${result.version}&doc=${result.documentId}`);
 }
 export async function saveDocumentVersion(form:FormData) {
@@ -131,6 +134,7 @@ export async function saveDocumentVersion(form:FormData) {
    provider:'manual',model:'manual',
   });
  } catch { redirect(`${back}?error=Could%20not%20save%20document`); }
+ await log.info(db,'activation.application','application_document_saved',{kind:kind.data,content_characters:content.length,attested_claims:attestedClaims.length});
  revalidatePath(back);
  redirect(`${back}?saved=1&v=${result.version}&doc=${result.documentId}`);
 }
@@ -140,5 +144,5 @@ export async function uploadOriginal(form:FormData) {
  if(!((ext==='pdf'&&pdf)||(ext==='docx'&&docx))) redirect('/profile?error=File%20contents%20do%20not%20match%20a%20PDF%20or%20DOCX');
  const scan=await scanCv(bytes);if(scan==='infected')redirect('/profile?error=The%20file%20was%20rejected%20by%20the%20malware%20scanner');if(scan!=='clean')redirect('/profile?error=Document%20scanning%20is%20unavailable.%20Upload%20is%20disabled');
  const mime=pdf?'application/pdf':'application/vnd.openxmlformats-officedocument.wordprocessingml.document'; const path=`${user.id}/${crypto.randomUUID()}.${ext}`; const storage=adminClient().storage; const {error}=await storage.from('career-documents').upload(path,bytes,{contentType:mime,upsert:false}); if(error) redirect('/profile?error=Upload%20failed');
- const filename=file.name.replace(/[\x00-\x1f\x7f/\\]/g,'_').slice(0,200); const {error:recordError}=await db.from('original_cvs').insert({user_id:user.id,storage_path:path,filename,size_bytes:file.size}); if(recordError) {await storage.from('career-documents').remove([path]); redirect('/profile?error=Could%20not%20save%20the%20upload%20record');} revalidatePath('/profile'); redirect('/profile?uploaded=1');
+ const filename=file.name.replace(/[\x00-\x1f\x7f/\\]/g,'_').slice(0,200); const {error:recordError}=await db.from('original_cvs').insert({user_id:user.id,storage_path:path,filename,size_bytes:file.size}); if(recordError) {await storage.from('career-documents').remove([path]); redirect('/profile?error=Could%20not%20save%20the%20upload%20record');} await log.info(db,'activation.cv','original_cv_uploaded',{file_type:pdf?'pdf':'docx',size_bytes:file.size}); revalidatePath('/profile'); redirect('/profile?uploaded=1');
 }
