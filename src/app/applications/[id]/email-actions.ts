@@ -36,16 +36,26 @@ function bodyHash(body:string):string {
 export async function sendApplicationEmail(_previous:EmailActionState,form:FormData):Promise<EmailActionState> {
   const {db,user}=await requireUser();
   const appId=uuid.safeParse(form.get('application_id'));
+  const requestId=uuid.safeParse(form.get('request_id'));
   const provider=providerSchema.safeParse(form.get('provider'));
   const threadIdRaw=form.get('thread_id');
   const threadId=threadIdRaw?uuid.safeParse(threadIdRaw):null;
   const to=emailSchema.safeParse(form.get('to'));
   const subject=z.string().trim().min(1).max(250).refine(v=>!/[\r\n\x00]/.test(v)).safeParse(form.get('subject'));
   const body=z.string().trim().min(1).max(20000).safeParse(form.get('body'));
-  if(!appId.success||!provider.success||!to.success||!subject.success||!body.success
+  if(!appId.success||!requestId.success||!provider.success||!to.success||!subject.success||!body.success
     ||(threadIdRaw&&!threadId?.success)||form.get('approved')!=='yes') {
     return initialError('Check the recipient, subject and message, then explicitly approve the exact text before sending.');
   }
+  const priorRequest=await db.from('application_email_messages').select('id,status')
+    .eq('user_id',user.id).eq('client_request_id',requestId.data).maybeSingle();
+  if(priorRequest.error)return initialError('Could not verify the sending request. Nothing was sent.');
+  if(priorRequest.data)return {
+    kind:priorRequest.data.status==='sent'?'success':'unknown',
+    message:priorRequest.data.status==='sent'
+      ?'This exact send request was already recorded. Meridian did not send it again.'
+      :'This exact send request was already attempted. Check your Sent folder before taking any further action.',
+  };
   const application=await db.from('applications')
     .select('id,jobs(title,company)')
     .eq('id',appId.data).eq('user_id',user.id).maybeSingle();
@@ -99,9 +109,12 @@ export async function sendApplicationEmail(_previous:EmailActionState,form:FormD
   const createdMessage=await admin.from('application_email_messages').insert({
     thread_id:thread.id,user_id:user.id,provider:kind,direction:'outbound',status:'sending',
     from_email:from.data,to_email:to.data,subject:threadId?.success?thread.subject:subject.data,
-    body_text:body.data,approved_at:new Date().toISOString(),approved_body_sha256:bodyHash(body.data),
+    body_text:body.data,client_request_id:requestId.data,approved_at:new Date().toISOString(),approved_body_sha256:bodyHash(body.data),
   }).select('id').single();
-  if(createdMessage.error||!createdMessage.data)return initialError('Could not record the approved message. Nothing was sent.');
+  if(createdMessage.error||!createdMessage.data){
+    if(!threadId?.success)await admin.from('application_email_threads').delete().eq('id',thread.id).eq('user_id',user.id);
+    return initialError('Could not record the approved message. Nothing was sent.');
+  }
 
   try {
     let providerMessageId='',providerThreadId:string|null=null,providerConversationId:string|null=null;
