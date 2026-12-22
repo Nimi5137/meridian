@@ -5,10 +5,12 @@ import {requireUser} from '@/lib/auth';
 import {Shell} from '@/components/Shell';
 import {CoachForm} from './CoachForm';
 import {PreparationNotes} from './PreparationNotes';
+import {interviewCoachEnabledFor} from '@/lib/features/interview-coach';
 
 export default async function InterviewPreparation({params}:{params:Promise<{id:string}>}) {
  const {id}=await params;if(!z.string().uuid().safeParse(id).success)notFound();
  const {db,user}=await requireUser();
+ if(!interviewCoachEnabledFor(user.id))notFound();
  const application=await db.from('applications').select('id,jobs(title,company)').eq('id',id).eq('user_id',user.id).maybeSingle();
  if(application.error)return <Shell active="/applications" email={user.email||''}><div className="alert error">Could not load this application. Please try again.</div><Link href="/applications">Back to applications</Link></Shell>;
  if(!application.data)notFound();
