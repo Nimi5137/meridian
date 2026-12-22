@@ -177,9 +177,10 @@ export async function processSourceRemovals(
     }
     removed.add(key);
     const remainingActiveLinks = record.provenance.filter((link) => sourceLinkIsActive(link, removed));
+    const updatedSourceMeta = mergeSourceMetadata(record.source_meta, null, removed);
     let updated: JobRecord = {
       ...record,
-      source_meta: mergeSourceMetadata(record.source_meta, null, removed),
+      source_meta: updatedSourceMeta,
     };
 
     if (remainingActiveLinks.length === 0) {
@@ -203,7 +204,7 @@ export async function processSourceRemovals(
         now: ctx.now,
         evidence: `JobTech JobStream explicitly removed ad ${id}`,
       });
-      updated = { ...updated, ...result.state };
+      updated = { ...updated, ...result.state, source_meta: updatedSourceMeta };
       summary.closed += 1;
     } else {
       // Another active source representation still confirms this canonical
