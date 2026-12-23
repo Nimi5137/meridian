@@ -240,10 +240,18 @@ begin
     return;
   end if;
 
-  if coalesce(auth.role(),'') <> 'service_role'
-    and auth.uid() is distinct from p_user_id then
-    return query select null::uuid,false;
-    return;
+  if coalesce(auth.role(),'') <> 'service_role' then
+    if auth.uid() is distinct from p_user_id then
+      return query select null::uuid,false;
+      return;
+    end if;
+    -- Authenticated callers can queue notification email only to the
+    -- verified address on their own access token. Background service-role
+    -- events resolve the account owner's email server-side.
+    if p_email is not null
+      and lower(trim(p_email)) <> lower(coalesce(auth.jwt()->>'email','')) then
+      p_email := null;
+    end if;
   end if;
 
   v_preference_key := case p_type
