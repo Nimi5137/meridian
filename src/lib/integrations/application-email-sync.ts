@@ -163,7 +163,7 @@ export async function syncApplicationEmailThreads(db:SupabaseClient,limit=30):Pr
     if(!userEmailKnown) {
      const account=await db.auth.admin.getUserById(thread.user_id);
      if(account.error)throw new Error('Could not resolve application owner email');
-     userEmail=account.data.user?.email||null;
+     userEmail=account.data.user?.email_confirmed_at?account.data.user.email||null:null;
      userEmails.set(thread.user_id,userEmail);
      userEmailKnown=true;
     }
