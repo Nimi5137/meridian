@@ -31,7 +31,7 @@ export async function findOutlookSentMessage(
  if(!Number.isFinite(since.getTime()))throw new Error('Invalid Outlook send timestamp');
  const u=new URL('https://graph.microsoft.com/v1.0/me/mailFolders/sentItems/messages');
  u.search=new URLSearchParams({
-  '$filter':\`sentDateTime ge \${since.toISOString()}\`,
+  '$filter':'sentDateTime ge '+since.toISOString(),
   '$select':'id,conversationId,subject,toRecipients,internetMessageHeaders,sentDateTime',
   '$top':'30','$orderby':'sentDateTime desc',
  }).toString();
@@ -42,7 +42,7 @@ export async function findOutlookSentMessage(
   toRecipients:z.array(z.object({emailAddress:z.object({address:z.string().max(320).optional()}).optional()})).max(50).optional(),
   internetMessageHeaders:z.array(z.object({name:z.string().max(200),value:z.string().max(4000)})).max(500).optional(),
  }).passthrough()).max(30)}).parse(await jsonResponse(await transport(u.toString(),{
-  headers:{authorization:\`Bearer \${token}\`,Prefer:'IdType="ImmutableId"'},
+  headers:{authorization:'Bearer '+token,Prefer:'IdType="ImmutableId"'},
   signal:AbortSignal.timeout(15000),redirect:'error',cache:'no-store',
  })));
  const match=data.value.find(message=>
@@ -63,12 +63,12 @@ export async function sendOutlookMessage(
  const to=z.string().email().max(320).parse(input.to.trim());
  const subject=z.string().trim().min(1).max(250).refine(value=>!/[\r\n\x00]/.test(value),'Invalid subject').parse(input.subject);
  const body=z.string().min(1).max(20000).parse(input.body);
- const headers={authorization:\`Bearer \${token}\`,'content-type':'application/json',Prefer:'IdType="ImmutableId"'};
+ const headers={authorization:'Bearer '+token,'content-type':'application/json',Prefer:'IdType="ImmutableId"'};
  const replyTo=input.replyToMessageId?z.string().min(1).max(1000).parse(input.replyToMessageId):undefined;
  if(replyTo){
   // The Graph reply action sends in one operation and requires Mail.Send,
   // unlike createReply + PATCH, which requires the broader Mail.ReadWrite.
-  const sent=await transport(\`https://graph.microsoft.com/v1.0/me/messages/\${encodeURIComponent(replyTo)}/reply\`,{
+  const sent=await transport('https://graph.microsoft.com/v1.0/me/messages/'+encodeURIComponent(replyTo)+'/reply',{
    method:'POST',headers,body:JSON.stringify({message:{
     body:{contentType:'Text',content:body},
     toRecipients:[{emailAddress:{address:to}}],
