@@ -10,6 +10,7 @@ describe('Microsoft Graph mailbox integration',()=>{
   expect(outlook.origin).toBe('https://login.microsoftonline.com');
   expect(outlook.searchParams.get('scope')).toContain('Mail.Read');
   expect(outlook.searchParams.get('scope')).toContain('Mail.Send');
+  expect(outlook.searchParams.get('scope')).not.toContain('Mail.ReadWrite');
   expect(outlook.searchParams.get('scope')).not.toContain('Calendars.ReadBasic');
   expect(outlook.searchParams.get('scope')).toContain('offline_access');
   expect(outlook.searchParams.get('code_challenge_method')).toBe('S256');
