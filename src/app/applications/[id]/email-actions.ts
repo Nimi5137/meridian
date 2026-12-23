@@ -8,7 +8,7 @@ import {adminClient} from '@/lib/supabase/admin';
 import {googleAccessToken} from '@/lib/integrations/google-store';
 import {microsoftAccessToken} from '@/lib/integrations/microsoft-store';
 import {sendGmailMessage,gmailThread} from '@/lib/integrations/google';
-import {sendOutlookMessage,outlookConversation,outlookMessageConversationId} from '@/lib/integrations/microsoft';
+import {sendOutlookMessage,findOutlookSentMessage,outlookConversation,outlookMessageConversationId} from '@/lib/integrations/microsoft';
 
 export type EmailActionState={kind:'idle'|'error'|'success'|'unknown';message:string};
 const initialError=(message:string):EmailActionState=>({kind:'error',message});
@@ -97,6 +97,7 @@ export async function sendApplicationEmail(_previous:EmailActionState,form:FormD
     if(latest.error)return initialError('Could not load the latest conversation message.');
     const reply=latest.data?.find(message=>message.direction==='inbound'&&message.provider_message_id);
     if(kind==='outlook') {
+      if(!thread.provider_conversation_id)return initialError('Refresh the conversation first so Meridian can link this Outlook thread.');
       if(!reply?.provider_message_id)return initialError('Refresh the conversation first so Meridian can reply to the latest employer message.');
       replyToMessageId=reply.provider_message_id;
     } else {
@@ -127,14 +128,14 @@ export async function sendApplicationEmail(_previous:EmailActionState,form:FormD
       providerMessageId=result.id;providerThreadId=result.threadId;
     } else {
       const result=await sendOutlookMessage(await microsoftAccessToken(user.id,'outlook'),{
-        to:to.data,subject:threadId?.success?thread.subject:subject.data,body:body.data,
+        to:to.data,subject:threadId?.success?thread.subject:subject.data,body:body.data,requestId:requestId.data,
         ...(replyToMessageId?{replyToMessageId}:{}),
       });
       providerMessageId=result.id;providerConversationId=result.conversationId||null;
     }
     const now=new Date().toISOString();
     const [savedMessage,savedThread]=await Promise.all([
-      admin.from('application_email_messages').update({status:'sent',provider_message_id:providerMessageId,sent_at:now})
+      admin.from('application_email_messages').update({status:'sent',...(providerMessageId?{provider_message_id:providerMessageId}:{}),sent_at:now})
         .eq('id',createdMessage.data.id).eq('user_id',user.id),
       admin.from('application_email_threads').update({
         ...(providerThreadId?{provider_thread_id:providerThreadId}:{}),
@@ -181,11 +182,22 @@ export async function refreshApplicationEmailThread(_previous:EmailActionState,f
       const token=await microsoftAccessToken(user.id,'outlook');
       let conversationId=thread.provider_conversation_id;
       if(!conversationId) {
-        const lastSent=await db.from('application_email_messages').select('provider_message_id')
+        const lastSent=await db.from('application_email_messages')
+          .select('id,provider_message_id,client_request_id,created_at,to_email,subject')
           .eq('thread_id',thread.id).eq('user_id',user.id).eq('direction','outbound')
-          .not('provider_message_id','is',null).order('created_at',{ascending:false}).limit(1).maybeSingle();
-        if(lastSent.error||!lastSent.data?.provider_message_id)return initialError('The mailbox has not returned an Outlook conversation ID yet.');
-        conversationId=await outlookMessageConversationId(token,lastSent.data.provider_message_id);
+          .order('created_at',{ascending:false}).limit(1).maybeSingle();
+        if(lastSent.error||!lastSent.data)return initialError('The mailbox has not returned an Outlook conversation ID yet.');
+        if(lastSent.data.provider_message_id) {
+          conversationId=await outlookMessageConversationId(token,lastSent.data.provider_message_id);
+        } else {
+          const sentAfter=new Date(new Date(lastSent.data.created_at).getTime()-120000).toISOString();
+          const recovered=await findOutlookSentMessage(token,lastSent.data.client_request_id,sentAfter,lastSent.data.to_email,lastSent.data.subject);
+          if(!recovered?.id||!recovered.conversationId)return initialError('The Outlook send was accepted, but its Sent Items record is not available yet. Refresh again later.');
+          conversationId=recovered.conversationId;
+          const savedId=await adminClient().from('application_email_messages')
+            .update({provider_message_id:recovered.id}).eq('id',lastSent.data.id).eq('user_id',user.id);
+          if(savedId.error)return initialError('Could not save the Outlook message reference. Refresh again later.');
+        }
         const saved=await adminClient().from('application_email_threads').update({provider_conversation_id:conversationId,updated_at:new Date().toISOString()})
           .eq('id',thread.id).eq('user_id',user.id);
         if(saved.error)return initialError('Could not save the Outlook conversation reference.');
