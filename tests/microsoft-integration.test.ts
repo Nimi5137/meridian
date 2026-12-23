@@ -30,34 +30,40 @@ describe('Microsoft Graph mailbox integration',()=>{
   const f=vi.fn().mockResolvedValue(new Response(JSON.stringify({access_token:'new',refresh_token:'rotated',expires_in:3600,token_type:'Bearer'})));
   expect(await refreshMicrosoftTokens('outlook','old',f)).toMatchObject({accessToken:'new',refreshToken:'rotated'});
  });
- it('creates and sends a mailbox draft and returns the exact conversation ID',async()=>{
+ it('sends an Outlook message through Mail.Send and correlates the saved Sent Items record',async()=>{
+  const requestId='00000000-0000-4000-8000-000000000221';
   const f=vi.fn()
-   .mockResolvedValueOnce(new Response(JSON.stringify({id:'draft-1',conversationId:'conversation-1'}),{status:201}))
    .mockResolvedValueOnce(new Response(null,{status:202}))
-   .mockResolvedValueOnce(new Response(JSON.stringify({id:'draft-1',conversationId:'conversation-1'}),{status:200}));
-  expect(await sendOutlookMessage('token',{to:'hr@example.org',subject:'Interview',body:'Thank you.'},f))
-   .toEqual({id:'draft-1',conversationId:'conversation-1'});
-  expect(String(f.mock.calls[0][0])).toContain('/me/messages');
+   .mockResolvedValueOnce(new Response(JSON.stringify({value:[{
+    id:'sent-1',conversationId:'conversation-1',subject:'Interview',
+    toRecipients:[{emailAddress:{address:'hr@example.org'}}],
+    internetMessageHeaders:[{name:'x-meridian-client-request-id',value:requestId}],
+   }]}),{status:200}));
+  expect(await sendOutlookMessage('token',{to:'hr@example.org',subject:'Interview',body:'Thank you.',requestId},f))
+   .toEqual({id:'sent-1',conversationId:'conversation-1'});
+  expect(String(f.mock.calls[0][0])).toContain('/me/sendMail');
   expect(f.mock.calls[0][1]).toMatchObject({method:'POST',redirect:'error'});
   expect(JSON.parse(String(f.mock.calls[0][1].body))).toMatchObject({
-   toRecipients:[{emailAddress:{address:'hr@example.org'}}],body:{contentType:'Text',content:'Thank you.'},
+   message:{toRecipients:[{emailAddress:{address:'hr@example.org'}}],body:{contentType:'Text',content:'Thank you.'},
+    internetMessageHeaders:[{name:'x-meridian-client-request-id',value:requestId}]},
+   saveToSentItems:true,
   });
-  expect(String(f.mock.calls[1][0])).toContain('/messages/draft-1/send');
-  expect(f.mock.calls[1][1].method).toBe('POST');
-  expect(String(f.mock.calls[2][0])).toContain('$select=id,conversationId');
+  const sentItemsUrl=new URL(String(f.mock.calls[1][0]));
+  expect(sentItemsUrl.pathname).toContain('/mailFolders/sentItems/messages');
+  expect(sentItemsUrl.searchParams.get('$select')).toContain('internetMessageHeaders');
+  expect(sentItemsUrl.searchParams.get('$filter')).toContain('sentDateTime ge');
  });
- it('replies inside the existing Outlook conversation rather than opening a new message',async()=>{
-  const f=vi.fn()
-   .mockResolvedValueOnce(new Response(JSON.stringify({id:'reply-draft',conversationId:'conversation-1',toRecipients:[{emailAddress:{address:'hr@example.org'}}]}),{status:201}))
-   .mockResolvedValueOnce(new Response(null,{status:200}))
-   .mockResolvedValueOnce(new Response(null,{status:202}))
-   .mockResolvedValueOnce(new Response(JSON.stringify({id:'reply-draft',conversationId:'conversation-1'}),{status:200}));
-  expect(await sendOutlookMessage('token',{to:'hr@example.org',subject:'Re: Interview',body:'My availability is Tuesday.',replyToMessageId:'employer-message-id'},f))
-   .toEqual({id:'reply-draft',conversationId:'conversation-1'});
-  expect(String(f.mock.calls[0][0])).toContain('/messages/employer-message-id/createReply');
-  expect(f.mock.calls[1][1]).toMatchObject({method:'PATCH'});
-  expect(JSON.parse(String(f.mock.calls[1][1].body))).toEqual({body:{contentType:'Text',content:'My availability is Tuesday.'}});
-  expect(String(f.mock.calls[2][0])).toContain('/messages/reply-draft/send');
+ it('replies to the exact employer message using the Mail.Send reply action',async()=>{
+  const f=vi.fn().mockResolvedValueOnce(new Response(null,{status:202}));
+  expect(await sendOutlookMessage('token',{to:'hr@example.org',subject:'Re: Interview',body:'My availability is Tuesday.',replyToMessageId:'employer-message-id',requestId:'00000000-0000-4000-8000-000000000222'},f))
+   .toEqual({id:'',conversationId:''});
+  expect(String(f.mock.calls[0][0])).toContain('/messages/employer-message-id/reply');
+  expect(f.mock.calls[0][1]).toMatchObject({method:'POST'});
+  expect(JSON.parse(String(f.mock.calls[0][1].body))).toEqual({message:{
+   body:{contentType:'Text',content:'My availability is Tuesday.'},
+   toRecipients:[{emailAddress:{address:'hr@example.org'}}],
+  }});
+  expect(f).toHaveBeenCalledTimes(1);
  });
  it('rejects header injection before making any provider request',async()=>{
   const f=vi.fn();
