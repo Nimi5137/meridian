@@ -11,18 +11,18 @@ const refreshAction=emailActions.slice(emailActions.indexOf('export async functi
 describe('application messaging database security',()=>{
   it('keeps the SECURITY DEFINER implementation in the private schema',()=>{
     expect(migration).toMatch(/create schema if not exists private/);
-    expect(migration).toMatch(/create or replace function private\\.notify_user_with_email_outbox_impl\\(/);
-    expect(migration).toMatch(/language plpgsql\\s+security definer\\s+set search_path = ''/);
+    expect(migration).toMatch(/create or replace function private\.notify_user_with_email_outbox_impl\(/);
+    expect(migration).toMatch(/language plpgsql\s+security definer\s+set search_path = ''/);
     expect(migration).toContain("auth.jwt()->>'role'");
     expect(migration).not.toContain('auth.role()');
   });
 
   it('exposes only an invoker wrapper with narrow execution grants',()=>{
-    expect(migration).toMatch(/create or replace function public\\.notify_user_with_email_outbox\\([\\s\\S]*?language sql\\s+security invoker\\s+set search_path = ''/);
+    expect(migration).toMatch(/create or replace function public\.notify_user_with_email_outbox\([\s\S]*?language sql\s+security invoker\s+set search_path = ''/);
     expect(migration).toMatch(/revoke all on schema private from public,anon,authenticated/);
     expect(migration).toMatch(/grant usage on schema private to authenticated,service_role/);
-    expect(migration).toMatch(/revoke all on function private\\.notify_user_with_email_outbox_impl\\(uuid,text,text,text,text,text,boolean\\) from public,anon,authenticated/);
-    expect(migration).toMatch(/grant execute on function private\\.notify_user_with_email_outbox_impl\\(uuid,text,text,text,text,text,boolean\\) to authenticated,service_role/);
+    expect(migration).toMatch(/revoke all on function private\.notify_user_with_email_outbox_impl\(uuid,text,text,text,text,text,boolean\) from public,anon,authenticated/);
+    expect(migration).toMatch(/grant execute on function private\.notify_user_with_email_outbox_impl\(uuid,text,text,text,text,text,boolean\) to authenticated,service_role/);
   });
 });
 
