@@ -251,12 +251,15 @@ begin
       return query select null::uuid,false;
       return;
     end if;
-    -- Authenticated callers can queue notification email only to the
-    -- verified address on their own access token. Background service-role
-    -- events resolve the account owner's email server-side.
-    if p_email is not null and (
-      coalesce(auth.jwt()->>'email_verified','false') <> 'true'
-      or lower(trim(p_email)) <> lower(coalesce(auth.jwt()->>'email',''))
+    -- Standard Supabase access tokens do not include an email_verified
+    -- claim. Verify confirmation and address against auth.users server-side
+    -- instead of relying on caller-supplied metadata or a custom JWT claim.
+    if p_email is not null and not exists (
+      select 1
+      from auth.users u
+      where u.id = p_user_id
+        and u.email_confirmed_at is not null
+        and lower(u.email) = lower(trim(p_email))
     ) then
       p_email := null;
     end if;
