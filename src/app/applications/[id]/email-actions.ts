@@ -159,7 +159,7 @@ export async function refreshApplicationEmailThread(_previous:EmailActionState,f
   const id=uuid.safeParse(form.get('thread_id'));
   if(!id.success)return initialError('Invalid conversation.');
   const threadResult=await db.from('application_email_threads')
-    .select('id,application_id,provider,employer_email,provider_thread_id,provider_conversation_id')
+    .select('id,application_id,provider,employer_email,subject,provider_thread_id,provider_conversation_id')
     .eq('id',id.data).eq('user_id',user.id).maybeSingle();
   const thread=threadResult.data;
   if(threadResult.error||!thread)return initialError('Conversation not found.');
