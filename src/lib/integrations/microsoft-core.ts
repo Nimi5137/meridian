@@ -18,50 +18,94 @@ export async function refreshMicrosoftTokens(kind:MicrosoftKind,refreshToken:str
 async function graphGet(url:string,token:string,transport:typeof fetch=fetch){return jsonResponse(await transport(url,{headers:{authorization:`Bearer ${token}`},signal:AbortSignal.timeout(15000),redirect:'error',cache:'no-store'}));}
 export async function microsoftAccount(token:string,transport:typeof fetch=fetch){const data=z.object({id:z.string().min(1).max(255),mail:z.string().max(320).nullable().optional(),userPrincipalName:z.string().max(320).nullable().optional()}).parse(await graphGet('https://graph.microsoft.com/v1.0/me?$select=id,mail,userPrincipalName',token,transport));const account=data.mail||data.userPrincipalName;if(!account||account.length<3)throw new Error('Microsoft account address unavailable');return account;}
 
+export async function findOutlookSentMessage(
+ token:string,
+ requestId:string,
+ sentAfter:string,
+ expectedTo:string,
+ expectedSubject:string,
+ transport:typeof fetch=fetch,
+):Promise<{id:string;conversationId:string}|null> {
+ const correlationId=z.string().uuid().parse(requestId);
+ const since=new Date(sentAfter);
+ if(!Number.isFinite(since.getTime()))throw new Error('Invalid Outlook send timestamp');
+ const u=new URL('https://graph.microsoft.com/v1.0/me/mailFolders/sentItems/messages');
+ u.search=new URLSearchParams({
+  '$filter':\`sentDateTime ge \${since.toISOString()}\`,
+  '$select':'id,conversationId,subject,toRecipients,internetMessageHeaders,sentDateTime',
+  '$top':'30','$orderby':'sentDateTime desc',
+ }).toString();
+ const data=z.object({value:z.array(z.object({
+  id:z.string().min(1).max(1000),
+  conversationId:z.string().max(1000).optional(),
+  subject:z.string().max(1000).nullable().optional(),
+  toRecipients:z.array(z.object({emailAddress:z.object({address:z.string().max(320).optional()}).optional()})).max(50).optional(),
+  internetMessageHeaders:z.array(z.object({name:z.string().max(200),value:z.string().max(4000)})).max(500).optional(),
+ }).passthrough()).max(30)}).parse(await jsonResponse(await transport(u.toString(),{
+  headers:{authorization:\`Bearer \${token}\`,Prefer:'IdType="ImmutableId"'},
+  signal:AbortSignal.timeout(15000),redirect:'error',cache:'no-store',
+ })));
+ const match=data.value.find(message=>
+  message.subject===expectedSubject
+  &&(message.toRecipients||[]).some(recipient=>recipient.emailAddress?.address?.toLowerCase()===expectedTo.toLowerCase())
+  &&(message.internetMessageHeaders||[]).some(header=>
+    header.name.toLowerCase()==='x-meridian-client-request-id'&&header.value===correlationId,
+  ),
+ );
+ return match?{id:match.id,conversationId:match.conversationId||''}:null;
+}
+
 export async function sendOutlookMessage(
  token:string,
- input:{to:string;subject:string;body:string;replyToMessageId?:string},
+ input:{to:string;subject:string;body:string;replyToMessageId?:string;requestId?:string},
  transport:typeof fetch=fetch,
 ):Promise<{id:string;conversationId:string}> {
  const to=z.string().email().max(320).parse(input.to.trim());
  const subject=z.string().trim().min(1).max(250).refine(value=>!/[\r\n\x00]/.test(value),'Invalid subject').parse(input.subject);
  const body=z.string().min(1).max(20000).parse(input.body);
- const headers={authorization:`Bearer ${token}`,'content-type':'application/json',Prefer:'IdType="ImmutableId"'};
+ const headers={authorization:\`Bearer \${token}\`,'content-type':'application/json',Prefer:'IdType="ImmutableId"'};
  const replyTo=input.replyToMessageId?z.string().min(1).max(1000).parse(input.replyToMessageId):undefined;
- let draftResponse:Response;
  if(replyTo){
-  draftResponse=await transport(`https://graph.microsoft.com/v1.0/me/messages/${encodeURIComponent(replyTo)}/createReply`,{
-   method:'POST',headers:{authorization:`Bearer ${token}`,Prefer:'IdType="ImmutableId"'},
+  // The Graph reply action sends in one operation and requires Mail.Send,
+  // unlike createReply + PATCH, which requires the broader Mail.ReadWrite.
+  const sent=await transport(\`https://graph.microsoft.com/v1.0/me/messages/\${encodeURIComponent(replyTo)}/reply\`,{
+   method:'POST',headers,body:JSON.stringify({message:{
+    body:{contentType:'Text',content:body},
+    toRecipients:[{emailAddress:{address:to}}],
+   }}),
    signal:AbortSignal.timeout(15000),redirect:'error',cache:'no-store',
   });
- } else {
-  draftResponse=await transport('https://graph.microsoft.com/v1.0/me/messages',{
-   method:'POST',headers,body:JSON.stringify({subject,body:{contentType:'Text',content:body},toRecipients:[{emailAddress:{address:to}}]}),
-   signal:AbortSignal.timeout(15000),redirect:'error',cache:'no-store',
-  });
+  if(sent.status!==202)throw new Error('Microsoft did not accept the reply');
+  // The existing application thread already holds its conversation ID. The
+  // reply endpoint returns 202 without a message ID, so do not invent one.
+  return {id:'',conversationId:''};
  }
- const draft=z.object({id:z.string().min(1).max(1000),conversationId:z.string().max(1000).optional(),toRecipients:z.array(z.object({emailAddress:z.object({address:z.string().email().max(320)})})).max(50).optional()}).parse(await jsonResponse(draftResponse));
- if(replyTo&&(!draft.toRecipients?.some(item=>item.emailAddress.address.toLowerCase()===to.toLowerCase())))throw new Error('Outlook reply recipient could not be verified against the approved employer address');
- if(replyTo){
-  const updated=await transport(`https://graph.microsoft.com/v1.0/me/messages/${encodeURIComponent(draft.id)}`,{
-   method:'PATCH',headers,body:JSON.stringify({body:{contentType:'Text',content:body}}),
-   signal:AbortSignal.timeout(15000),redirect:'error',cache:'no-store',
-  });
-  if(!updated.ok)throw new Error('Microsoft could not update the reply draft');
- }
- const sent=await transport(`https://graph.microsoft.com/v1.0/me/messages/${encodeURIComponent(draft.id)}/send`,{
-  method:'POST',headers:{authorization:`Bearer ${token}`,Prefer:'IdType="ImmutableId"'},
+
+ const requestId=z.string().uuid().parse(input.requestId);
+ const sentAfter=new Date(Date.now()-120000).toISOString();
+ const sent=await transport('https://graph.microsoft.com/v1.0/me/sendMail',{
+  method:'POST',headers,body:JSON.stringify({message:{
+   subject,body:{contentType:'Text',content:body},
+   toRecipients:[{emailAddress:{address:to}}],
+   internetMessageHeaders:[{name:'x-meridian-client-request-id',value:requestId}],
+  },saveToSentItems:true}),
   signal:AbortSignal.timeout(15000),redirect:'error',cache:'no-store',
  });
  if(sent.status!==202)throw new Error('Microsoft did not accept the message');
- let conversationId=draft.conversationId||'';
- try {
-  const saved=z.object({id:z.string().optional(),conversationId:z.string().max(1000).optional()})
-   .parse(await graphGet(`https://graph.microsoft.com/v1.0/me/messages/${encodeURIComponent(draft.id)}?$select=id,conversationId`,token,transport));
-  conversationId=saved.conversationId||conversationId;
- } catch { /* Sending is already accepted; caller must preserve unknown conversation state. */ }
- return {id:draft.id,conversationId};
+
+ // sendMail returns 202 without an ID. Resolve the saved Sent Items record by
+ // its unique X-header, exact recipient and subject. If indexing is delayed,
+ // a later application-thread sync can recover it using the same request ID.
+ for(const waitMs of [0,250,750]){
+  if(waitMs)await new Promise(resolve=>setTimeout(resolve,waitMs));
+  try{
+   const saved=await findOutlookSentMessage(token,requestId,sentAfter,to,subject,transport);
+   if(saved?.id&&saved.conversationId)return saved;
+  }catch{ /* Sending was accepted; preserve the sent state and retry lookup later. */ }
+ }
+ return {id:'',conversationId:''};
 }
+
 export async function outlookMessageConversationId(
  token:string,
  messageId:string,
