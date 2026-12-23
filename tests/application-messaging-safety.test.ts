@@ -14,6 +14,9 @@ describe('application messaging database security',()=>{
     expect(migration).toMatch(/create or replace function private\.notify_user_with_email_outbox_impl\(/);
     expect(migration).toMatch(/language plpgsql\s+security definer\s+set search_path = ''/);
     expect(migration).toContain("auth.jwt()->>'role'");
+    expect(migration).toContain('u.email_confirmed_at is not null');
+    expect(migration).toContain('lower(u.email) = lower(trim(p_email))');
+    expect(migration).not.toContain("auth.jwt()->>'email_verified'");
     expect(migration).not.toContain('auth.role()');
   });
 
