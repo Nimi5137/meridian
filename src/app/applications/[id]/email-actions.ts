@@ -145,7 +145,7 @@ export async function sendApplicationEmail(_previous:EmailActionState,form:FormD
     ]);
     revalidatePath(`/applications/${appId.data}`);
     if(savedMessage.error||savedThread.error)return {kind:'unknown',message:'Your mailbox accepted the message, but Meridian could not finish recording its status. Check your Sent folder before sending again.'};
-    return {kind:'success',message:'Email sent from your connected account. Meridian will show replies after you refresh this conversation.'};
+    return {kind:'success',message:'Your mailbox accepted the email request. Delivery may still be processing; Meridian will show replies after the conversation is linked and refreshed.'};
   } catch {
     await admin.from('application_email_messages').update({status:'unknown'})
       .eq('id',createdMessage.data.id).eq('user_id',user.id);
