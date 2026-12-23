@@ -211,7 +211,13 @@ grant select,insert,update,delete on public.application_email_threads,public.app
 -- Authenticated callers may notify only themselves; the scheduled service
 -- worker may notify any user. The email preference is read inside this
 -- transaction so a concurrent preference change cannot be bypassed.
-create or replace function public.notify_user_with_email_outbox(
+-- Keep SECURITY DEFINER implementation outside the exposed public API schema.
+-- The public RPC below is an invoker wrapper with an explicit, narrow grant.
+create schema if not exists private;
+revoke all on schema private from public,anon,authenticated;
+grant usage on schema private to authenticated,service_role;
+
+create or replace function private.notify_user_with_email_outbox_impl(
   p_user_id uuid,
   p_type text,
   p_title text,
@@ -240,7 +246,7 @@ begin
     return;
   end if;
 
-  if coalesce(auth.role(),'') <> 'service_role' then
+  if coalesce(auth.jwt()->>'role','') <> 'service_role' then
     if auth.uid() is distinct from p_user_id then
       return query select null::uuid,false;
       return;
@@ -319,6 +325,29 @@ begin
   return query select v_notification_id,v_email_queued;
 end
 $notify$;
+
+revoke all on function private.notify_user_with_email_outbox_impl(uuid,text,text,text,text,text,boolean) from public,anon,authenticated;
+grant execute on function private.notify_user_with_email_outbox_impl(uuid,text,text,text,text,text,boolean) to authenticated,service_role;
+
+create or replace function public.notify_user_with_email_outbox(
+  p_user_id uuid,
+  p_type text,
+  p_title text,
+  p_message text,
+  p_dedup_key text,
+  p_email text,
+  p_respect_preference_for_in_app boolean
+)
+returns table(notification_id uuid,email_queued boolean)
+language sql
+security invoker
+set search_path = ''
+as $wrapper$
+  select *
+  from private.notify_user_with_email_outbox_impl(
+    p_user_id,p_type,p_title,p_message,p_dedup_key,p_email,p_respect_preference_for_in_app
+  );
+$wrapper$;
 
 revoke all on function public.notify_user_with_email_outbox(uuid,text,text,text,text,text,boolean) from public,anon,authenticated;
 grant execute on function public.notify_user_with_email_outbox(uuid,text,text,text,text,text,boolean) to authenticated,service_role;
