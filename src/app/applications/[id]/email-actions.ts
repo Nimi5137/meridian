@@ -194,13 +194,14 @@ export async function refreshApplicationEmailThread(_previous:EmailActionState,f
       incoming=messages.map(message=>({id:message.id,from:message.from.toLowerCase(),to:message.to,
         subject:message.subject,date:message.date,text:message.text}));
     }
-    const allowedFrom=new Set([own.data.toLowerCase(),thread.employer_email.toLowerCase()]);
     const admin=adminClient();
     let added=0;
     for(const message of incoming) {
       const from=message.from.trim().toLowerCase();
-      if(!allowedFrom.has(from)||!message.text.trim())continue;
-      const direction=from===own.data.toLowerCase()?'outbound':'inbound';
+      // Only import replies from the exact employer address. Meridian's own
+      // outbound messages are already persisted after explicit approval; other
+      // mailbox-sent messages must not be recorded as Meridian-approved sends.
+      if(from!==thread.employer_email.toLowerCase()||!message.text.trim())continue;
       const duplicate=await db.from('application_email_messages').select('id')
         .eq('user_id',user.id).eq('provider',thread.provider).eq('provider_message_id',message.id).maybeSingle();
       if(duplicate.error)return initialError('Could not verify whether a message was already imported; nothing further was imported.');
@@ -208,11 +209,11 @@ export async function refreshApplicationEmailThread(_previous:EmailActionState,f
       const date=plainDate(message.date);
       if(!date)continue;
       const inserted=await admin.from('application_email_messages').insert({
-        thread_id:thread.id,user_id:user.id,provider:thread.provider,direction,
-        status:direction==='inbound'?'received':'sent',provider_message_id:message.id,
+        thread_id:thread.id,user_id:user.id,provider:thread.provider,direction:'inbound',
+        status:'received',provider_message_id:message.id,
         rfc_message_id:message.rfcMessageId||null,from_email:from,to_email:message.to.slice(0,320)||own.data,
         subject:message.subject.slice(0,250)||thread.subject,body_text:message.text.slice(0,20000),
-        ...(direction==='inbound'?{received_at:date}:{sent_at:date}),
+        received_at:date,
       });
       if(inserted.error) {
         // A concurrent refresh may have inserted the same provider message.
