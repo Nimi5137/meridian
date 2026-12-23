@@ -1,3 +1,5 @@
+import {vi} from 'vitest';
+vi.mock('server-only',()=>({}));
 import {afterEach,describe,expect,it} from 'vitest';
 import {interviewCoachEnabledFor} from '../src/lib/features/interview-coach';
 
