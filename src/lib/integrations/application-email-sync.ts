@@ -3,7 +3,7 @@ import type {SupabaseClient} from '@supabase/supabase-js';
 import {z} from 'zod';
 import {seal,unseal} from './crypto-core';
 import {gmailThread,refreshTokens as refreshGoogleTokens} from './google-core';
-import {outlookConversation,outlookMessageConversationId,refreshMicrosoftTokens} from './microsoft-core';
+import {outlookConversation,outlookMessageConversationId,findOutlookSentMessage,refreshMicrosoftTokens} from './microsoft-core';
 
 type Provider='gmail'|'outlook';
 type ThreadRow={
@@ -112,12 +112,22 @@ export async function syncApplicationEmailThreads(db:SupabaseClient,limit=30):Pr
    } else {
     let conversationId=thread.provider_conversation_id;
     if(!conversationId) {
-     const sent=await db.from('application_email_messages').select('provider_message_id')
+     const sent=await db.from('application_email_messages')
+      .select('id,provider_message_id,client_request_id,created_at,to_email,subject')
       .eq('thread_id',thread.id).eq('user_id',thread.user_id).eq('provider','outlook')
-      .eq('direction','outbound').not('provider_message_id','is',null)
-      .order('created_at',{ascending:false}).limit(1).maybeSingle();
-     if(sent.error||!sent.data?.provider_message_id)throw new Error('Outlook conversation is not yet linked');
-     conversationId=await outlookMessageConversationId(token,sent.data.provider_message_id);
+      .eq('direction','outbound').order('created_at',{ascending:false}).limit(1).maybeSingle();
+     if(sent.error||!sent.data)throw new Error('Outlook conversation is not yet linked');
+     if(sent.data.provider_message_id) {
+      conversationId=await outlookMessageConversationId(token,sent.data.provider_message_id);
+     } else {
+      const sentAfter=new Date(new Date(sent.data.created_at).getTime()-120000).toISOString();
+      const recovered=await findOutlookSentMessage(token,sent.data.client_request_id,sentAfter,sent.data.to_email,sent.data.subject);
+      if(!recovered?.id||!recovered.conversationId)throw new Error('Outlook sent item is not available yet');
+      conversationId=recovered.conversationId;
+      const savedId=await db.from('application_email_messages').update({provider_message_id:recovered.id})
+       .eq('id',sent.data.id).eq('user_id',thread.user_id);
+      if(savedId.error)throw new Error('Could not save Outlook sent message reference');
+     }
      updates.provider_conversation_id=conversationId;
     }
     const messages=await outlookConversation(token,conversationId);
