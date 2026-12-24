@@ -166,6 +166,7 @@ export async function makePdf(content: string): Promise<Uint8Array> {
         writeParagraph(block.text, { size: 10.2, color: ink, after: 8 });
         break;
       case 'spacer':
+        ensureSpace(14);
         y -= 13;
         break;
       case 'paragraph':

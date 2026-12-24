@@ -138,7 +138,7 @@ export function applicationDocumentToBlocks(content: string): DocumentBlock[] {
       const trimmed = line.trim();
       if (!trimmed) return { type: 'spacer', text: '' };
       if (index === 0) return { type: 'title', text: trimmed };
-      if (/^(professional summary|profile|summary|experience|employment|education|skills|certifications|projects|languages|volunteering|publications|awards|additional information|references)$/i.test(trimmed)) {
+      if (/^(professional summary|professional experience|work experience|employment history|profile|summary|experience|employment|education|skills|certifications|projects|languages|volunteering|publications|awards|additional information|references)$/i.test(trimmed)) {
         return { type: 'heading', text: trimmed };
       }
       return { type: 'paragraph', text: trimmed };
@@ -204,7 +204,7 @@ export function normalizeEvidenceText(value: string): string {
 
 export function evidenceQuoteExists(quote: string, source: string): boolean {
   const normalizedQuote = normalizeEvidenceText(quote);
-  return normalizedQuote.length >= 8 && normalizeEvidenceText(source).includes(normalizedQuote);
+  return normalizedQuote.length > 0 && normalizeEvidenceText(source).includes(normalizedQuote);
 }
 
 export function getApplicationDocumentEvidence(document: ApplicationDocument): EvidenceLink[] {

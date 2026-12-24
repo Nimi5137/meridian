@@ -184,7 +184,10 @@ beforeEach(() => {
     { text: 'SQL' },
   ]);
   m.parseDocumentClaims.mockImplementation((input: unknown) => input);
-  m.validateUserAttestedClaims.mockReturnValue([]);
+  m.validateUserAttestedClaims.mockImplementation((content: string, claims: { user_attested_claims: string[] }) => {
+    if (claims.user_attested_claims.length === 0) return ['missing claim ledger'];
+    return claims.user_attested_claims.every((claim) => content.includes(claim)) ? [] : ['missing claim ledger'];
+  });
   m.createDocumentVersion.mockResolvedValue({ documentId: 'doc-1', version: 3 });
   m.runAiStructuredTask.mockImplementation(async (_db: unknown, _user: string, task: string) => ({
     value: task === 'cover_letter' ? coverLetterDraft : cvDraft,
