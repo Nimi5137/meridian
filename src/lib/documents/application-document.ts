@@ -19,6 +19,7 @@ const tailoringSchema = z.object({
   requirements_to_review: z.array(z.string().max(240)).max(30),
   assessment_status: z.enum(['complete', 'unavailable']).default('unavailable'),
   requirement_assessments: z.array(requirementAssessmentSchema).max(30).default([]),
+  candidate_brief: z.string().max(1500).default(''),
 });
 
 export const generatedApplicationDocumentDraftSchema = z.object({
