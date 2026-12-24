@@ -387,7 +387,7 @@ function stripDocumentEvidence(document:ApplicationDocument):ApplicationDocument
    additional:stripEntries(document.additional),
    licenses:document.licenses.map(strip),
    certifications:document.certifications.map(strip),
-   tailoring:{represented_requirements:[],requirements_to_review:[],assessment_status:'unavailable',requirement_assessments:[]},
+   tailoring:{represented_requirements:[],requirements_to_review:[],assessment_status:'unavailable',requirement_assessments:[],candidate_brief:document.tailoring.candidate_brief},
   };
  }
  return {
