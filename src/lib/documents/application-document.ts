@@ -209,7 +209,7 @@ export function normalizeEvidenceText(value: string): string {
 
 export function evidenceQuoteExists(quote: string, source: string): boolean {
   const normalizedQuote = normalizeEvidenceText(quote);
-  return normalizedQuote.length > 0 && normalizeEvidenceText(source).includes(normalizedQuote);
+  return normalizedQuote.length >= 8 && normalizeEvidenceText(source).includes(normalizedQuote);
 }
 
 export function getApplicationDocumentEvidence(document: ApplicationDocument): EvidenceLink[] {

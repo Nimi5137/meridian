@@ -145,9 +145,16 @@ export async function generateDocument(form:FormData) {
   ...draft.selectedCareerEntries.flatMap((entry)=>entry.bullets.flatMap((bullet)=>bullet.evidence)),
   ...draft.coverLetterParagraphs.flatMap((paragraph)=>paragraph.evidence),
  ];
+ const shortEvidenceAnchor=(link:EvidenceLink)=>{
+  const quote=normalizeEvidenceText(link.quote);
+  if(link.source_ref==='profile:skills')return skillNames.some((name)=>normalizeEvidenceText(name)===quote);
+  if(link.source_ref==='job:title')return quote===normalizeEvidenceText(String(job.title??''));
+  if(link.source_ref==='job:company')return quote===normalizeEvidenceText(String(job.company??''));
+  return false;
+ };
  for(const link of allLinks){
   const source=sourceMap.get(link.source_ref);
-  if(!source||!evidenceQuoteExists(link.quote,source)){
+  if(!source||(!evidenceQuoteExists(link.quote,source)&&!shortEvidenceAnchor(link))){
    redirect(back+'?error=The%20draft%20included%20a%20claim%20without%20verifiable%20profile%20evidence.%20Review%20your%20profile%20and%20try%20again');
   }
  }
@@ -165,7 +172,7 @@ export async function generateDocument(form:FormData) {
  });
  for(const skill of uniqueSkills){
   if(!skillNames.some((name)=>normalizeEvidenceText(name)===normalizeEvidenceText(skill.name))||
-     !skill.evidence.some((item)=>item.source_ref==='profile:skills'&&normalizeEvidenceText(item.quote).includes(normalizeEvidenceText(skill.name)))){
+     !skill.evidence.some((item)=>item.source_ref==='profile:skills'&&normalizeEvidenceText(item.quote)===normalizeEvidenceText(skill.name))){
    redirect(back+'?error=A%20skill%20in%20the%20draft%20could%20not%20be%20matched%20to%20your%20confirmed%20skills');
   }
  }

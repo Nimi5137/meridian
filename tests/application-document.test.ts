@@ -3,6 +3,7 @@ import {
   applicationDocumentToBlocks,
   applicationDocumentToPlainText,
   applicationDocumentWordCount,
+  evidenceQuoteExists,
   parseApplicationDocumentContent,
 } from '../src/lib/documents/application-document';
 
@@ -22,6 +23,13 @@ const cv = {
   certifications: [],
   tailoring: { represented_requirements: ['Reporting'], requirements_to_review: ['SQL'] },
 };
+
+describe('evidence quote validation', () => {
+  it('requires substantive source excerpts instead of arbitrary one-character matches', () => {
+    expect(evidenceQuoteExists('worked in reporting', 'Previously worked in reporting and operations.')).toBe(true);
+    expect(evidenceQuoteExists('r', 'Previously worked in reporting and operations.')).toBe(false);
+  });
+});
 
 describe('structured application document content', () => {
   it('parses a structured CV and renders real section blocks', () => {
