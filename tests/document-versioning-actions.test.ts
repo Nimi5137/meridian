@@ -137,7 +137,7 @@ function queryBuilder(table: string, inserted: Record<string, unknown>[]) {
     }
     return [];
   };
-  const builder: any = {
+  const builder: Record<string, unknown> = {
     select: vi.fn(() => builder),
     eq: vi.fn(() => builder),
     order: vi.fn(() => builder),
