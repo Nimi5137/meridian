@@ -47,7 +47,7 @@ const careerItemSchema = z.object({
   end_date: z.string().max(40).default(''),
   bullets: z.array(z.object({
     text: z.string().min(1).max(500),
-    evidence: z.array(evidenceLinkSchema).min(1).max(3),
+    evidence: z.array(evidenceLinkSchema).max(3),
   })).max(5),
 });
 
