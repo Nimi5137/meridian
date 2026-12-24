@@ -27,6 +27,29 @@ describe('Microsoft Graph mailbox integration',()=>{
   const bad=vi.fn().mockResolvedValue(new Response(JSON.stringify({access_token:'a',refresh_token:'r',expires_in:3600,token_type:'Bearer',scope:'openid User.Read Mail.Read'})));
   await expect(exchangeMicrosoftCode('outlook','code','verifier',bad)).rejects.toThrow('required offline access');
  });
+ it('logs only allow-listed Microsoft token endpoint error metadata',async()=>{
+  const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
+  const f=vi.fn().mockResolvedValue(new Response(JSON.stringify({
+   error:'invalid_client',error_description:'DO_NOT_LOG_THIS_DESCRIPTION',
+   error_codes:[7000215],access_token:'DO_NOT_LOG_THIS_TOKEN',
+  }),{status:401}));
+  await expect(exchangeMicrosoftCode('outlook','code','verifier',f)).rejects.toThrow('rejected authorization code');
+  expect(warn).toHaveBeenCalledWith('[microsoft-oauth] token endpoint rejected authorization code',{
+   status:401,error:'invalid_client',providerCodes:[7000215],
+  });
+  expect(JSON.stringify(warn.mock.calls)).not.toContain('DO_NOT_LOG_THIS');
+ });
+ it('does not log arbitrary provider error text',async()=>{
+  const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
+  const f=vi.fn().mockResolvedValue(new Response(JSON.stringify({
+   error:'untrusted-provider-text',error_description:'PRIVATE_RESPONSE_TEXT',
+  }),{status:400}));
+  await expect(exchangeMicrosoftCode('outlook','code','verifier',f)).rejects.toThrow();
+  expect(warn).toHaveBeenCalledWith('[microsoft-oauth] token endpoint rejected authorization code',{
+   status:400,error:'unknown',providerCodes:[],
+  });
+  expect(JSON.stringify(warn.mock.calls)).not.toContain('PRIVATE_RESPONSE_TEXT');
+ });
  it('preserves rotated refresh tokens',async()=>{
   const f=vi.fn().mockResolvedValue(new Response(JSON.stringify({access_token:'new',refresh_token:'rotated',expires_in:3600,token_type:'Bearer'})));
   expect(await refreshMicrosoftTokens('outlook','old',f)).toMatchObject({accessToken:'new',refreshToken:'rotated'});
