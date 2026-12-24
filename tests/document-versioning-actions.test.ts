@@ -76,19 +76,26 @@ const coverLetterDraft = {
       ],
     },
     {
-      text: 'In my Operations Assistant role, I prepared weekly operational reports and processed invoice data, using Python to organize information and support accurate team reporting.',
+      text: 'In my Operations Assistant role, I prepared weekly operational reports and processed invoice data. That work gave me practical experience organizing information into regular reports, a foundation relevant to the operational reporting and accurate data handling described in the posting.',
       evidence: [
         { source_ref: 'career:' + CAREER_ID, quote: careerDescription },
+        { source_ref: 'job:description', quote: 'accurate data handling' },
+      ],
+    },
+    {
+      text: 'My confirmed profile also records Python alongside experience in reporting and process improvement. I would bring that combination to support careful information handling, clear updates for colleagues and continuous improvement in everyday reporting processes.',
+      evidence: [
+        { source_ref: 'profile:summary', quote: 'operational reporting and process improvement' },
         { source_ref: 'profile:skills', quote: 'Python' },
       ],
     },
     {
-      text: 'My confirmed background in operational reporting and process improvement gives me a practical foundation for careful analysis, clear communication and supporting colleagues with dependable information.',
-      evidence: [{ source_ref: 'profile:summary', quote: 'operational reporting and process improvement' }],
-    },
-    {
-      text: 'I would welcome the opportunity to discuss how this experience can support the reporting and stakeholder communication needs described for the role.',
-      evidence: [{ source_ref: 'job:description', quote: 'stakeholder communication' }],
+      text: 'I would welcome the opportunity to discuss how my experience with operational reporting and invoice data, together with the Python skill recorded in my profile, could support your team. Thank you for considering my application. I would value a conversation about the reporting and stakeholder communication needs of this role.',
+      evidence: [
+        { source_ref: 'career:' + CAREER_ID, quote: careerDescription },
+        { source_ref: 'profile:skills', quote: 'Python' },
+        { source_ref: 'job:description', quote: 'stakeholder communication' },
+      ],
     },
   ],
 };
