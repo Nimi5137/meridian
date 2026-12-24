@@ -280,7 +280,6 @@ export async function createDocumentVersion(
     claims: DocumentClaims;
     provider: string;
     model: string;
-    usageId?: string;
   },
 ): Promise<{ documentId: string; version: number }> {
   const claims = parseDocumentClaims(input.claims);
@@ -304,7 +303,6 @@ export async function createDocumentVersion(
       content,
       provider: input.provider,
       model: input.model,
-      usage_id: input.usageId ?? null,
       version_number: nextVersion,
       claims_json: claims,
       approved_flag: false,
