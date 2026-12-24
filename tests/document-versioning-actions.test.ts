@@ -302,6 +302,9 @@ describe('structured cover letter generation', () => {
     const generationPrompt = m.runAiStructuredTask.mock.calls[0][3].prompt as string;
     expect(generationPrompt).toContain(motivation);
     expect(generationPrompt).not.toContain('candidate:brief');
+    const generationSystem = m.runAiStructuredTask.mock.calls[0][3].system as string;
+    expect(generationSystem).toContain('subjective first-person motivation or genuine interest');
+    expect(generationSystem).toContain('must not be presented as an independently verified fact');
     const saved = m.createDocumentVersion.mock.calls[0][1];
     const document = parseApplicationDocumentContent(saved.content);
     expect(document?.kind).toBe('cover_letter');
