@@ -71,7 +71,7 @@ create table public.applications (
 );
 create table public.application_documents (
   id uuid primary key, user_id uuid, application_id uuid, kind text,
-  content text, provider text, model text, usage_id text,
+  content text, provider text, model text,
   created_at timestamptz, updated_at timestamptz
 );
 create table public.ai_usage_observations (
