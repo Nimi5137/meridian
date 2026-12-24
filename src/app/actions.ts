@@ -152,17 +152,20 @@ export async function generateDocument(form:FormData) {
  try {
   if(kind.data==='cover_letter'){
    const letterOutcome=await runAiStructuredTask(db,user.id,task,request,generatedCoverLetterDraftSchema,{skipAccessCheck:true});
+   const generatedLetter=letterOutcome.value;
+   if(!generatedLetter)redirect(back+'?error=The%20AI%20provider%20returned%20an%20empty%20cover%20letter.%20Please%20try%20again');
    provider=letterOutcome.provider;
    model=letterOutcome.model;
    draft={
     summary:null,
     selectedSkills:[],
     selectedCareerEntries:[],
-    coverLetterParagraphs:letterOutcome.value.coverLetterParagraphs,
-    requirementAssessments:letterOutcome.value.requirementAssessments,
+    coverLetterParagraphs:generatedLetter.coverLetterParagraphs,
+    requirementAssessments:generatedLetter.requirementAssessments,
    };
   }else{
    const cvOutcome=await runAiStructuredTask(db,user.id,task,request,generatedApplicationDocumentDraftSchema,{skipAccessCheck:true});
+   if(!cvOutcome.value)redirect(back+'?error=The%20AI%20provider%20returned%20an%20empty%20CV.%20Please%20try%20again');
    provider=cvOutcome.provider;
    model=cvOutcome.model;
    draft=cvOutcome.value;
