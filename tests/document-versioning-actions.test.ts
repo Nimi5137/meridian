@@ -281,7 +281,7 @@ describe('structured cover letter generation', () => {
     expect(document.paragraphs.map((paragraph) => paragraph.text).join(' ')).not.toMatch(/i.?m sorry|couldn.t find/i);
   });
 
-  it('allows a motivation note to personalize a later paragraph without treating it as qualification evidence', async () => {
+  it('uses the motivation note as writing context without adding it to the evidence sources', async () => {
     const motivation = 'I am genuinely interested in the company because its work makes complex services easier for people to use.';
     const form = formWith('cover_letter');
     form.set('candidate_brief', motivation);
@@ -291,8 +291,7 @@ describe('structured cover letter generation', () => {
         index === 2
           ? {
               ...paragraph,
-              text: paragraph.text + ' I am also genuinely drawn to this role because the company focuses on making complex services easier for people to use.',
-              evidence: [...paragraph.evidence, { source_ref: 'candidate:brief', quote: motivation }],
+              text: paragraph.text + ' I am particularly interested in this company because it makes complex services easier for people to use.',
             }
           : paragraph,
       ),
@@ -304,7 +303,29 @@ describe('structured cover letter generation', () => {
     const document = parseApplicationDocumentContent(saved.content);
     expect(document?.kind).toBe('cover_letter');
     if (!document || document.kind !== 'cover_letter') throw new Error('Expected structured cover letter');
-    expect(document.paragraphs[2].evidence).toContainEqual({ source_ref: 'candidate:brief', quote: motivation });
+    expect(document.paragraphs[2].text).toContain('makes complex services easier for people to use');
+    expect(document.paragraphs.flatMap((paragraph) => paragraph.evidence).some((item) => item.source_ref === 'candidate:brief')).toBe(false);
+  });
+
+  it('rejects a motivation note when the model cites it as an evidence source', async () => {
+    const motivation = 'I am genuinely interested in the company because its work makes complex services easier for people to use.';
+    const form = formWith('cover_letter');
+    form.set('candidate_brief', motivation);
+    m.runAiStructuredTask.mockResolvedValue({
+      value: {
+        ...coverLetterDraft,
+        coverLetterParagraphs: coverLetterDraft.coverLetterParagraphs.map((paragraph, index) =>
+          index === 2
+            ? { ...paragraph, evidence: [...paragraph.evidence, { source_ref: 'candidate:brief', quote: motivation }] }
+            : paragraph,
+        ),
+      },
+      provider: 'groq',
+      model: 'test-model',
+    });
+
+    await expect(generateDocument(form)).rejects.toThrow(/motivation%20note.*cannot%20be%20cited%20as%20candidate%20evidence/);
+    expect(m.createDocumentVersion).not.toHaveBeenCalled();
   });
 
   it('rejects a motivation note used to support a job-requirement assessment', async () => {
@@ -323,7 +344,7 @@ describe('structured cover letter generation', () => {
       model: 'test-model',
     });
 
-    await expect(generateDocument(form)).rejects.toThrow(/motivation%20note.*cannot%20be%20used%20as%20evidence/);
+    await expect(generateDocument(form)).rejects.toThrow(/motivation%20note.*cannot%20be%20cited%20as%20candidate%20evidence/);
     expect(m.createDocumentVersion).not.toHaveBeenCalled();
   });
 
