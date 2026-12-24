@@ -2,6 +2,7 @@ import {
   applicationDocumentToBlocks,
   parseApplicationDocumentContent,
 } from '@/lib/documents/application-document';
+import { normalizeCvSectionOrder } from '@/lib/documents/document-quality';
 
 export function ApplicationDocumentPreview({
   content,
@@ -49,8 +50,8 @@ export function ApplicationDocumentPreview({
     );
   }
 
-  const renderEntries = (heading: string, entries: typeof document.experience, className = '') => entries.length ? (
-    <section className={'document-section ' + className}>
+  const renderEntries = (heading: string, entries: typeof document.experience, className = '', key = heading) => entries.length ? (
+    <section className={'document-section ' + className} key={key}>
       <h2>{heading}</h2>
       {entries.map((entry) => (
         <div className="document-entry" key={entry.source_ref}>
@@ -77,10 +78,18 @@ export function ApplicationDocumentPreview({
       </header>
       {document.summary && <section className="document-section"><h2>Professional Summary</h2><p>{document.summary.text}</p></section>}
       {document.skills.length > 0 && <section className="document-section"><h2>Core Skills</h2><p className="document-skills">{document.skills.map((skill) => skill.text).join('  ·  ')}</p></section>}
-      {renderEntries('Professional Experience', document.experience)}
-      {renderEntries('Education', document.education)}
-      {renderEntries('Projects', document.projects)}
-      {renderEntries('Additional Experience', document.additional)}
+      {(() => {
+        const sections = {
+          experience: ['Professional Experience', document.experience] as const,
+          education: ['Education', document.education] as const,
+          projects: ['Projects', document.projects] as const,
+          additional: ['Additional Experience', document.additional] as const,
+        };
+        return normalizeCvSectionOrder(document.section_order).map((section) => {
+          const [heading, entries] = sections[section];
+          return renderEntries(heading, entries, '', section);
+        });
+      })()}
       {document.languages.length > 0 && <section className="document-section"><h2>Languages</h2><p>{document.languages.map((item) => item.level ? item.name + ' — ' + item.level : item.name).join('  ·  ')}</p></section>}
       {document.licenses.length > 0 && <section className="document-section"><h2>Licenses</h2><ul>{document.licenses.map((item, index) => <li key={index}>{item.text}</li>)}</ul></section>}
       {document.certifications.length > 0 && <section className="document-section"><h2>Certifications</h2><ul>{document.certifications.map((item, index) => <li key={index}>{item.text}</li>)}</ul></section>}
@@ -94,18 +103,40 @@ export function DocumentEvidenceNotes({ content, manual = false }: { content: st
   if (manual) return <section className="document-evidence-notes"><p>This version was manually edited and user-attested. Its statements have not been independently verified by Meridian.</p></section>;
   const represented = document.tailoring.represented_requirements;
   const review = document.tailoring.requirements_to_review;
-  if (!represented.length && !review.length) return null;
+  const assessments = document.tailoring.requirement_assessments;
+  const assessmentLabels = {
+    demonstrated: 'Demonstrated in confirmed experience or projects',
+    listed: 'Explicitly listed in the confirmed profile',
+    transferable: 'Related transferable evidence found',
+    not_evidenced: 'Not evidenced in the current confirmed profile',
+  } as const;
+  if (!represented.length && !review.length && !assessments.length && document.tailoring.assessment_status === 'complete') return null;
   return (
     <section className="document-evidence-notes" aria-label="Role tailoring notes">
-      <div>
-        <strong>Evidence represented in this draft</strong>
-        {represented.length ? <ul>{represented.map((item, index) => <li key={index}>{item}</li>)}</ul> : <p>No exact job requirements could be matched to the confirmed profile evidence.</p>}
-      </div>
-      {review.length > 0 && <div>
-        <strong>Requirements not demonstrated in the confirmed profile</strong>
-        <ul>{review.map((item, index) => <li key={index}>{item}</li>)}</ul>
-        <p>These are gaps in the information available to Meridian, not a judgment about your ability. Add accurate evidence to your profile where applicable.</p>
-      </div>}
+      {document.tailoring.assessment_status === 'unavailable'
+        ? <div>
+            <strong>Requirement assessment needs review</strong>
+            <p>Meridian could not complete a reliable evidence map for every extracted job requirement. No requirement is marked as satisfied by this assessment. Review the job criteria manually.</p>
+            {review.length > 0 && <ul>{review.map((item, index) => <li key={index}>{item}</li>)}</ul>}
+          </div>
+        : assessments.length > 0
+          ? <div>
+              <strong>How each job requirement maps to your confirmed evidence</strong>
+              <ul>
+                {assessments.map((item, index) => (
+                  <li key={index}>
+                    <strong>{assessmentLabels[item.status]}:</strong> {item.requirement}
+                    {item.evidence.length > 0 && <span className="document-evidence-quote">Evidence: {item.evidence.map((link) => '“' + link.quote + '”').join(' · ')}</span>}
+                  </li>
+                ))}
+              </ul>
+              <p>“Transferable” means the profile contains related evidence, not proof of the exact requirement. “Not evidenced” means Meridian could not find supporting information; it is not a judgment about your ability.</p>
+            </div>
+          : <div>
+              <strong>Evidence represented in this draft</strong>
+              {represented.length ? <ul>{represented.map((item, index) => <li key={index}>{item}</li>)}</ul> : <p>No job requirements have been mapped to this draft.</p>}
+              {review.length > 0 && <><strong>Requirements to review</strong><ul>{review.map((item, index) => <li key={index}>{item}</li>)}</ul></>}
+            </div>}
       <p className="document-evidence-footnote">These notes are for your review and are not included in the exported document.</p>
     </section>
   );
