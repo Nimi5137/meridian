@@ -243,7 +243,7 @@ describe('structured CV generation', () => {
       expect.anything(),
       USER_ID,
       'cv',
-      expect.objectContaining({ system: expect.stringContaining('Every factual statement') }),
+      expect.objectContaining({ system: expect.stringContaining('Use confirmed candidate evidence for every claim') }),
       expect.anything(),
       { skipAccessCheck: true },
     );
@@ -279,6 +279,79 @@ describe('structured cover letter generation', () => {
     expect(document.paragraphs[0].text).toContain('Example GmbH');
     expect(document.paragraphs.slice(1).some((paragraph) => paragraph.evidence.some((item) => item.source_ref.startsWith('profile:') || item.source_ref.startsWith('career:')))).toBe(true);
     expect(document.paragraphs.map((paragraph) => paragraph.text).join(' ')).not.toMatch(/i.?m sorry|couldn.t find/i);
+  });
+
+  it('uses the motivation note as writing context without adding it to the evidence sources', async () => {
+    const motivation = 'I am genuinely interested in the company because its work makes complex services easier for people to use.';
+    const form = formWith('cover_letter');
+    form.set('candidate_brief', motivation);
+    const value = {
+      ...coverLetterDraft,
+      coverLetterParagraphs: coverLetterDraft.coverLetterParagraphs.map((paragraph, index) =>
+        index === 2
+          ? {
+              ...paragraph,
+              text: paragraph.text + ' I am particularly interested in this company because it makes complex services easier for people to use.',
+            }
+          : paragraph,
+      ),
+    };
+    m.runAiStructuredTask.mockResolvedValue({ value, provider: 'groq', model: 'test-model' });
+
+    await expect(generateDocument(form)).rejects.toThrow(/REDIRECT.*saved=1/);
+    const generationPrompt = m.runAiStructuredTask.mock.calls[0][3].prompt as string;
+    expect(generationPrompt).toContain(motivation);
+    expect(generationPrompt).not.toContain('candidate:brief');
+    const generationSystem = m.runAiStructuredTask.mock.calls[0][3].system as string;
+    expect(generationSystem).toContain('subjective first-person motivation or genuine interest');
+    expect(generationSystem).toContain('must not be presented as an independently verified fact');
+    const saved = m.createDocumentVersion.mock.calls[0][1];
+    const document = parseApplicationDocumentContent(saved.content);
+    expect(document?.kind).toBe('cover_letter');
+    if (!document || document.kind !== 'cover_letter') throw new Error('Expected structured cover letter');
+    expect(document.paragraphs[2].text).toContain('makes complex services easier for people to use');
+    expect(document.paragraphs.flatMap((paragraph) => paragraph.evidence).some((item) => item.source_ref === 'candidate:brief')).toBe(false);
+  });
+
+  it('rejects a motivation note when the model cites it as an evidence source', async () => {
+    const motivation = 'I am genuinely interested in the company because its work makes complex services easier for people to use.';
+    const form = formWith('cover_letter');
+    form.set('candidate_brief', motivation);
+    m.runAiStructuredTask.mockResolvedValue({
+      value: {
+        ...coverLetterDraft,
+        coverLetterParagraphs: coverLetterDraft.coverLetterParagraphs.map((paragraph, index) =>
+          index === 2
+            ? { ...paragraph, evidence: [...paragraph.evidence, { source_ref: 'candidate:brief', quote: motivation }] }
+            : paragraph,
+        ),
+      },
+      provider: 'groq',
+      model: 'test-model',
+    });
+
+    await expect(generateDocument(form)).rejects.toThrow(/motivation%20note.*cannot%20be%20cited%20as%20candidate%20evidence/);
+    expect(m.createDocumentVersion).not.toHaveBeenCalled();
+  });
+
+  it('rejects a motivation note used to support a job-requirement assessment', async () => {
+    const motivation = 'I am genuinely interested in the company because its work makes complex services easier for people to use.';
+    const form = formWith('cover_letter');
+    form.set('candidate_brief', motivation);
+    m.runAiStructuredTask.mockResolvedValue({
+      value: {
+        ...coverLetterDraft,
+        requirementAssessments: [
+          { requirement: 'operational reporting', status: 'transferable', evidence: [{ source_ref: 'candidate:brief', quote: motivation }] },
+          coverLetterDraft.requirementAssessments[1],
+        ],
+      },
+      provider: 'groq',
+      model: 'test-model',
+    });
+
+    await expect(generateDocument(form)).rejects.toThrow(/motivation%20note.*cannot%20be%20cited%20as%20candidate%20evidence/);
+    expect(m.createDocumentVersion).not.toHaveBeenCalled();
   });
 
   it('refuses to save a short refusal or generic non-letter response', async () => {
