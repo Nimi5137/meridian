@@ -15,6 +15,8 @@ const m = vi.hoisted(() => ({
   trackedAdapter: vi.fn(),
   hasAiAccess: vi.fn(),
   saveJob: vi.fn(),
+  ensureCentralJobIntelligence: vi.fn(),
+  toEligibilityRequirements: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -37,6 +39,13 @@ vi.mock('@/lib/ai/usage', () => ({
 vi.mock('@/lib/billing/access', () => ({ hasAiAccess: m.hasAiAccess }));
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/jobs/requirements', () => ({ ensureJobRequirements: vi.fn().mockResolvedValue([]) }));
+vi.mock('@/lib/jobs/central-job-intelligence', () => ({
+  ensureCentralJobIntelligence: m.ensureCentralJobIntelligence,
+  toEligibilityRequirements: m.toEligibilityRequirements,
+}));
+vi.mock('@/lib/supabase/admin', () => ({
+  adminClient: () => ({ from: m.from }),
+}));
 vi.mock('@/lib/notifications/notifier', () => ({
   notifyUser: vi.fn().mockResolvedValue({ inApp: true, email: false }),
   notificationTemplates: { matchAlert: () => ({ type: 'match_alert', title: 'Match', message: 'Match found' }) },
@@ -126,6 +135,35 @@ const VALID_AI_ANALYSIS = {
   eligibility_concerns: [],
   opportunities: [],
 };
+
+const CENTRAL_JOB_INTELLIGENCE = {
+  summary: 'Site reliability engineering opportunity.',
+  job_family: 'Site Reliability Engineering',
+  industry_tags: ['Technology'],
+  seniority: 'experienced',
+  workplace_arrangement: 'remote',
+  employment_type: 'full_time',
+  skills: ['AWS'],
+  requirements: [{
+    text: 'AWS experience',
+    category: 'skill',
+    mandatory: true,
+    importance: 5,
+    quote: 'AWS experience is required.',
+    context: '',
+  }],
+  jobCoverageConfidence: 0.95,
+};
+
+const CENTRAL_REQUIREMENTS = [{
+  kind: 'mandatory',
+  category: 'skill',
+  text: 'AWS experience',
+  quote: 'AWS experience is required.',
+  context: undefined,
+  importance: 5,
+  ambiguous: false,
+}];
 
 function profileRow(over: Partial<Record<string, unknown>> = {}) {
   return {
@@ -548,6 +586,14 @@ describe('Mission007 analyzeMatch action', () => {
     m.hasAiAccess.mockResolvedValue(false);
     m.aiForTask.mockReturnValue({ adapter: {}, provider: 'groq', model: 'm' });
     m.trackedAdapter.mockResolvedValue({});
+    m.ensureCentralJobIntelligence.mockResolvedValue({
+      status: 'ready',
+      value: CENTRAL_JOB_INTELLIGENCE,
+      provider: 'groq',
+      model: 'central-job-model',
+      contentHash: 'central-content-hash',
+    });
+    m.toEligibilityRequirements.mockReturnValue(CENTRAL_REQUIREMENTS);
   });
 
   it('invokes the deterministic engine and stores a matchResultSchema row', async () => {
@@ -566,7 +612,7 @@ describe('Mission007 analyzeMatch action', () => {
     const upsertCall = m.from.mock.calls.find((c) => c[0] === 'job_matches');
     expect(upsertCall).toBeTruthy();
     expect(m.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({ user_id: USER_ID, job_id: JOB_ID, provider: 'deterministic', model: 'deterministic' }),
+      expect.objectContaining({ user_id: USER_ID, job_id: JOB_ID, provider: 'central-job-intelligence', model: 'deterministic-profile-match-v1' }),
       { onConflict: 'user_id,job_id' },
     );
   });
@@ -617,38 +663,19 @@ describe('Mission007 analyzeMatch action', () => {
     expect(m.from).not.toHaveBeenCalledWith('job_matches');
   });
 
-  it('still stores a deterministic result when AI fails after access is granted', async () => {
-    tables['jobs'] = { data: { id: JOB_ID, title: 'SRE', company: 'Acme', location: 'BUD', description: 'AWS experience is required.', last_verified_at: null }, error: null };
-    tables['profiles'] = { data: profileRow(), error: null };
-    tables['career_entries'] = { data: [], error: null };
-    m.hasAiAccess.mockResolvedValue(true);
-    m.generateStructured.mockRejectedValue(new Error('AI unavailable'));
-
-    await expect(analyzeMatch(formWith())).rejects.toThrow(`/jobs/${JOB_ID}?analyzed=1`);
-    expect(m.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({ provider: 'deterministic', model: 'deterministic' }),
-      { onConflict: 'user_id,job_id' },
-    );
-  });
-
-  it('still stores a deterministic result when the access check itself fails', async () => {
-    tables['jobs'] = { data: { id: JOB_ID, title: 'SRE', company: 'Acme', location: 'BUD', description: 'AWS experience is required.', last_verified_at: null }, error: null };
-    tables['profiles'] = { data: profileRow(), error: null };
-    tables['career_entries'] = { data: [], error: null };
-    // An access-check failure inside the task runner must not prevent the
-    // deterministic-only assessment. The runner is invoked but degrades.
-    m.hasAiAccess.mockRejectedValue(new Error('access check unavailable'));
-    m.generateStructured.mockRejectedValue(new Error('AI access is not available for this user.'));
-
-    await expect(analyzeMatch(formWith())).rejects.toThrow(`/jobs/${JOB_ID}?analyzed=1`);
-    expect(m.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({ provider: 'deterministic', model: 'deterministic' }),
-      { onConflict: 'user_id,job_id' },
-    );
-  });
-
-  it('sends a minimal candidate payload to the AI provider with no unnecessary personal fields', async () => {
-    tables['jobs'] = { data: { id: JOB_ID, title: 'SRE', company: 'Acme', location: 'BUD', description: 'AWS experience is required.', last_verified_at: null }, error: null };
+  it('uses shared job intelligence without sending a candidate profile to job-extraction AI', async () => {
+    tables['jobs'] = {
+      data: {
+        id: JOB_ID,
+        title: 'SRE',
+        company: 'Acme',
+        location: 'BUD',
+        source: 'jobtech_stream',
+        description: 'AWS experience is required.',
+        last_verified_at: null,
+      },
+      error: null,
+    };
     tables['profiles'] = {
       data: profileRow({
         email: 'private@example.org',
@@ -662,44 +689,33 @@ describe('Mission007 analyzeMatch action', () => {
       ],
       error: null,
     };
-    m.hasAiAccess.mockResolvedValue(true);
-    m.generateStructured.mockResolvedValue({
-      value: VALID_AI_ANALYSIS,
-      usage: { provider: 'groq', model: 'm', text: JSON.stringify(VALID_AI_ANALYSIS) },
+
+    await expect(analyzeMatch(formWith())).rejects.toThrow(`/jobs/${JOB_ID}?analyzed=1`);
+
+    expect(m.ensureCentralJobIntelligence).toHaveBeenCalledTimes(1);
+    const centralJob = m.ensureCentralJobIntelligence.mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(centralJob).toMatchObject({
+      id: JOB_ID,
+      title: 'SRE',
+      company: 'Acme',
+      location: 'BUD',
+      source: 'jobtech_stream',
+      description: 'AWS experience is required.',
     });
+    expect(JSON.stringify(centralJob)).not.toContain('Ada');
+    expect(JSON.stringify(centralJob)).not.toContain('private@example.org');
+    expect(JSON.stringify(centralJob)).not.toContain('internal-profile-id');
+    expect(JSON.stringify(centralJob)).not.toContain('Ran AWS infrastructure.');
+    expect(m.generateStructured).not.toHaveBeenCalled();
 
-    await expect(analyzeMatch(formWith())).rejects.toThrow(`/jobs/${JOB_ID}?analyzed=1`);
-
-    // Capture the actual request serialized for the AI provider.
-    const request = m.generateStructured.mock.calls[0]?.[1] as { prompt: string } | undefined;
-    expect(request).toBeTruthy();
-    const prompt = request!.prompt;
-
-    // Relevant matching information remains available to the AI.
-    expect(prompt).toContain('I have AWS experience'); // summary
-    expect(prompt).toContain('AWS, Python'); // skills
-    expect(prompt).toContain('Engineer'); // headline
-    expect(prompt).toContain('Budapest'); // location
-    expect(prompt).toContain('remote'); // work preferences
-    expect(prompt).toContain('Ran AWS infrastructure.'); // career entry description
-
-    // Unnecessary personal / account metadata is absent.
-    expect(prompt).not.toContain('Ada'); // full_name
-    expect(prompt).not.toContain('private@example.org'); // email
-    expect(prompt).not.toContain('2026-11-20T10:00:00Z'); // profile timestamp
-    expect(prompt).not.toContain('internal-profile-id'); // internal identifier
-  });
-
-  it('falls back to deterministic when the AI returns invalid JSON structure', async () => {
-    tables['jobs'] = { data: { id: JOB_ID, title: 'SRE', company: 'Acme', location: 'BUD', description: 'AWS experience is required.', last_verified_at: null }, error: null };
-    tables['profiles'] = { data: profileRow(), error: null };
-    tables['career_entries'] = { data: [], error: null };
-    m.hasAiAccess.mockResolvedValue(true);
-    m.generateStructured.mockRejectedValue(new Error('AI provider returned an invalid structured response.'));
-
-    await expect(analyzeMatch(formWith())).rejects.toThrow(`/jobs/${JOB_ID}?analyzed=1`);
     expect(m.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({ provider: 'deterministic' }),
+      expect.objectContaining({
+        user_id: USER_ID,
+        job_id: JOB_ID,
+        provider: 'central-job-intelligence',
+        model: 'deterministic-profile-match-v1',
+        eligibility: expect.objectContaining({ scoringMethod: 'central_ai_personal_v1' }),
+      }),
       { onConflict: 'user_id,job_id' },
     );
   });

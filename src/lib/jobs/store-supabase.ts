@@ -47,6 +47,7 @@
  */
 
 import type { JobRecord, RecordStore, CandidateQuery } from './pipeline';
+import { centralJobIntelligenceSchema } from './central-job-intelligence-schema';
 
 /**
  * Minimal Supabase query-builder surface used by the store. The real
@@ -318,6 +319,17 @@ function enrichmentFromRow(row: Record<string, unknown>): JobRecord['enrichment'
     provider: (row.provider as string) ?? '',
     model: (row.model as string) ?? '',
     degraded: Boolean(row.degraded),
+    central_intelligence: (() => {
+      const payload = row.payload && typeof row.payload === 'object'
+        ? row.payload as Record<string, unknown>
+        : {};
+      const nested = payload.central_intelligence ??
+        (payload.enrichment && typeof payload.enrichment === 'object'
+          ? (payload.enrichment as Record<string, unknown>).central_intelligence
+          : undefined);
+      const parsed = centralJobIntelligenceSchema.safeParse(nested);
+      return parsed.success ? parsed.data : undefined;
+    })(),
   };
 }
 
@@ -392,7 +404,7 @@ export class SupabaseRecordStore implements RecordStore {
     if (typeof contentHash !== 'string' || contentHash.length === 0) return null;
     const res = await this.db
       .from('job_enrichments')
-      .select('content_hash, provider, model, degraded, enriched_at')
+      .select('content_hash, provider, model, degraded, enriched_at, payload')
       .eq('job_id', jobId)
       .eq('content_hash', contentHash)
       .order('enriched_at', { ascending: false })
@@ -426,7 +438,7 @@ export class SupabaseRecordStore implements RecordStore {
     if (ids.length === 0) return out;
     const res = await this.db
       .from('job_enrichments')
-      .select('job_id, content_hash, provider, model, degraded, enriched_at')
+      .select('job_id, content_hash, provider, model, degraded, enriched_at, payload')
       .in('job_id', ids);
     assertNoError(res, 'loadEnrichmentsForRows');
     const enrichRows = asRows(res, 'loadEnrichmentsForRows');
@@ -625,7 +637,7 @@ export class SupabaseRecordStore implements RecordStore {
               provider: record.enrichment.provider,
               degraded: record.enrichment.degraded,
               quality_ok: !record.enrichment.degraded,
-              payload: record,
+              payload: { central_intelligence: record.enrichment.central_intelligence ?? null },
               enriched_at: record.enrichment.enriched_at,
             },
           ],

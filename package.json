@@ -11,6 +11,7 @@
     "lint": "eslint .",
     "import-jobs": "tsx scripts/import-jobs.ts",
     "worker:once": "tsx scripts/ingestion-worker.ts",
+    "import-jobtech-stream-sample": "tsx scripts/import-jobtech-stream-sample.ts",
     "add-board": "tsx scripts/add-board.ts",
     "reconcile-deletion": "tsx scripts/reconcile-deletion.ts"
   },

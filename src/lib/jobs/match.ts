@@ -1753,6 +1753,8 @@ export interface ExtractedRequirement {
   quote: string;
   /** Relevant context such as years of experience or proficiency level. */
   context?: string;
+  /** Central AI importance weight (1–5); legacy deterministic extraction defaults to 3. */
+  importance?: number;
   ambiguous?: boolean;
 }
 

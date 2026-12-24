@@ -16,6 +16,75 @@ describe('AI gateway',()=>{
  ] as const)('rejects incomplete or unconfirmed %s output without leaking the content',async(provider,body)=>{const adapter=new HttpAdapter({provider,model:'model',key:'secret'},vi.fn().mockResolvedValue(new Response(JSON.stringify(body))));try{await adapter.generate({system:'',prompt:''});throw new Error('unexpected success');}catch(error){expect(String(error)).toContain('did not return a complete response');expect(String(error)).not.toContain('partial private content');}});
  it('omits Gemini thought parts instead of storing them as user-facing output',async()=>{const body={candidates:[{finishReason:'STOP',content:{parts:[{text:'internal thought',thought:true},{text:'Final answer'},{text:' continued',thought:false}]}}]};const adapter=new HttpAdapter({provider:'google',model:'model',key:'secret'},vi.fn().mockResolvedValue(new Response(JSON.stringify(body))));expect((await adapter.generate({system:'',prompt:''})).text).toBe('Final answer continued');});
  it('does not report a failed provider as successful',async()=>{const adapter=new HttpAdapter({provider:'groq',model:'x',key:'x'},vi.fn().mockResolvedValue(new Response('',{status:503})));await expect(adapter.generate({system:'',prompt:''})).rejects.toThrow('503');});
+ it('includes a bounded sanitized provider error message for invalid requests',async()=>{
+  const body={error:{message:'Unsupported schema keyword minLength. gsk_secret_must_not_leak'}};
+  const adapter=new HttpAdapter({provider:'groq',model:'openai/gpt-oss-20b',key:'secret'},vi.fn().mockResolvedValue(new Response(JSON.stringify(body),{status:400})));
+  try{await adapter.generate({system:'',prompt:'',jsonSchema:{type:'object'}});throw new Error('unexpected success');}
+  catch(error){
+   expect(String(error)).toContain('HTTP 400');
+   expect(String(error)).toContain('Unsupported schema keyword minLength');
+   expect(String(error)).not.toContain('gsk_secret_must_not_leak');
+  }
+ });
+ it('sends strict JSON Schema to supported Groq GPT-OSS models',async()=>{
+  const body={choices:[{finish_reason:'stop',message:{content:'{"score":7}'}}]};
+  const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify(body)));
+  const adapter=new HttpAdapter({provider:'groq',model:'openai/gpt-oss-20b',key:'secret'},fetcher);
+  await adapter.generate({system:'Extract data',prompt:'source',jsonSchema:{type:'object',properties:{score:{type:'number'}},required:['score'],additionalProperties:false},schemaName:'test_score'});
+  const request=JSON.parse(String(fetcher.mock.calls[0][1]?.body));
+  expect(request.response_format).toEqual({type:'json_schema',json_schema:{name:'test_score',strict:true,schema:{type:'object',properties:{score:{type:'number'}},required:['score'],additionalProperties:false}}});
+  expect(request.reasoning_effort).toBe('low');
+ });
+ it('marks defaulted nested Zod keys required for Groq strict schemas',async()=>{
+  const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify({
+   choices:[{finish_reason:'stop',message:{content:'{"summary":"","nested":{"inner":""}}'}}],
+  })));
+  const adapter=new HttpAdapter({provider:'groq',model:'openai/gpt-oss-20b',key:'secret'},fetcher);
+  const schema=z.object({
+   summary:z.string().default(''),
+   nested:z.object({inner:z.string().default('')}).default({inner:''}),
+  });
+  await generateStructured(adapter,{system:'Return structured data',prompt:'source'},schema);
+  const request=JSON.parse(String(fetcher.mock.calls[0][1]?.body));
+  const outputSchema=request.response_format.json_schema.schema;
+  expect(outputSchema.required).toEqual(['summary','nested']);
+  expect(outputSchema.additionalProperties).toBe(false);
+  expect(outputSchema.properties.nested.required).toEqual(['inner']);
+  expect(outputSchema.properties.nested.additionalProperties).toBe(false);
+ });
+ it('uses JSON object mode for Groq models without strict schema support',async()=>{
+  const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify({choices:[{finish_reason:'stop',message:{content:'{"score":7}'}}]})));
+  const adapter=new HttpAdapter({provider:'groq',model:'llama-3.3-70b-versatile',key:'secret'},fetcher);
+  await adapter.generate({system:'Return JSON',prompt:'source',jsonSchema:{type:'object',properties:{score:{type:'number'}},required:['score'],additionalProperties:false}});
+  const request=JSON.parse(String(fetcher.mock.calls[0][1]?.body));
+  expect(request.response_format).toEqual({type:'json_object'});
+ });
+ it('passes a Zod-derived JSON schema into the provider for structured generation',async()=>{
+  const adapter={capabilities:{text:true,structured:true,streaming:false,tools:false,vision:false,embeddings:false},generate:vi.fn().mockResolvedValue({text:'{"score":7}',provider:'groq',model:'openai/gpt-oss-20b'})};
+  const result=await generateStructured(adapter,{system:'',prompt:''},z.object({score:z.number()}));
+  expect(result.value).toEqual({score:7});
+  expect(adapter.generate).toHaveBeenCalledWith(expect.objectContaining({
+   schemaName:'meridian_structured_response',
+   jsonSchema:expect.objectContaining({type:'object',properties:{score:{type:'number'}},required:['score'],additionalProperties:false}),
+  }));
+ });
+ it('honours Groq Retry-After for shared structured evaluation',async()=>{
+  vi.useFakeTimers();
+  try {
+   const adapter={capabilities:{text:true,structured:true,streaming:false,tools:false,vision:false,embeddings:false},generate:vi.fn()
+    .mockRejectedValueOnce(new Error('AI provider groq returned HTTP 429: retry-after-ms=18000'))
+    .mockResolvedValueOnce({text:'{"score":7}',provider:'groq',model:'openai/gpt-oss-20b'})};
+   const pending=generateStructured(adapter,{system:'',prompt:'',retryBaseMs:1200},z.object({score:z.number()}));
+   await vi.advanceTimersByTimeAsync(17_999);
+   expect(adapter.generate).toHaveBeenCalledTimes(1);
+   await vi.advanceTimersByTimeAsync(1);
+   const result=await pending;
+   expect(result.value).toEqual({score:7});
+   expect(adapter.generate).toHaveBeenCalledTimes(2);
+  } finally {
+   vi.useRealTimers();
+  }
+ });
  it('validates structured output',async()=>{const adapter={capabilities:{text:true,structured:true,streaming:false,tools:false,vision:false,embeddings:false},generate:vi.fn().mockResolvedValue({text:'{"score":"bad"}',provider:'groq',model:'x'})};await expect(generateStructured(adapter,{system:'',prompt:''},z.object({score:z.number()}))).rejects.toThrow('invalid structured response');});
 });
 
