@@ -281,6 +281,52 @@ describe('structured cover letter generation', () => {
     expect(document.paragraphs.map((paragraph) => paragraph.text).join(' ')).not.toMatch(/i.?m sorry|couldn.t find/i);
   });
 
+  it('allows a motivation note to personalize a later paragraph without treating it as qualification evidence', async () => {
+    const motivation = 'I am genuinely interested in the company because its work makes complex services easier for people to use.';
+    const form = formWith('cover_letter');
+    form.set('candidate_brief', motivation);
+    const value = {
+      ...coverLetterDraft,
+      coverLetterParagraphs: coverLetterDraft.coverLetterParagraphs.map((paragraph, index) =>
+        index === 2
+          ? {
+              ...paragraph,
+              text: paragraph.text + ' I am also genuinely drawn to this role because the company focuses on making complex services easier for people to use.',
+              evidence: [...paragraph.evidence, { source_ref: 'candidate:brief', quote: motivation }],
+            }
+          : paragraph,
+      ),
+    };
+    m.runAiStructuredTask.mockResolvedValue({ value, provider: 'groq', model: 'test-model' });
+
+    await expect(generateDocument(form)).rejects.toThrow(/REDIRECT.*saved=1/);
+    const saved = m.createDocumentVersion.mock.calls[0][1];
+    const document = parseApplicationDocumentContent(saved.content);
+    expect(document?.kind).toBe('cover_letter');
+    if (!document || document.kind !== 'cover_letter') throw new Error('Expected structured cover letter');
+    expect(document.paragraphs[2].evidence).toContainEqual({ source_ref: 'candidate:brief', quote: motivation });
+  });
+
+  it('rejects a motivation note used to support a job-requirement assessment', async () => {
+    const motivation = 'I am genuinely interested in the company because its work makes complex services easier for people to use.';
+    const form = formWith('cover_letter');
+    form.set('candidate_brief', motivation);
+    m.runAiStructuredTask.mockResolvedValue({
+      value: {
+        ...coverLetterDraft,
+        requirementAssessments: [
+          { requirement: 'operational reporting', status: 'transferable', evidence: [{ source_ref: 'candidate:brief', quote: motivation }] },
+          coverLetterDraft.requirementAssessments[1],
+        ],
+      },
+      provider: 'groq',
+      model: 'test-model',
+    });
+
+    await expect(generateDocument(form)).rejects.toThrow(/motivation%20note.*cannot%20be%20used%20as%20evidence/);
+    expect(m.createDocumentVersion).not.toHaveBeenCalled();
+  });
+
   it('refuses to save a short refusal or generic non-letter response', async () => {
     m.runAiStructuredTask.mockResolvedValue({
       value: {
