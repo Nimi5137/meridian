@@ -476,3 +476,21 @@
   .document-entry{break-inside:avoid}
   .document-evidence-notes{display:none!important}
 }
+
+
+/* Structured CV and cover-letter customization */
+.structured-document-editor{margin-top:16px}
+.document-editor-group{border:1px solid #e3ebe5;border-radius:10px;padding:16px;margin:14px 0;background:#fff}
+.document-editor-group legend{padding:0 7px;color:#52766b;font-size:11px;font-weight:800;letter-spacing:.04em}
+.document-editor-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.document-editor-field{display:flex;flex-direction:column;gap:6px;min-width:0;margin:10px 0;color:#526960;font-size:11px;font-weight:700}
+.document-editor-field input,.document-editor-field textarea{width:100%;min-width:0;border:1px solid #dce6df;border-radius:7px;padding:10px 11px;background:#fbfdfb;color:#29443b;font:13px/1.5 var(--sans);font-weight:450}
+.document-editor-field textarea{resize:vertical;min-height:74px}
+.document-editor-field input:focus,.document-editor-field textarea:focus{outline:2px solid #aac7b8;outline-offset:1px;border-color:#789d8a}
+.document-editor-entry{border-top:1px solid #edf1ed;padding:12px 0 15px}
+.document-editor-entry-top{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#425d53;font-size:11px}
+.document-editor-remove{border:0;background:transparent;color:#9a6257;font-size:11px;font-weight:700;cursor:pointer}
+.document-editor-add{margin-top:10px}
+.document-editor-attestation{border-top:1px solid #e6ede8;padding-top:14px;margin-top:18px;color:#70867b;font-size:11px;line-height:1.6}
+.document-editor-attestation p{margin:0 0 12px}
+@media(max-width:600px){.document-editor-fields{grid-template-columns:minmax(0,1fr)}.document-editor-group{padding:12px}.document-editor-field{font-size:12px}}
