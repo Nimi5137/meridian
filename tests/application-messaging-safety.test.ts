@@ -29,6 +29,44 @@ describe('application messaging database security',()=>{
   });
 });
 
+const draftAction=emailActions.slice(
+  emailActions.indexOf('export async function draftApplicationEmail'),
+  emailActions.indexOf('export async function sendApplicationEmail'),
+);
+const emailPanel=readFileSync('src/app/applications/[id]/ApplicationEmailPanel.tsx','utf8');
+const sendAction=emailActions.slice(
+  emailActions.indexOf('export async function sendApplicationEmail'),
+  emailActions.indexOf('export async function refreshApplicationEmailThread'),
+);
+
+describe('AI-assisted employer email drafting',()=>{
+  it('creates a metered draft without invoking a mailbox send',()=>{
+    expect(draftAction).toContain("runAiStructuredTask(db,user.id,'email'");
+    expect(draftAction).toContain('applicationEmailDraftSchema');
+    expect(draftAction).not.toContain('sendGmailMessage');
+    expect(draftAction).not.toContain('sendOutlookMessage');
+    expect(draftAction).toContain('Draft ready. Review and edit it before sending.');
+  });
+
+  it('uses only confirmed profile data and the exact application conversation',()=>{
+    expect(draftAction).toContain('applyProfileFieldProvenance');
+    expect(draftAction).toContain('confirmedProfileFacts');
+    expect(draftAction).toContain(".eq('id',appId.data).eq('user_id',user.id)");
+    expect(draftAction).toContain(".eq('id',threadId.data).eq('application_id',appId.data).eq('user_id',user.id)");
+    expect(draftAction).toContain(".eq('thread_id',thread.id).eq('user_id',user.id)");
+    expect(draftAction).toContain("message.direction==='inbound'");
+    expect(draftAction).toContain("wrapAsData('saved application conversation'");
+  });
+
+  it('keeps sending separate and requires approval of the exact reviewed message',()=>{
+    expect(emailPanel).toContain('Draft email with Meridian');
+    expect(emailPanel).toContain('Review and edit the draft');
+    expect(emailPanel).toContain('value="yes" required');
+    expect(sendAction).toContain("form.get('approved')!=='yes'");
+    expect(sendAction).toContain('approved_body_sha256:bodyHash(body.data)');
+  });
+});
+
 describe('application conversation refresh safety',()=>{
   it('imports only exact employer replies as inbound messages',()=>{
     expect(refreshAction).toContain("if(from!==thread.employer_email.toLowerCase()||!message.text.trim())continue;");
