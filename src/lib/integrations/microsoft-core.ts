@@ -13,7 +13,68 @@ export function microsoftAuthorizationUrl(kind:MicrosoftKind,state:string,verifi
 async function jsonResponse(response:Response):Promise<unknown>{if(!response.ok)throw new Error('Microsoft request failed');const length=response.headers.get('content-length');if(length&&Number(length)>1_000_000)throw new Error('Microsoft response too large');if(!response.body)throw new Error('Microsoft response missing');const reader=response.body.getReader();const chunks:Uint8Array[]=[];let size=0;try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>1_000_000){await reader.cancel();throw new Error('Microsoft response too large');}chunks.push(value);}}finally{reader.releaseLock();}return JSON.parse(Buffer.concat(chunks).toString('utf8'));}
 const tokenSchema=z.object({access_token:z.string().min(1).max(8192),refresh_token:z.string().min(1).max(8192).optional(),expires_in:z.number().int().min(30).max(86400),scope:z.string().max(4000).optional(),token_type:z.string().refine(v=>v.toLowerCase()==='bearer')});
 const endpoint='https://login.microsoftonline.com/common/oauth2/v2.0/token';
-export async function exchangeMicrosoftCode(kind:MicrosoftKind,code:string,verifier:string,transport:typeof fetch=fetch):Promise<Tokens>{const config=microsoftConfig();const body=new URLSearchParams({client_id:config.clientId,client_secret:config.clientSecret,redirect_uri:config.redirectUri,grant_type:'authorization_code',code,code_verifier:verifier,scope:requested(kind)});const parsed=tokenSchema.parse(await jsonResponse(await transport(endpoint,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body,signal:AbortSignal.timeout(15000),redirect:'error'})));const scopes=parsed.scope?.toLowerCase().split(' ')||[];if(!parsed.refresh_token||!scope[kind].every(required=>scopes.some(item=>item===required.toLowerCase()||item===`https://graph.microsoft.com/${required.toLowerCase()}`)))throw new Error('Microsoft did not grant the required offline access and scopes');return {accessToken:parsed.access_token,refreshToken:parsed.refresh_token,expiresAt:new Date(Date.now()+parsed.expires_in*1000).toISOString()};}
+const safeMicrosoftTokenErrors=new Set([
+ 'invalid_client','invalid_grant','invalid_request','invalid_scope','unauthorized_client',
+ 'unsupported_grant_type','invalid_resource','temporarily_unavailable','server_error',
+]);
+async function logMicrosoftTokenRejection(response:Response){
+ let providerError='unknown';
+ let providerCodes:number[]=[];
+ try {
+  const value=await response.clone().json() as Record<string,unknown>;
+  if(typeof value.error==='string'&&safeMicrosoftTokenErrors.has(value.error))providerError=value.error;
+  if(Array.isArray(value.error_codes)){
+   providerCodes=value.error_codes
+    .filter((code):code is number=>typeof code==='number'&&Number.isInteger(code)&&code>0&&code<1_000_000_000)
+    .slice(0,3);
+  }
+ } catch { /* Provider error bodies are never logged. */ }
+ console.warn('[microsoft-oauth] token endpoint rejected authorization code',{
+  status:response.status,error:providerError,providerCodes,
+ });
+}
+export async function exchangeMicrosoftCode(kind:MicrosoftKind,code:string,verifier:string,transport:typeof fetch=fetch):Promise<Tokens>{
+ let config:ReturnType<typeof microsoftConfig>;
+ try { config=microsoftConfig(); }
+ catch {
+  console.warn('[microsoft-oauth] token exchange configuration unavailable',{category:'configuration'});
+  throw new Error('Microsoft token exchange is not configured');
+ }
+ const body=new URLSearchParams({client_id:config.clientId,client_secret:config.clientSecret,redirect_uri:config.redirectUri,grant_type:'authorization_code',code,code_verifier:verifier,scope:requested(kind)});
+ let response:Response;
+ try {
+  response=await transport(endpoint,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body,signal:AbortSignal.timeout(15000),redirect:'error'});
+ } catch {
+  console.warn('[microsoft-oauth] token endpoint request failed',{category:'transport'});
+  throw new Error('Microsoft token endpoint request failed');
+ }
+ if(!response.ok){
+  await logMicrosoftTokenRejection(response);
+  throw new Error('Microsoft token endpoint rejected authorization code');
+ }
+ let responseBody:unknown;
+ try { responseBody=await jsonResponse(response); }
+ catch {
+  console.warn('[microsoft-oauth] token endpoint response invalid',{category:'response'});
+  throw new Error('Microsoft token endpoint response invalid');
+ }
+ let parsed:z.infer<typeof tokenSchema>;
+ try { parsed=tokenSchema.parse(responseBody); }
+ catch {
+  console.warn('[microsoft-oauth] token endpoint response invalid',{category:'schema'});
+  throw new Error('Microsoft token endpoint response invalid');
+ }
+ const scopes=parsed.scope?.toLowerCase().split(' ')||[];
+ if(!parsed.refresh_token){
+  console.warn('[microsoft-oauth] token response missing refresh token',{category:'offline_access'});
+  throw new Error('Microsoft did not grant offline access');
+ }
+ if(!scope[kind].every(required=>scopes.some(item=>item===required.toLowerCase()||item===`https://graph.microsoft.com/${required.toLowerCase()}`))){
+  console.warn('[microsoft-oauth] token response missing required scopes',{category:'scopes'});
+  throw new Error('Microsoft did not grant the required scopes');
+ }
+ return {accessToken:parsed.access_token,refreshToken:parsed.refresh_token,expiresAt:new Date(Date.now()+parsed.expires_in*1000).toISOString()};
+}
 export async function refreshMicrosoftTokens(kind:MicrosoftKind,refreshToken:string,transport:typeof fetch=fetch):Promise<Tokens>{const config=microsoftConfig();const body=new URLSearchParams({client_id:config.clientId,client_secret:config.clientSecret,grant_type:'refresh_token',refresh_token:refreshToken,scope:requested(kind)});const parsed=tokenSchema.parse(await jsonResponse(await transport(endpoint,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body,signal:AbortSignal.timeout(15000),redirect:'error'})));return {accessToken:parsed.access_token,refreshToken:parsed.refresh_token||refreshToken,expiresAt:new Date(Date.now()+parsed.expires_in*1000).toISOString()};}
 async function graphGet(url:string,token:string,transport:typeof fetch=fetch){return jsonResponse(await transport(url,{headers:{authorization:`Bearer ${token}`},signal:AbortSignal.timeout(15000),redirect:'error',cache:'no-store'}));}
 export async function microsoftAccount(token:string,transport:typeof fetch=fetch){const data=z.object({id:z.string().min(1).max(255),mail:z.string().max(320).nullable().optional(),userPrincipalName:z.string().max(320).nullable().optional()}).parse(await graphGet('https://graph.microsoft.com/v1.0/me?$select=id,mail,userPrincipalName',token,transport));const account=data.mail||data.userPrincipalName;if(!account||account.length<3)throw new Error('Microsoft account address unavailable');return account;}
