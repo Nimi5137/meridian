@@ -375,7 +375,7 @@ export async function saveStructuredDocumentVersion(form:FormData) {
  const content=JSON.stringify(edited);
  if(content.length>30000)redirect(`${back}?error=The%20edited%20document%20is%20too%20large%20to%20save`);
  const plainText=applicationDocumentToPlainText(content);
- const attestedClaims=[...new Set(plainText.split(/\\r?\\n/).map((line)=>line.replace(/^•\\s*/,'').trim()).filter((line)=>line.length>=12))];
+ const attestedClaims=[...new Set(plainText.split(/\r?\n/).map((line)=>line.replace(/^•\s*/,'').trim()).filter((line)=>line.length>=12))];
  if(attestedClaims.length===0||attestedClaims.length>100)redirect(`${back}?error=The%20edited%20document%20must%20contain%20a%20reviewable%20set%20of%20factual%20statements`);
  const claims:DocumentClaims={...EMPTY_CLAIMS,attestation:'user_confirmed',user_attested_claims:attestedClaims};
  if(validateUserAttestedClaims(plainText,claims).length>0)redirect(`${back}?error=The%20edited%20document%20could%20not%20be%20validated.%20Review%20all%20factual%20statements`);
