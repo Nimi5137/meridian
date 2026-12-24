@@ -245,7 +245,7 @@ export async function generateDocument(form:FormData) {
   else if(original?.kind==='project')grouped.projects.push(item);
   else grouped.additional.push(item);
  }
- const sortNewest=(items:typeof grouped.experience)=>items.sort((a,b)=>(b.start_date||'').localeCompare(a.start_date||''));
+ const sortNewest=(items:typeof grouped.experience)=>items.sort((a,b)=>{const aDate=selectedEntries.get(a.source_ref)?.start_date??'';const bDate=selectedEntries.get(b.source_ref)?.start_date??'';return bDate.localeCompare(aDate);});
  sortNewest(grouped.experience);sortNewest(grouped.education);sortNewest(grouped.projects);sortNewest(grouped.additional);
  const languageRows=Array.isArray(confirmedProfileData.languages)?confirmedProfileData.languages:[];
  const languages=languageRows.flatMap((raw)=>{
@@ -365,7 +365,7 @@ function stripDocumentEvidence(document:ApplicationDocument):ApplicationDocument
    additional:stripEntries(document.additional),
    licenses:document.licenses.map(strip),
    certifications:document.certifications.map(strip),
-   tailoring:{represented_requirements:[],requirements_to_review:[]},
+   tailoring:{represented_requirements:[],requirements_to_review:[],assessment_status:'unavailable',requirement_assessments:[]},
   };
  }
  return {
