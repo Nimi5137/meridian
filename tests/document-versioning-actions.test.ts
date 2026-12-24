@@ -299,6 +299,9 @@ describe('structured cover letter generation', () => {
     m.runAiStructuredTask.mockResolvedValue({ value, provider: 'groq', model: 'test-model' });
 
     await expect(generateDocument(form)).rejects.toThrow(/REDIRECT.*saved=1/);
+    const generationPrompt = m.runAiStructuredTask.mock.calls[0][3].prompt as string;
+    expect(generationPrompt).toContain(motivation);
+    expect(generationPrompt).not.toContain('candidate:brief');
     const saved = m.createDocumentVersion.mock.calls[0][1];
     const document = parseApplicationDocumentContent(saved.content);
     expect(document?.kind).toBe('cover_letter');
