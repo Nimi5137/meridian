@@ -14,6 +14,7 @@ const m = vi.hoisted(() => ({
   parseDocumentClaims: vi.fn(),
   validateUserAttestedClaims: vi.fn(),
   loadJobRequirements: vi.fn(),
+  loadProfileEvidence: vi.fn(),
 }));
 vi.mock('@/lib/auth', () => ({ requireUser: m.requireUser }));
 vi.mock('@/lib/ai/task-runner', () => ({
@@ -179,6 +180,7 @@ beforeEach(() => {
   const { db } = mockDb();
   m.requireUser.mockResolvedValue({ db, user: { id: USER_ID, email: 'jordan@example.com' } });
   m.hasAiAccess.mockResolvedValue(true);
+  m.loadProfileEvidence.mockResolvedValue({skills:['Python','Reporting'],licenses:['CPA'],certifications:['Lean Six Sigma Yellow Belt'],languages:[],workAuthorizations:[],experience:[],education:[]});
   m.loadJobRequirements.mockResolvedValue([
     { text: 'operational reporting' },
     { text: 'SQL' },
@@ -216,8 +218,12 @@ describe('structured CV generation', () => {
     if (!document || document.kind !== 'cv') throw new Error('Expected structured CV');
     expect(document.candidate.name).toBe('Jordan Example');
     expect(document.skills.map((skill) => skill.text)).toEqual(['Python', 'Reporting']);
+    expect(document.licenses.map((item) => item.text)).toEqual(['CPA']);
+    expect(document.certifications.map((item) => item.text)).toEqual(['Lean Six Sigma Yellow Belt']);
     expect(document.experience[0].bullets[0].text).toContain('operational reports');
     expect(saved.claims.skills).toEqual(['Python', 'Reporting']);
+    expect(saved.claims.licenses).toEqual(['CPA']);
+    expect(saved.claims.certifications).toEqual(['Lean Six Sigma Yellow Belt']);
     expect(saved.provider).toBe('groq');
   });
 });

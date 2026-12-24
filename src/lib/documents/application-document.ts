@@ -69,7 +69,8 @@ const cvDocumentSchema = z.object({
   projects: z.array(careerItemSchema).max(30),
   additional: z.array(careerItemSchema).max(30),
   languages: z.array(z.object({ name: z.string().min(1).max(100), level: z.string().max(40) })).max(20),
-  certifications: z.array(z.string().min(1).max(160)).max(50),
+  licenses: z.array(evidencedTextSchema).max(50).default([]),
+  certifications: z.array(evidencedTextSchema).max(50).default([]),
   tailoring: z.object({
     represented_requirements: z.array(z.string().max(240)).max(30),
     requirements_to_review: z.array(z.string().max(240)).max(30),
@@ -166,9 +167,13 @@ export function applicationDocumentToBlocks(content: string): DocumentBlock[] {
       blocks.push({ type: 'heading', text: 'Languages' });
       blocks.push({ type: 'paragraph', text: document.languages.map((item) => item.level ? item.name + ' — ' + item.level : item.name).join('  ·  ') });
     }
+    if (document.licenses.length) {
+      blocks.push({ type: 'heading', text: 'Licenses' });
+      for (const item of document.licenses) blocks.push({ type: 'bullet', text: item.text });
+    }
     if (document.certifications.length) {
       blocks.push({ type: 'heading', text: 'Certifications' });
-      for (const item of document.certifications) blocks.push({ type: 'bullet', text: item });
+      for (const item of document.certifications) blocks.push({ type: 'bullet', text: item.text });
     }
     return blocks;
   }
@@ -215,6 +220,8 @@ export function getApplicationDocumentEvidence(document: ApplicationDocument): E
   if (document.kind === 'cv') {
     add(document.summary);
     document.skills.forEach(add);
+    document.licenses.forEach(add);
+    document.certifications.forEach(add);
     [...document.experience, ...document.education, ...document.projects, ...document.additional]
       .forEach((entry) => entry.bullets.forEach(add));
   } else {

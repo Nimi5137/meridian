@@ -13,7 +13,7 @@ import {appOrigin,billingConfigured} from '@/lib/billing/config';
 import {getLaunchBlockers,resolveLaunchControls} from '@/lib/launch/controls';
 import {scanCv} from '@/lib/cv/malware-scan';
 import {runAiStructuredTask,AiSpendCapError} from '@/lib/ai/task-runner';
-import {createDocumentVersion,parseDocumentClaims,validateUserAttestedClaims,EMPTY_CLAIMS,type DocumentClaims} from '@/lib/applications/documents';
+import {createDocumentVersion,loadProfileEvidence,parseDocumentClaims,validateUserAttestedClaims,EMPTY_CLAIMS,type DocumentClaims} from '@/lib/applications/documents';
 import {wrapAsData} from '@/lib/security/prompt-injection';
 import {loadJobRequirements} from '@/lib/jobs/requirements';
 import {generatedApplicationDocumentDraftSchema,normalizeEvidenceText,evidenceQuoteExists,type EvidenceLink,type ApplicationDocument} from '@/lib/documents/application-document';
@@ -89,6 +89,7 @@ export async function generateDocument(form:FormData) {
   id:string;kind:string;title:string;organization:string;start_date:string|null;end_date:string|null;description:string;
   review_state?:unknown;verification_level?:unknown;
  }>);
+ const profileEvidence=await loadProfileEvidence(db,user.id);
  const profileSummary=String(confirmedProfileData.summary??'').trim();
  const profileSkills=String(confirmedProfileData.skills??'').trim();
  const skillNames=profileSkills.split(/[,\n;|•]+/).map((item)=>item.trim()).filter(Boolean).filter((item,index,array)=>array.findIndex((other)=>normalizeEvidenceText(other)===normalizeEvidenceText(item))===index).slice(0,40);
@@ -99,6 +100,8 @@ export async function generateDocument(form:FormData) {
  addSource('profile:summary',profileSummary);
  addSource('profile:headline',String(confirmedProfileData.headline??''));
  addSource('profile:skills',profileSkills);
+ addSource('profile:licenses',(profileEvidence.licenses??[]).join('\n'));
+ addSource('profile:certifications',(profileEvidence.certifications??[]).join('\n'));
  addSource('profile:career_goals',String(confirmedProfileData.career_goals??''));
  addSource('job:title',String(job.title??''));
  addSource('job:company',String(job.company??''));
@@ -216,8 +219,8 @@ export async function generateDocument(form:FormData) {
   }
   return [];
  }).slice(0,20);
- const profileCertifications=Array.isArray(confirmedProfileData.certifications)?confirmedProfileData.certifications:[];
- const certifications=profileCertifications.map((item)=>typeof item==='string'?item:String((item as Record<string,unknown>)?.name??'')).filter(Boolean).slice(0,40);
+ const licenses=(profileEvidence.licenses??[]).filter(Boolean).slice(0,40);
+ const certifications=(profileEvidence.certifications??[]).filter(Boolean).slice(0,40);
  const requirementMatchText=[
   draft.summary?.text??'',
   ...uniqueSkills.map((skill)=>skill.name),
@@ -240,7 +243,8 @@ export async function generateDocument(form:FormData) {
    skills:uniqueSkills.map((skill)=>({text:skill.name,evidence:skill.evidence})),
    ...grouped,
    languages,
-   certifications,
+   licenses:licenses.map((text)=>({text,evidence:[{source_ref:'profile:licenses',quote:text}]})),
+   certifications:certifications.map((text)=>({text,evidence:[{source_ref:'profile:certifications',quote:text}]})),
    tailoring:{represented_requirements:represented,requirements_to_review:review},
   };
   if(!document.summary&&!document.skills.length&&!document.experience.length&&!document.education.length&&!document.projects.length&&!document.additional.length){
@@ -282,6 +286,8 @@ export async function generateDocument(form:FormData) {
    entry.bullets.forEach((bullet)=>bullet.evidence.forEach((item)=>selectedSourceRefs.add(item.source_ref)));
   }
   document.summary?.evidence.forEach((item)=>selectedSourceRefs.add(item.source_ref));
+  document.licenses.forEach((item)=>item.evidence.forEach((link)=>selectedSourceRefs.add(link.source_ref)));
+  document.certifications.forEach((item)=>item.evidence.forEach((link)=>selectedSourceRefs.add(link.source_ref)));
  }else{
   document.paragraphs.forEach((paragraph)=>paragraph.evidence.forEach((item)=>selectedSourceRefs.add(item.source_ref)));
  }
@@ -290,7 +296,8 @@ export async function generateDocument(form:FormData) {
  try{
   claims=parseDocumentClaims({
    skills:document.kind==='cv'?document.skills.map((skill)=>skill.text):uniqueSkills.filter((skill)=>document.kind==='cover_letter'&&document.paragraphs.some((paragraph)=>normalizeEvidenceText(paragraph.text).includes(normalizeEvidenceText(skill.name)))).map((skill)=>skill.name),
-   licenses:document.kind==='cv'?document.certifications:[],
+   licenses:document.kind==='cv'?document.licenses.map((item)=>item.text):[],
+   certifications:document.kind==='cv'?document.certifications.map((item)=>item.text):[],
    languages:languages.map((language)=>({code:language.name,level:language.level||'unknown'})),
    authorizations:[],
    experience:selectedCareer.filter((entry)=>entry?.kind==='experience').map((entry)=>({title:entry!.title,company:entry!.organization||undefined})),

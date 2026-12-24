@@ -82,7 +82,8 @@ export function ApplicationDocumentPreview({
       {renderEntries('Projects', document.projects)}
       {renderEntries('Additional Experience', document.additional)}
       {document.languages.length > 0 && <section className="document-section"><h2>Languages</h2><p>{document.languages.map((item) => item.level ? item.name + ' — ' + item.level : item.name).join('  ·  ')}</p></section>}
-      {document.certifications.length > 0 && <section className="document-section"><h2>Certifications</h2><ul>{document.certifications.map((item, index) => <li key={index}>{item}</li>)}</ul></section>}
+      {document.licenses.length > 0 && <section className="document-section"><h2>Licenses</h2><ul>{document.licenses.map((item, index) => <li key={index}>{item.text}</li>)}</ul></section>}
+      {document.certifications.length > 0 && <section className="document-section"><h2>Certifications</h2><ul>{document.certifications.map((item, index) => <li key={index}>{item.text}</li>)}</ul></section>}
     </article>
   );
 }
