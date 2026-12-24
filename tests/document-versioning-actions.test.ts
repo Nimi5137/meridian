@@ -15,6 +15,7 @@ const m = vi.hoisted(() => ({
   validateUserAttestedClaims: vi.fn(),
   loadJobRequirements: vi.fn(),
   loadProfileEvidence: vi.fn(),
+  sourceDocumentKind: 'cv' as 'cv' | 'cover_letter',
 }));
 vi.mock('@/lib/auth', () => ({ requireUser: m.requireUser }));
 vi.mock('@/lib/ai/task-runner', () => ({
@@ -35,7 +36,7 @@ vi.mock('@/lib/applications/documents', () => ({
   EMPTY_CLAIMS: { skills: [], experience: [], education: [], languages: [], licenses: [], certifications: [], authorizations: [], user_attested_claims: [] },
 }));
 
-import { generateDocument, saveDocumentVersion } from '../src/app/actions';
+import { generateDocument, saveDocumentVersion, saveStructuredDocumentVersion } from '../src/app/actions';
 import { parseApplicationDocumentContent } from '../src/lib/documents/application-document';
 
 const USER_ID = '00000000-0000-4000-8000-000000000099';
@@ -104,6 +105,9 @@ const coverLetterDraft = {
 
 function queryBuilder(table: string, inserted: Record<string, unknown>[]) {
   const data = () => {
+    if (table === 'application_documents') {
+      return { id: 'doc-1', application_id: APP_ID, kind: m.sourceDocumentKind };
+    }
     if (table === 'applications') {
       return {
         id: APP_ID,
@@ -192,6 +196,7 @@ beforeEach(() => {
     return claims.user_attested_claims.every((claim) => content.includes(claim)) ? [] : ['missing claim ledger'];
   });
   m.createDocumentVersion.mockResolvedValue({ documentId: 'doc-1', version: 3 });
+  m.sourceDocumentKind = 'cv';
   m.runAiStructuredTask.mockImplementation(async (_db: unknown, _user: string, task: string) => ({
     value: task === 'cover_letter' ? coverLetterDraft : cvDraft,
     provider: 'groq',
@@ -259,6 +264,46 @@ describe('structured cover letter generation', () => {
   });
 });
 
+describe('evidence anchor handling', () => {
+  it('accepts a short credential quote only when it exactly matches confirmed profile evidence', async () => {
+    m.runAiStructuredTask.mockResolvedValue({
+      value: {
+        ...cvDraft,
+        summary: {
+          text: 'Operations analyst with a CPA credential and experience in reporting and process improvement.',
+          evidence: [
+            ...cvDraft.summary.evidence,
+            { source_ref: 'profile:licenses', quote: 'CPA' },
+          ],
+        },
+      },
+      provider: 'groq',
+      model: 'test-model',
+    });
+    await expect(generateDocument(formWith('cv'))).rejects.toThrow(/REDIRECT.*saved=1/);
+    expect(m.createDocumentVersion).toHaveBeenCalledTimes(1);
+  });
+
+  it('still rejects a short quote that is not an exact confirmed profile item', async () => {
+    m.runAiStructuredTask.mockResolvedValue({
+      value: {
+        ...cvDraft,
+        summary: {
+          text: 'Operations analyst with a CPA license and experience in reporting and process improvement.',
+          evidence: [
+            ...cvDraft.summary.evidence,
+            { source_ref: 'profile:licenses', quote: 'CPX' },
+          ],
+        },
+      },
+      provider: 'groq',
+      model: 'test-model',
+    });
+    await expect(generateDocument(formWith('cv'))).rejects.toThrow(/verifiable%20profile%20evidence/);
+    expect(m.createDocumentVersion).not.toHaveBeenCalled();
+  });
+});
+
 describe('manual document editing', () => {
   it('persists user-attested factual claims through the versioned document store', async () => {
     const form = formWith('cv');
@@ -269,6 +314,56 @@ describe('manual document editing', () => {
     const saved = m.createDocumentVersion.mock.calls[0][1];
     expect(saved.content).toBe('Manually edited CV. Managed a team of four engineers.');
     expect(saved.provider).toBe('manual');
+    expect(saved.claims.attestation).toBe('user_confirmed');
+  });
+
+  it('saves customized CV fields as a structured, user-attested version', async () => {
+    m.sourceDocumentKind = 'cv';
+    const form = formWith('cv');
+    form.set('source_document_id', '33333333-3333-4333-8333-333333333333');
+    form.set('structured_content', JSON.stringify(cv));
+    form.set('facts_confirmed', 'yes');
+    await expect(saveStructuredDocumentVersion(form)).rejects.toThrow(/REDIRECT.*saved=1.*v=3.*doc=doc-1/);
+    const saved = m.createDocumentVersion.mock.calls[0][1];
+    const edited = parseApplicationDocumentContent(saved.content);
+    expect(edited?.kind).toBe('cv');
+    if (!edited || edited.kind !== 'cv') throw new Error('Expected structured CV');
+    expect(edited.skills[0].evidence).toEqual([]);
+    expect(edited.experience[0].bullets[0].evidence).toEqual([]);
+    expect(saved.provider).toBe('manual');
+    expect(saved.claims.attestation).toBe('user_confirmed');
+    expect(saved.claims.user_attested_claims.length).toBeGreaterThan(0);
+  });
+
+  it('saves customized cover-letter paragraphs as a structured, user-attested version', async () => {
+    m.sourceDocumentKind = 'cover_letter';
+    const letter = {
+      format: 'meridian-application-document-v1',
+      kind: 'cover_letter',
+      candidate: { name: 'Jordan Example', email: 'jordan@example.com', phone: '', location: 'Berlin', headline: '', website: '', linkedin: '' },
+      target_role: 'Operations Analyst',
+      company: 'Example GmbH',
+      date: '24 December 2026',
+      recipient: 'Hiring Team',
+      paragraphs: [
+        { text: 'I am applying for the Operations Analyst role at Example GmbH because the posting emphasizes operational reporting.', evidence: [] },
+        { text: 'In my Operations Assistant role, I prepared weekly operational reports and processed invoice data.', evidence: [] },
+        { text: 'I would welcome the opportunity to discuss how my reporting experience can support your team.', evidence: [] },
+      ],
+      sign_off: 'Kind regards,',
+      tailoring: { represented_requirements: [], requirements_to_review: [] },
+    };
+    const form = formWith('cover_letter');
+    form.set('source_document_id', '33333333-3333-4333-8333-333333333333');
+    form.set('structured_content', JSON.stringify(letter));
+    form.set('facts_confirmed', 'yes');
+    await expect(saveStructuredDocumentVersion(form)).rejects.toThrow(/REDIRECT.*saved=1.*v=3.*doc=doc-1/);
+    const saved = m.createDocumentVersion.mock.calls[0][1];
+    const edited = parseApplicationDocumentContent(saved.content);
+    expect(edited?.kind).toBe('cover_letter');
+    if (!edited || edited.kind !== 'cover_letter') throw new Error('Expected structured cover letter');
+    expect(edited.paragraphs[0].text).toContain('Example GmbH');
+    expect(edited.paragraphs.every((paragraph) => paragraph.evidence.length === 0)).toBe(true);
     expect(saved.claims.attestation).toBe('user_confirmed');
   });
 
