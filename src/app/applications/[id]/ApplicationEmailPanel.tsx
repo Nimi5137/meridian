@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import {useActionState,useEffect,useState} from 'react';
+import {useActionState,useState} from 'react';
 import {
  draftApplicationEmail,
  sendApplicationEmail,
@@ -40,16 +40,12 @@ function EmailComposer({
  const [draftState,draftAction,drafting]=useActionState(draftApplicationEmail,initialDraft);
  const [provider,setProvider]=useState<'gmail'|'outlook'>(thread?.provider??mailboxes?.[0]?.kind??'gmail');
  const [to,setTo]=useState(thread?.employer_email??'');
- const [subject,setSubject]=useState(thread?.subject??'');
- const [body,setBody]=useState('');
+ const [edited,setEdited]=useState<{revision:number;subject:string;body:string}>({revision:-1,subject:'',body:''});
  const [instructions,setInstructions]=useState('');
-
- useEffect(()=>{
-  if(draftState.kind==='success'){
-   setSubject(draftState.subject);
-   setBody(draftState.body);
-  }
- },[draftState.revision]);
+ const subject=edited.revision===draftState.revision?edited.subject:(draftState.subject||thread?.subject||'');
+ const body=edited.revision===draftState.revision?edited.body:draftState.body;
+ const changeSubject=(next:string)=>setEdited({revision:draftState.revision,subject:next,body});
+ const changeBody=(next:string)=>setEdited({revision:draftState.revision,subject,body:next});
 
  return <div className="email-composer">
   <form action={draftAction} className="email-ai-draft-form">
@@ -79,11 +75,11 @@ function EmailComposer({
        <input name="to" type="email" required maxLength={320} value={to} onChange={(event)=>setTo(event.target.value)} placeholder="recruitment@company.com"/>
       </label>
       <label>Subject
-       <input name="subject" required maxLength={250} value={subject} onChange={(event)=>setSubject(event.target.value)} placeholder="Meridian can draft this for you"/>
+       <input name="subject" required maxLength={250} value={subject} onChange={(event)=>changeSubject(event.target.value)} placeholder="Meridian can draft this for you"/>
       </label>
     </>}
    <label>Message
-    <textarea name="body" rows={thread?6:7} maxLength={20000} required value={body} onChange={(event)=>setBody(event.target.value)} placeholder="Use “Draft email with Meridian” above, then review and edit the message here…"/>
+    <textarea name="body" rows={thread?6:7} maxLength={20000} required value={body} onChange={(event)=>changeBody(event.target.value)} placeholder="Use “Draft email with Meridian” above, then review and edit the message here…"/>
    </label>
    <label className="check-label"><input type="checkbox" name="approved" value="yes" required/> I have reviewed and approve this exact message to be sent from my connected account.</label>
    <button className="button button-dark" disabled={sending}>{sending?(thread?'Sending reply…':'Sending email…'):(thread?'Approve and send reply':'Approve and send email')}</button>
