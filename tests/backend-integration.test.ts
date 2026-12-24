@@ -127,6 +127,7 @@ describe('document version approval validates claims', () => {
     // First from() call (select existing) returns existing; second (insert) returns inserted.
     const results = [{ data: existing, error: null }, { data: inserted, error: null }];
     let call = 0;
+    let insertedPayload: Record<string, unknown> | undefined;
     const from = vi.fn(() => {
       const r = results[call];
       call += 1;
@@ -138,7 +139,10 @@ describe('document version approval validates claims', () => {
       };
       const root = {
         select: vi.fn(() => tail),
-        insert: vi.fn(() => ({ select: vi.fn(() => ({ single: vi.fn().mockResolvedValue(r) })) })),
+        insert: vi.fn((payload: Record<string, unknown>) => {
+          insertedPayload = payload;
+          return { select: vi.fn(() => ({ single: vi.fn().mockResolvedValue(r) })) };
+        }),
       };
       return root;
     });
@@ -147,6 +151,7 @@ describe('document version approval validates claims', () => {
       userId: UID, applicationId: 'app-1', kind: 'cv', content: 'cv content', claims, provider: 'groq', model: 'm',
     });
     expect(result).toEqual({ documentId: 'doc-new', version: 3 });
+    expect(insertedPayload).not.toHaveProperty('usage_id');
   });
 });
 
