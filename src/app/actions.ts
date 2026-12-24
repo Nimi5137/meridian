@@ -79,8 +79,9 @@ export async function generateDocument(form:FormData) {
   db.from('career_entries').select('id,kind,title,organization,start_date,end_date,description,review_state,verification_level').eq('user_id',user.id).order('start_date',{ascending:false,nullsFirst:false}).limit(51),
   db.from('profile_field_sources').select('field,review_state,verification_level').eq('user_id',user.id),
  ]);
- const job=Array.isArray(app.data?.jobs)?app.data.jobs[0]:app.data?.jobs;
- if(app.error||profile.error||entries.error||fieldSources.error||!job||!profile.data) redirect(back+'?error=Your%20profile%20or%20confirmation%20status%20could%20not%20be%20loaded');
+ const application=app.data;
+ const job=Array.isArray(application?.jobs)?application.jobs[0]:application?.jobs;
+ if(app.error||profile.error||entries.error||fieldSources.error||!application||!job||!profile.data) redirect(back+'?error=Your%20profile%20or%20confirmation%20status%20could%20not%20be%20loaded');
  if((entries.data?.length||0)>50||JSON.stringify(entries.data).length>20000) redirect(back+'?error=Career%20entries%20exceed%20the%20generation%20size%20limit');
 
  const confirmedProfileData=applyProfileFieldProvenance(profile.data as Record<string,unknown>,fieldSources.data??[]);
@@ -107,7 +108,7 @@ export async function generateDocument(form:FormData) {
  }
  const sourceMap=new Map(evidenceCatalog.map((source)=>[source.source_ref,source.text]));
  const careerMap=new Map(confirmedEntries.map((entry)=>['career:'+entry.id,entry]));
- const requirements=app.data.job_id?await loadJobRequirements(db,app.data.job_id):[];
+ const requirements=application.job_id?await loadJobRequirements(db,application.job_id):[];
  const requirementTexts=requirements.map((requirement)=>requirement.text).filter((text)=>typeof text==='string'&&text.trim()).slice(0,40);
  const candidate={
   name:String(confirmedProfileData.full_name??'').trim(),
