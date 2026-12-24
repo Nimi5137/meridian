@@ -2,7 +2,7 @@ import {describe,expect,it} from 'vitest';
 import {readFileSync} from 'node:fs';
 
 const migration=readFileSync(
-  'supabase/migrations/20261222230000_application_messaging_and_email_outbox.sql',
+  'supabase/migrations/20261223182320_application_messaging_and_email_outbox.sql',
   'utf8',
 );
 const emailActions=readFileSync('src/app/applications/[id]/email-actions.ts','utf8');
