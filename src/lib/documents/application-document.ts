@@ -19,7 +19,7 @@ export const generatedApplicationDocumentDraftSchema = z.object({
     source_ref: z.string().min(1).max(160),
     bullets: z.array(z.object({
       text: z.string().trim().min(20).max(500),
-      evidence: z.array(evidenceLinkSchema).max(3),
+      evidence: z.array(evidenceLinkSchema).min(1).max(3),
     })).max(5),
   })).max(50),
   coverLetterParagraphs: z.array(z.object({
