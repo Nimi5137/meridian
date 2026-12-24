@@ -171,7 +171,11 @@ Important safeguards:
 
 These materials were reviewed as part of this research. The research environment exposed published transcripts, chapter lists, and video descriptions, but did not provide reliable playback of every embedded YouTube video. This record therefore distinguishes transcript review from video playback rather than claiming that every video was watched in full.
 
-### Full published transcript available
+### Full published transcripts available
+
+- **MIT CAPD — “Career Toolkit: Crafting an Effective Resume”**  
+  https://capd.mit.edu/resources/career-toolkit-crafting-an-effective-resume/  
+  MIT's published transcript explains how to turn responsibilities into concise impact-focused bullets: action verb, subject, and result. It also recommends brainstorming concrete examples before writing and using the target job to choose relevant content. Product lesson: help the candidate recall and describe what they actually did; never fabricate the result to complete a formula.
 
 - **MIT CAPD — “Career Toolkit: Writing a Cover Letter”**  
   https://capd.mit.edu/resources/career-toolkit-writing-a-cover-letter/  
@@ -263,13 +267,13 @@ For each sample:
 
 ### Career-service and professional guidance
 - INFORMS Career Center, [How to Prepare Your Resume for a Job Search](https://careercenter.informs.org/career-resources/get-the-job-resume-application-basics-8/how-to-prepare-your-resume-for-a-job-search).
-- MIT CAPD, [Resume and cover-letter advice](https://capd.mit.edu/resources/resume-and-cover-letter-advice/).
+- MIT CAPD, [Resume and cover-letter advice](https://capd.mit.edu/resources/career-toolkit-crafting-an-effective-resume/).
 - MIT CAPD, [Career Toolkit: Writing a cover letter](https://capd.mit.edu/resources/career-toolkit-writing-a-cover-letter/).
-- Harvard FAS Mignone Center, [Create Impactful Resumes and Cover Letters](https://careerservices.fas.harvard.edu/resources/create-impactful-resumes-and-cover-letters/).
+- Harvard FAS Mignone Center, [Create Impactful Resumes and Cover Letters](https://careerservices.fas.harvard.edu/resources/hes-create-impactful-resumes-and-cover-letters/).
 - Harvard FAS, [AI for Resumes and Cover Letters](https://careerservices.fas.harvard.edu/ai-resumes-and-cover-letters/).
 - University of Edinburgh Careers Service, [Writing a cover letter](https://careers.ed.ac.uk/cvs-and-applications/writing-a-cover-letter).
 - Yale Office of Career Strategy, [Cover Letters & Correspondence](https://ocs.yale.edu/channels/cover-letters-correspondence/).
-- Europass, [Create your Europass CV](https://europa.eu/europass/en/create-europass-cv) and [Write a cover letter](https://europa.eu/europass/en/write-cover-letter).
+- Europass, [Create your Europass CV](https://europa.eu/europass/en/create-europass-cv) and [Write a cover letter](https://europass.europa.eu/en/create-europass-cover-letter).
 - NACE, [What is Career Readiness?](https://www.naceweb.org/career-readiness/competencies/career-readiness-defined).
 
 ### Recruiting platforms and research
