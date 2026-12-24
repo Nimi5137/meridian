@@ -128,7 +128,7 @@ export function validateClaimsAgainstEvidence(claims: DocumentClaims, evidence: 
     if (!licenseSet.has(norm(license))) violations.push(`License not in profile evidence: ${license}`);
   }
   const certificationSet = new Set((evidence.certifications ?? []).map(norm));
-  for (const certification of claims.certifications) {
+  for (const certification of claims.certifications ?? []) {
     if (!certificationSet.has(norm(certification))) violations.push(`Certification not in profile evidence: ${certification}`);
   }
 
