@@ -494,3 +494,17 @@
 .document-editor-attestation{border-top:1px solid #e6ede8;padding-top:14px;margin-top:18px;color:#70867b;font-size:11px;line-height:1.6}
 .document-editor-attestation p{margin:0 0 12px}
 @media(max-width:600px){.document-editor-fields{grid-template-columns:minmax(0,1fr)}.document-editor-group{padding:12px}.document-editor-field{font-size:12px}}
+
+
+/* AI-assisted employer email drafting */
+.email-composer{display:grid;gap:18px;margin-top:12px}
+.email-ai-draft-form{display:grid;gap:12px;padding:16px;border:1px solid #dfe9e2;background:#f7faf7}
+.email-ai-draft-form>label{gap:7px}
+.email-ai-draft-form .label-hint{display:block;color:#81958a;font-size:10px;font-weight:450;line-height:1.55}
+.email-ai-draft-form textarea{min-height:62px}
+.email-ai-draft-form .button{justify-self:start}
+.email-composer>.stack-form{padding-top:16px;border-top:1px solid #e8eee9}
+.email-composer .alert{margin:0}
+.email-composer .check-label{align-items:flex-start}
+.email-composer .check-label input{width:auto;margin-top:2px}
+@media(max-width:600px){.email-ai-draft-form{padding:12px}.email-composer>.stack-form{gap:14px}}
