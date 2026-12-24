@@ -47,6 +47,18 @@ export const generatedApplicationDocumentDraftSchema = z.object({
 });
 export type GeneratedApplicationDocumentDraft = z.infer<typeof generatedApplicationDocumentDraftSchema>;
 
+// Cover letters use a deliberately smaller response contract than CVs. This
+// avoids forcing the model to emit unused CV sections and reduces structured
+// output failures on smaller/strict-JSON models.
+export const generatedCoverLetterDraftSchema = z.object({
+  coverLetterParagraphs: z.array(z.object({
+    text: z.string().trim().min(30).max(1200),
+    evidence: z.array(evidenceLinkSchema).min(1).max(5),
+  })).min(3).max(4),
+  requirementAssessments: z.array(requirementAssessmentSchema).max(30),
+});
+export type GeneratedCoverLetterDraft = z.infer<typeof generatedCoverLetterDraftSchema>;
+
 const candidateSchema = z.object({
   name: z.string().max(160).default(''),
   email: z.string().max(320).default(''),

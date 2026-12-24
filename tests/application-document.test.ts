@@ -4,6 +4,7 @@ import {
   applicationDocumentToPlainText,
   applicationDocumentWordCount,
   evidenceQuoteExists,
+  generatedCoverLetterDraftSchema,
   parseApplicationDocumentContent,
 } from '../src/lib/documents/application-document';
 import { normalizeCvSectionOrder, resolveRequirementCoverage } from '../src/lib/documents/document-quality';
@@ -29,6 +30,23 @@ describe('evidence quote validation', () => {
   it('requires substantive source excerpts instead of arbitrary one-character matches', () => {
     expect(evidenceQuoteExists('worked in reporting', 'Previously worked in reporting and operations.')).toBe(true);
     expect(evidenceQuoteExists('r', 'Previously worked in reporting and operations.')).toBe(false);
+  });
+});
+
+describe('compact cover-letter generation schema', () => {
+  it('accepts a letter response without unused CV-only fields', () => {
+    const result = generatedCoverLetterDraftSchema.safeParse({
+      coverLetterParagraphs: [
+        { text: 'I am applying for this role because the company focuses on practical engineering challenges.', evidence: [{ source_ref: 'candidate:brief', quote: 'I enjoy practical engineering challenges.' }] },
+        { text: 'My confirmed project work gives me a relevant foundation for the responsibilities described in the posting.', evidence: [{ source_ref: 'career:project', quote: 'Built a working prototype for a university project.' }] },
+        { text: 'I would welcome the opportunity to discuss how my experience could contribute to the team.', evidence: [{ source_ref: 'profile:summary', quote: 'Experience with project work and technical problem solving.' }] },
+      ],
+      requirementAssessments: [],
+    });
+    expect(result.success).toBe(true);
+    expect(Object.keys(generatedCoverLetterDraftSchema.shape).sort()).toEqual([
+      'coverLetterParagraphs', 'requirementAssessments',
+    ]);
   });
 });
 
