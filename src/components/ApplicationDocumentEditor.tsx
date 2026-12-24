@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { saveStructuredDocumentVersion } from '@/app/actions';
 import type { ApplicationDocument, CvApplicationDocument, CoverLetterApplicationDocument } from '@/lib/documents/application-document';
+import { normalizeCvSectionOrder, type CvSectionId } from '@/lib/documents/document-quality';
 
 type Candidate = ApplicationDocument['candidate'];
 type CareerEntry = CvApplicationDocument['experience'][number];
@@ -141,6 +142,36 @@ function CvEditor({
           rows={5}
           onChange={(text) => update({ ...document, summary: text.trim() ? { text, evidence: [] } : null })}
         />
+      </fieldset>
+      <fieldset className="document-editor-group">
+        <legend>Section order</legend>
+        <p className="label-hint">Move the strongest, most relevant section higher. Meridian can suggest an order, but you control the final layout.</p>
+        <ol className="document-section-order">
+          {normalizeCvSectionOrder(document.section_order).map((section, index, sections) => {
+            const labels: Record<CvSectionId, string> = {
+              experience: 'Professional experience',
+              education: 'Education',
+              projects: 'Projects',
+              additional: 'Additional experience',
+            };
+            const move = (direction: -1 | 1) => {
+              const target = index + direction;
+              if (target < 0 || target >= sections.length) return;
+              const reordered = [...sections];
+              [reordered[index], reordered[target]] = [reordered[target], reordered[index]];
+              update({ ...document, section_order: reordered });
+            };
+            return (
+              <li key={section}>
+                <span>{index + 1}. {labels[section]}</span>
+                <span className="document-section-order-actions">
+                  <button type="button" className="document-editor-remove" disabled={index === 0} onClick={() => move(-1)}>Move up</button>
+                  <button type="button" className="document-editor-remove" disabled={index === sections.length - 1} onClick={() => move(1)}>Move down</button>
+                </span>
+              </li>
+            );
+          })}
+        </ol>
       </fieldset>
       <fieldset className="document-editor-group">
         <legend>Skills and qualifications</legend>
