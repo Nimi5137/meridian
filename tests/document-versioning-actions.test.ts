@@ -91,9 +91,6 @@ const structuredCv = {
 };
 
 const coverLetterDraft = {
-  summary: null,
-  selectedSkills: [],
-  selectedCareerEntries: [],
   coverLetterParagraphs: [
     {
       text: 'I am applying for the Operations Analyst role at Example GmbH because the posting emphasizes operational reporting and reliable data handling.',
@@ -125,6 +122,14 @@ const coverLetterDraft = {
         { source_ref: 'job:description', quote: 'stakeholder communication' },
       ],
     },
+  ],
+  requirementAssessments: [
+    {
+      requirement: 'operational reporting',
+      status: 'transferable',
+      evidence: [{ source_ref: 'career:' + CAREER_ID, quote: careerDescription }],
+    },
+    { requirement: 'SQL', status: 'not_evidenced', evidence: [] },
   ],
 };
 
@@ -262,6 +267,9 @@ describe('structured CV generation', () => {
 describe('structured cover letter generation', () => {
   it('saves a real letter with a role-specific opening and candidate evidence', async () => {
     await expect(generateDocument(formWith('cover_letter'))).rejects.toThrow(/REDIRECT.*saved=1/);
+    const generationCall = m.runAiStructuredTask.mock.calls[0];
+    expect(generationCall[3].prompt).toContain('exactly these two keys: "coverLetterParagraphs" and "requirementAssessments"');
+    expect(Object.keys(generationCall[4].shape).sort()).toEqual(['coverLetterParagraphs', 'requirementAssessments']);
     const saved = m.createDocumentVersion.mock.calls[0][1];
     const document = parseApplicationDocumentContent(saved.content);
     expect(document?.kind).toBe('cover_letter');

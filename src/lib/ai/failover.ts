@@ -359,7 +359,15 @@ export async function generateStructuredWithFailover<T>(
           throw new Error('AI provider returned invalid JSON.');
         }
         const parsed = schema.safeParse(json);
-        if (!parsed.success) throw new Error('AI provider returned an invalid structured response.');
+        if (!parsed.success) {
+          // Persist only schema paths and issue codes, never generated text or
+          // candidate data, so failed generations become diagnosable.
+          const details = parsed.error.issues
+            .map((issue) => `${issue.path.length ? issue.path.map(String).join('.') : '$'}:${issue.code}`)
+            .slice(0, 8)
+            .join(', ');
+          throw new Error(`AI provider returned an invalid structured response${details ? ` (${details})` : ''}.`);
+        }
         if (result.provider !== config.provider || result.model !== config.model) {
           throw new Error('AI provider returned a model that does not match the priced configuration.');
         }
