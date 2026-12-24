@@ -86,6 +86,7 @@ export async function generateDocument(form:FormData) {
  const confirmedProfileData=applyProfileFieldProvenance(profile.data as Record<string,unknown>,fieldSources.data??[]);
  const confirmedEntries=confirmedProfileFacts((entries.data??[]) as Array<{
   id:string;kind:string;title:string;organization:string;start_date:string|null;end_date:string|null;description:string;
+  review_state?:unknown;verification_level?:unknown;
  }>);
  const profileSummary=String(confirmedProfileData.summary??'').trim();
  const profileSkills=String(confirmedProfileData.skills??'').trim();
