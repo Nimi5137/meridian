@@ -243,7 +243,7 @@ describe('structured CV generation', () => {
       expect.anything(),
       USER_ID,
       'cv',
-      expect.objectContaining({ system: expect.stringContaining('Every factual statement') }),
+      expect.objectContaining({ system: expect.stringContaining('Use confirmed candidate evidence for every claim') }),
       expect.anything(),
       { skipAccessCheck: true },
     );
