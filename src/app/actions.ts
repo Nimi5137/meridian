@@ -101,6 +101,9 @@ export async function generateDocument(form:FormData) {
  addSource('profile:summary',profileSummary);
  addSource('profile:headline',String(confirmedProfileData.headline??''));
  addSource('profile:skills',profileSkills);
+ const confirmedLanguageEvidence=(Array.isArray(confirmedProfileData.languages)?confirmedProfileData.languages:[]).flatMap((raw)=>{if(typeof raw==='string'&&raw.trim())return [raw.trim()];if(raw&&typeof raw==='object'){const item=raw as Record<string,unknown>;const name=String(item.language??item.code??'').trim();const level=String(item.cefr_level??item.level??'').trim();return name?[name+(level?' '+level:'')]:[];}return [];}).join('\n');
+ addSource('profile:languages',confirmedLanguageEvidence);
+ addSource('profile:additional_qualifications',String(confirmedProfileData.additional_qualifications??''));
  addSource('profile:licenses',(profileEvidence.licenses??[]).join('\n'));
  addSource('profile:certifications',(profileEvidence.certifications??[]).join('\n'));
  addSource('profile:career_goals',String(confirmedProfileData.career_goals??''));
@@ -151,6 +154,7 @@ export async function generateDocument(form:FormData) {
   const quote=normalizeEvidenceText(link.quote);
   const exact=(value:unknown)=>typeof value==='string'&&value.trim().length>0&&normalizeEvidenceText(value)===quote;
   if(link.source_ref==='profile:skills')return skillNames.some(exact);
+  if(link.source_ref==='profile:languages')return confirmedLanguageEvidence.split(/\n+/).some(exact);
   if(link.source_ref==='profile:licenses')return (profileEvidence.licenses??[]).some(exact);
   if(link.source_ref==='profile:certifications')return (profileEvidence.certifications??[]).some(exact);
   if(link.source_ref==='profile:headline')return exact(confirmedProfileData.headline);
@@ -182,11 +186,24 @@ export async function generateDocument(form:FormData) {
   if(assessment.evidence.some((item)=>!item.source_ref.startsWith('profile:')&&!item.source_ref.startsWith('career:'))){
    redirect(back+'?error=Job%20posting%20text%20cannot%20be%20used%20as%20candidate%20evidence');
   }
-  if(assessment.status==='demonstrated'&&!assessment.evidence.some((item)=>item.source_ref.startsWith('career:'))){
-   redirect(back+'?error=A%20demonstrated%20requirement%20needs%20a%20confirmed%20career%20or%20project%20example');
+  if(assessment.status==='demonstrated'){
+   const demonstrated=assessment.evidence.some((item)=>{
+    const entry=careerMap.get(item.source_ref);
+    return !!entry&&evidenceQuoteExists(item.quote,String(entry.description??''));
+   });
+   if(!demonstrated)redirect(back+'?error=A%20demonstrated%20requirement%20needs%20a%20specific%20confirmed%20experience%20or%20project%20example');
   }
-  if(assessment.status==='listed'&&!assessment.evidence.some((item)=>item.source_ref.startsWith('profile:'))){
-   redirect(back+'?error=A%20listed%20requirement%20must%20be%20explicitly%20present%20in%20your%20confirmed%20profile');
+  if(assessment.status==='listed'){
+   const listedSources=new Set(['profile:skills','profile:languages','profile:licenses','profile:certifications']);
+   if(!assessment.evidence.some((item)=>listedSources.has(item.source_ref))){
+    redirect(back+'?error=A%20listed%20requirement%20must%20appear%20in%20a%20confirmed%20skill%2C%20language%2C%20licence%20or%20certification');
+   }
+  }
+  if(assessment.status==='transferable'&&!assessment.evidence.some((item)=>{
+   if(item.source_ref.startsWith('career:')){const entry=careerMap.get(item.source_ref);return !!entry&&evidenceQuoteExists(item.quote,String(entry.description??''));}
+   return ['profile:summary','profile:additional_qualifications'].includes(item.source_ref);
+  })){
+   redirect(back+'?error=Transferable%20evidence%20must%20come%20from%20a%20confirmed%20summary%2C%20qualification%2C%20or%20career%20example');
   }
  }
  const requirementCoverage=resolveRequirementCoverage(requirementTexts,rawRequirementAssessments);
@@ -287,7 +304,8 @@ export async function generateDocument(form:FormData) {
   const weakText=paragraphs.some((paragraph)=>/(i['’]m sorry|i am sorry|couldn['’]t find|could not find|as an ai|no relevant experience|i am writing to express my interest|i believe i am (an )?ideal candidate|perfect fit for this role)/i.test(paragraph.text));
   const openingLinks=paragraphs[0]?.evidence??[];
   const openingGrounded=openingLinks.some((item)=>item.source_ref==='job:title'&&normalizeEvidenceText(item.quote)===normalizeEvidenceText(String(job.title??'')))
-    && openingLinks.some((item)=>item.source_ref==='job:company'&&normalizeEvidenceText(item.quote)===normalizeEvidenceText(String(job.company??'')));
+    && openingLinks.some((item)=>item.source_ref==='job:company'&&normalizeEvidenceText(item.quote)===normalizeEvidenceText(String(job.company??'')))
+    && (!String(job.description??'').trim()||openingLinks.some((item)=>item.source_ref==='job:description'));
   const candidateEvidence=paragraphs.slice(1).some((paragraph)=>paragraph.evidence.some((item)=>item.source_ref.startsWith('career:')||item.source_ref.startsWith('profile:')));
   if(paragraphs.length<3||wordCount<130||wordCount>340||weakText||!candidateEvidence||!openingGrounded||
      !normalizeEvidenceText(paragraphs[0]?.text??'').includes(normalizeEvidenceText(String(job.title??'')))||
