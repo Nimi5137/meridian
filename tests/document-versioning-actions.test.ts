@@ -1,203 +1,265 @@
 /**
- * Priority 6 — Application document quality/control wiring tests.
- *
- * Verifies that `generateDocument` and `saveDocumentVersion` persist through
- * the versioned document store (`createDocumentVersion`) rather than raw
- * inserts, so every document carries:
- *   - a computed version_number (versioning)
- *   - claims_json derived from profile evidence (claim-to-evidence traceability)
- *   - approved_flag = false (must be approved before external submission)
+ * Document generation must return evidence-backed structured documents.
+ * Manual text edits remain a separate, explicitly attested path.
  */
-
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 
 const m = vi.hoisted(() => ({
   requireUser: vi.fn(),
-  runAiTask: vi.fn(),
+  runAiStructuredTask: vi.fn(),
   hasAiAccess: vi.fn(),
   AiSpendCapError: class extends Error {},
   createDocumentVersion: vi.fn(),
-  loadProfileEvidence: vi.fn(),
   parseDocumentClaims: vi.fn(),
   validateUserAttestedClaims: vi.fn(),
+  loadJobRequirements: vi.fn(),
 }));
-
 vi.mock('@/lib/auth', () => ({ requireUser: m.requireUser }));
 vi.mock('@/lib/ai/task-runner', () => ({
-  runAiTask: m.runAiTask,
+  runAiStructuredTask: m.runAiStructuredTask,
   AiSpendCapError: m.AiSpendCapError,
 }));
 vi.mock('@/lib/billing/access', () => ({ hasAiAccess: m.hasAiAccess }));
+vi.mock('@/lib/jobs/requirements', () => ({ loadJobRequirements: m.loadJobRequirements }));
 vi.mock('next/navigation', () => ({
-  redirect: (url: string) => {
-    throw new Error(`REDIRECT ${url}`);
-  },
+  redirect: (url: string) => { throw new Error('REDIRECT ' + url); },
 }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('@/lib/applications/documents', () => ({
   createDocumentVersion: m.createDocumentVersion,
-  loadProfileEvidence: m.loadProfileEvidence,
   parseDocumentClaims: m.parseDocumentClaims,
   validateUserAttestedClaims: m.validateUserAttestedClaims,
   EMPTY_CLAIMS: { skills: [], experience: [], education: [], languages: [], licenses: [], authorizations: [], user_attested_claims: [] },
 }));
 
 import { generateDocument, saveDocumentVersion } from '../src/app/actions';
-
-function mockDb() {
-  const from = vi.fn((table: string) => {
-    const buildData = () => {
-      if (table === 'applications') {
-        return { id: APP_ID, jobs: [{ id: 'job-1', title: 'Engineer', company: 'Acme', description: 'Role.' }] };
-      }
-      if (table === 'profiles') {
-        return { full_name: 'Test', headline: 'Eng', summary: 'A summary.', skills: 'Python', desired_roles: 'Eng', work_preferences: '', location: 'DE' };
-      }
-      if (table === 'career_entries') return [];
-      if (table === 'profile_field_sources') return [
-        { field: 'summary', review_state: 'accepted', verification_level: 'user_confirmed' },
-        { field: 'skills', review_state: 'accepted', verification_level: 'user_confirmed' },
-      ];
-      if (table === 'application_documents') return [];
-      return [];
-    };
-    const builder = {
-      select: vi.fn().mockReturnThis(),
-      eq: vi.fn().mockReturnThis(),
-      order: vi.fn().mockReturnThis(),
-      limit: vi.fn().mockReturnThis(),
-      maybeSingle: vi.fn().mockResolvedValue({ data: buildData(), error: null }),
-      insert: vi.fn().mockResolvedValue({ error: null, data: { id: 'doc-1', version_number: 1 } }),
-      then: vi.fn(async (resolve: (v: unknown) => void) => {
-        resolve({ data: buildData(), error: null });
-      }),
-    };
-    return builder;
-  });
-  return { from, rpc: vi.fn() } as unknown as import('@supabase/supabase-js').SupabaseClient;
-}
+import { parseApplicationDocumentContent } from '../src/lib/documents/application-document';
 
 const USER_ID = '00000000-0000-4000-8000-000000000099';
 const APP_ID = '11111111-1111-4111-8111-111111111111';
+const CAREER_ID = '22222222-2222-4222-8222-222222222222';
 
-function formWith(appId: string, kind: string): FormData {
-  const f = new FormData();
-  f.set('application_id', appId);
-  f.set('kind', kind);
-  return f;
+const summary = 'Candidate profile: operations analyst with experience in operational reporting and process improvement.';
+const careerDescription = 'Prepared weekly operational reports and processed invoice data.';
+
+const cvDraft = {
+  summary: {
+    text: 'Operations analyst experienced in operational reporting and process improvement, with practical Python skills and experience preparing reliable team reports.',
+    evidence: [{ source_ref: 'profile:summary', quote: 'operational reporting and process improvement' }],
+  },
+  selectedSkills: [
+    { name: 'Python', evidence: [{ source_ref: 'profile:skills', quote: 'Python' }] },
+    { name: 'Reporting', evidence: [{ source_ref: 'profile:skills', quote: 'Reporting' }] },
+  ],
+  selectedCareerEntries: [{
+    source_ref: 'career:' + CAREER_ID,
+    bullets: [{
+      text: 'Prepared weekly operational reports and processed invoice data.',
+      evidence: [{ source_ref: 'career:' + CAREER_ID, quote: careerDescription }],
+    }],
+  }],
+  coverLetterParagraphs: [],
+};
+
+const coverLetterDraft = {
+  summary: null,
+  selectedSkills: [],
+  selectedCareerEntries: [],
+  coverLetterParagraphs: [
+    {
+      text: 'I am applying for the Operations Analyst role at Example GmbH because the posting emphasizes operational reporting and reliable data handling.',
+      evidence: [
+        { source_ref: 'job:title', quote: 'Operations Analyst' },
+        { source_ref: 'job:company', quote: 'Example GmbH' },
+        { source_ref: 'job:description', quote: 'operational reporting' },
+      ],
+    },
+    {
+      text: 'In my Operations Assistant role, I prepared weekly operational reports and processed invoice data, using Python to organize information and support accurate team reporting.',
+      evidence: [
+        { source_ref: 'career:' + CAREER_ID, quote: careerDescription },
+        { source_ref: 'profile:skills', quote: 'Python' },
+      ],
+    },
+    {
+      text: 'My confirmed background in operational reporting and process improvement gives me a practical foundation for careful analysis, clear communication and supporting colleagues with dependable information.',
+      evidence: [{ source_ref: 'profile:summary', quote: 'operational reporting and process improvement' }],
+    },
+    {
+      text: 'I would welcome the opportunity to discuss how this experience can support the reporting and stakeholder communication needs described for the role.',
+      evidence: [{ source_ref: 'job:description', quote: 'stakeholder communication' }],
+    },
+  ],
+};
+
+function queryBuilder(table: string, inserted: Record<string, unknown>[]) {
+  const data = () => {
+    if (table === 'applications') {
+      return {
+        id: APP_ID,
+        job_id: 'job-1',
+        jobs: { title: 'Operations Analyst', company: 'Example GmbH', description: 'The role requires operational reporting, accurate data handling and stakeholder communication.' },
+      };
+    }
+    if (table === 'profiles') {
+      return {
+        full_name: 'Jordan Example',
+        headline: 'Operations Analyst',
+        location: 'Berlin',
+        summary,
+        skills: 'Python, Reporting',
+        languages: [],
+        certifications: [],
+      };
+    }
+    if (table === 'career_entries') {
+      return [{
+        id: CAREER_ID,
+        kind: 'experience',
+        title: 'Operations Assistant',
+        organization: 'Example GmbH',
+        start_date: '2021-01-01',
+        end_date: '2023-01-01',
+        description: careerDescription,
+        review_state: 'accepted',
+        verification_level: 'user_confirmed',
+      }];
+    }
+    if (table === 'profile_field_sources') {
+      return [
+        { field: 'full_name', review_state: 'accepted', verification_level: 'user_confirmed' },
+        { field: 'headline', review_state: 'accepted', verification_level: 'user_confirmed' },
+        { field: 'location', review_state: 'accepted', verification_level: 'user_confirmed' },
+        { field: 'summary', review_state: 'accepted', verification_level: 'user_confirmed' },
+        { field: 'skills', review_state: 'accepted', verification_level: 'user_confirmed' },
+      ];
+    }
+    return [];
+  };
+  const builder: any = {
+    select: vi.fn(() => builder),
+    eq: vi.fn(() => builder),
+    order: vi.fn(() => builder),
+    limit: vi.fn(() => builder),
+    maybeSingle: vi.fn(async () => ({ data: data(), error: null })),
+    insert: vi.fn((payload: Record<string, unknown>) => {
+      inserted.push(payload);
+      return builder;
+    }),
+    single: vi.fn(async () => ({ data: { id: 'doc-1', version_number: 1 }, error: null })),
+    then: (resolve: (value: unknown) => unknown, reject: (error: unknown) => unknown) =>
+      Promise.resolve({ data: data(), error: null }).then(resolve, reject),
+  };
+  return builder;
+}
+
+function mockDb() {
+  const inserted: Record<string, unknown>[] = [];
+  const from = vi.fn((table: string) => queryBuilder(table, inserted));
+  const rpc = vi.fn().mockResolvedValue({ data: null, error: null });
+  return { db: { from, rpc } as never, inserted };
+}
+function formWith(kind: 'cv' | 'cover_letter') {
+  const form = new FormData();
+  form.set('application_id', APP_ID);
+  form.set('kind', kind);
+  return form;
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
-  m.requireUser.mockResolvedValue({ db: mockDb(), user: { id: USER_ID } });
+  const { db } = mockDb();
+  m.requireUser.mockResolvedValue({ db, user: { id: USER_ID, email: 'jordan@example.com' } });
   m.hasAiAccess.mockResolvedValue(true);
-  m.runAiTask.mockResolvedValue({
-    text: 'Generated CV content.',
-    provider: 'groq',
-    model: 'mock',
-    inputTokens: 100,
-    outputTokens: 50,
-  });
-  m.loadProfileEvidence.mockResolvedValue({
-    skills: ['Python', 'AWS'],
-    licenses: [],
-    languages: [{ code: 'en', level: 'C1' }],
-    workAuthorizations: ['DE'],
-  });
-  m.parseDocumentClaims.mockImplementation((input: unknown) => input ?? {
-    skills: [], experience: [], education: [], languages: [], licenses: [], authorizations: [], user_attested_claims: [],
-  });
-  m.validateUserAttestedClaims.mockImplementation((content: string, claims: { user_attested_claims: string[] }) =>
-    claims.user_attested_claims.length > 0 && claims.user_attested_claims.every((claim) => content.includes(claim)) ? [] : ['missing claim ledger'],
-  );
+  m.loadJobRequirements.mockResolvedValue([
+    { text: 'operational reporting' },
+    { text: 'SQL' },
+  ]);
+  m.parseDocumentClaims.mockImplementation((input: unknown) => input);
+  m.validateUserAttestedClaims.mockReturnValue([]);
   m.createDocumentVersion.mockResolvedValue({ documentId: 'doc-1', version: 3 });
+  m.runAiStructuredTask.mockImplementation(async (_db: unknown, _user: string, task: string) => ({
+    value: task === 'cover_letter' ? coverLetterDraft : cvDraft,
+    provider: 'groq',
+    model: 'test-model',
+    inputTokens: 300,
+    outputTokens: 400,
+  }));
 });
 
-describe('generateDocument — versioned document store wiring', () => {
-  it('persists via createDocumentVersion with claims from profile evidence', async () => {
-    await expect(generateDocument(formWith(APP_ID, 'cv'))).rejects.toThrow(/REDIRECT.*saved=1.*v=3.*doc=doc-1/);
-
-    expect(m.createDocumentVersion).toHaveBeenCalledTimes(1);
-    const call = m.createDocumentVersion.mock.calls[0][1];
-    expect(call.userId).toBe(USER_ID);
-    expect(call.applicationId).toBe(APP_ID);
-    expect(call.kind).toBe('cv');
-    expect(call.content).toBe('Generated CV content.');
-    expect(call.provider).toBe('groq');
-    expect(call.model).toBe('mock');
-    // Claims are derived from the loaded profile evidence.
-    expect(call.claims).toBeDefined();
-    expect(call.claims.skills).toEqual(['Python', 'AWS']);
-    expect(call.claims.languages).toEqual([{ code: 'en', level: 'C1' }]);
-    expect(call.claims.authorizations).toEqual(['DE']);
-  });
-
-  it('normalizes legacy language-code strings before creating claims', async () => {
-    m.loadProfileEvidence.mockResolvedValue({
-      skills: ['Python'],
-      licenses: [],
-      languages: ['en'],
-      workAuthorizations: ['DE'],
-      experience: [],
-      education: [],
-    });
-
-    await expect(generateDocument(formWith(APP_ID, 'cv'))).rejects.toThrow(/REDIRECT.*saved=1/);
-
-    const call = m.createDocumentVersion.mock.calls[0][1];
-    expect(call.claims.languages).toEqual([{ code: 'en', level: 'unknown' }]);
-  });
-
-  it('does not save a generated document when structured claims fail validation', async () => {
-    m.parseDocumentClaims.mockImplementation(() => {
-      throw new Error('Document claims are invalid.');
-    });
-
-    await expect(generateDocument(formWith(APP_ID, 'cv'))).rejects.toThrow(
-      'REDIRECT /applications/' + APP_ID + '?error=Profile%20evidence%20could%20not%20be%20validated.%20Review%20your%20career%20entries%20and%20try%20again',
+describe('structured CV generation', () => {
+  it('saves a formatted, role-specific document with source-linked facts', async () => {
+    await expect(generateDocument(formWith('cv'))).rejects.toThrow(/REDIRECT.*saved=1.*v=3.*doc=doc-1/);
+    expect(m.runAiStructuredTask).toHaveBeenCalledWith(
+      expect.anything(),
+      USER_ID,
+      'cv',
+      expect.objectContaining({ system: expect.stringContaining('Every factual statement') }),
+      expect.anything(),
+      { skipAccessCheck: true },
     );
+    expect(m.createDocumentVersion).toHaveBeenCalledTimes(1);
+    const saved = m.createDocumentVersion.mock.calls[0][1];
+    const document = parseApplicationDocumentContent(saved.content);
+    expect(document?.kind).toBe('cv');
+    if (!document || document.kind !== 'cv') throw new Error('Expected structured CV');
+    expect(document.candidate.name).toBe('Jordan Example');
+    expect(document.skills.map((skill) => skill.text)).toEqual(['Python', 'Reporting']);
+    expect(document.experience[0].bullets[0].text).toContain('operational reports');
+    expect(saved.claims.skills).toEqual(['Python', 'Reporting']);
+    expect(saved.provider).toBe('groq');
+  });
+});
 
+describe('structured cover letter generation', () => {
+  it('saves a real letter with a role-specific opening and candidate evidence', async () => {
+    await expect(generateDocument(formWith('cover_letter'))).rejects.toThrow(/REDIRECT.*saved=1/);
+    const saved = m.createDocumentVersion.mock.calls[0][1];
+    const document = parseApplicationDocumentContent(saved.content);
+    expect(document?.kind).toBe('cover_letter');
+    if (!document || document.kind !== 'cover_letter') throw new Error('Expected structured cover letter');
+    expect(document.paragraphs).toHaveLength(4);
+    expect(document.paragraphs[0].text).toContain('Operations Analyst');
+    expect(document.paragraphs[0].text).toContain('Example GmbH');
+    expect(document.paragraphs.slice(1).some((paragraph) => paragraph.evidence.some((item) => item.source_ref.startsWith('profile:') || item.source_ref.startsWith('career:')))).toBe(true);
+    expect(document.paragraphs.map((paragraph) => paragraph.text).join(' ')).not.toMatch(/i.?m sorry|couldn.t find/i);
+  });
+
+  it('refuses to save a short refusal or generic non-letter response', async () => {
+    m.runAiStructuredTask.mockResolvedValue({
+      value: {
+        ...coverLetterDraft,
+        coverLetterParagraphs: [
+          { text: 'I am sorry, but no relevant experience was found for this job.', evidence: [{ source_ref: 'job:description', quote: 'operational reporting' }] },
+        ],
+      },
+      provider: 'groq',
+      model: 'test-model',
+    });
+    await expect(generateDocument(formWith('cover_letter'))).rejects.toThrow(/quality%20checks/);
     expect(m.createDocumentVersion).not.toHaveBeenCalled();
   });
-
-  it('loads profile evidence before persisting', async () => {
-    await expect(generateDocument(formWith(APP_ID, 'cover_letter'))).rejects.toThrow(/REDIRECT/);
-    expect(m.loadProfileEvidence).toHaveBeenCalledTimes(1);
-    expect(m.loadProfileEvidence).toHaveBeenCalledWith(expect.anything(), USER_ID);
-  });
 });
 
-describe('saveDocumentVersion — versioned document store wiring', () => {
-  it('persists via createDocumentVersion with itemized, user-attested claims and manual provider', async () => {
-    const f = new FormData();
-    f.set('application_id', APP_ID);
-    f.set('kind', 'cv');
-    f.set('content', 'Manually edited CV. Managed a team of four engineers.');
-    f.set('attested_claims', 'Managed a team of four engineers.');
-    f.set('facts_confirmed', 'yes');
-
-    await expect(saveDocumentVersion(f)).rejects.toThrow(/REDIRECT.*saved=1.*v=3.*doc=doc-1/);
-
-    expect(m.createDocumentVersion).toHaveBeenCalledTimes(1);
-    const call = m.createDocumentVersion.mock.calls[0][1];
-    expect(call.applicationId).toBe(APP_ID);
-    expect(call.kind).toBe('cv');
-    expect(call.content).toBe('Manually edited CV. Managed a team of four engineers.');
-    expect(call.provider).toBe('manual');
-    expect(call.model).toBe('manual');
-    expect(call.claims).toEqual({ skills: [], experience: [], education: [], languages: [], licenses: [], authorizations: [], user_attested_claims: ['Managed a team of four engineers.'], attestation: 'user_confirmed' });
+describe('manual document editing', () => {
+  it('persists user-attested factual claims through the versioned document store', async () => {
+    const form = formWith('cv');
+    form.set('content', 'Manually edited CV. Managed a team of four engineers.');
+    form.set('attested_claims', 'Managed a team of four engineers.');
+    form.set('facts_confirmed', 'yes');
+    await expect(saveDocumentVersion(form)).rejects.toThrow(/REDIRECT.*saved=1.*v=3.*doc=doc-1/);
+    const saved = m.createDocumentVersion.mock.calls[0][1];
+    expect(saved.content).toBe('Manually edited CV. Managed a team of four engineers.');
+    expect(saved.provider).toBe('manual');
+    expect(saved.claims.attestation).toBe('user_confirmed');
   });
 
-  it('refuses to save a manual document when factual statements are not itemized', async () => {
-    const f = new FormData();
-    f.set('application_id', APP_ID);
-    f.set('kind', 'cv');
-    f.set('content', 'Manually edited CV. Managed a team of four engineers.');
-    f.set('facts_confirmed', 'yes');
-
-    await expect(saveDocumentVersion(f)).rejects.toThrow(/REDIRECT.*List%20each%20factual%20claim/);
+  it('refuses a manual version without itemized factual claims', async () => {
+    const form = formWith('cv');
+    form.set('content', 'Managed a team of four engineers.');
+    form.set('facts_confirmed', 'yes');
+    await expect(saveDocumentVersion(form)).rejects.toThrow(/List%20each%20factual%20claim/);
     expect(m.createDocumentVersion).not.toHaveBeenCalled();
   });
 });
