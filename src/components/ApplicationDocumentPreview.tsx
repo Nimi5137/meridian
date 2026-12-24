@@ -88,9 +88,10 @@ export function ApplicationDocumentPreview({
   );
 }
 
-export function DocumentEvidenceNotes({ content }: { content: string }) {
+export function DocumentEvidenceNotes({ content, manual = false }: { content: string; manual?: boolean }) {
   const document = parseApplicationDocumentContent(content);
   if (!document) return null;
+  if (manual) return <section className="document-evidence-notes"><p>This version was manually edited and user-attested. Its statements have not been independently verified by Meridian.</p></section>;
   const represented = document.tailoring.represented_requirements;
   const review = document.tailoring.requirements_to_review;
   if (!represented.length && !review.length) return null;
