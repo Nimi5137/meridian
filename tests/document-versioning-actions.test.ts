@@ -65,6 +65,31 @@ const cvDraft = {
   coverLetterParagraphs: [],
 };
 
+const structuredCv = {
+  format: 'meridian-application-document-v1',
+  kind: 'cv',
+  candidate: { name: 'Jordan Example', email: 'jordan@example.com', phone: '', location: 'Berlin', headline: 'Operations Analyst', website: '', linkedin: '' },
+  target_role: 'Operations Analyst',
+  company: 'Example GmbH',
+  summary: { text: summary, evidence: [] },
+  skills: [{ text: 'Python', evidence: [] }, { text: 'Reporting', evidence: [] }],
+  experience: [{
+    source_ref: 'career:' + CAREER_ID,
+    title: 'Operations Assistant',
+    organization: 'Example GmbH',
+    start_date: 'Jan 2021',
+    end_date: 'Jan 2023',
+    bullets: [{ text: careerDescription, evidence: [] }],
+  }],
+  education: [],
+  projects: [],
+  additional: [],
+  languages: [],
+  licenses: [],
+  certifications: [],
+  tailoring: { represented_requirements: [], requirements_to_review: [] },
+};
+
 const coverLetterDraft = {
   summary: null,
   selectedSkills: [],
@@ -321,7 +346,7 @@ describe('manual document editing', () => {
     m.sourceDocumentKind = 'cv';
     const form = formWith('cv');
     form.set('source_document_id', '33333333-3333-4333-8333-333333333333');
-    form.set('structured_content', JSON.stringify(cv));
+    form.set('structured_content', JSON.stringify(structuredCv));
     form.set('facts_confirmed', 'yes');
     await expect(saveStructuredDocumentVersion(form)).rejects.toThrow(/REDIRECT.*saved=1.*v=3.*doc=doc-1/);
     const saved = m.createDocumentVersion.mock.calls[0][1];
