@@ -16,7 +16,7 @@ import {runAiStructuredTask,AiSpendCapError} from '@/lib/ai/task-runner';
 import {createDocumentVersion,loadProfileEvidence,parseDocumentClaims,validateUserAttestedClaims,EMPTY_CLAIMS,type DocumentClaims} from '@/lib/applications/documents';
 import {wrapAsData} from '@/lib/security/prompt-injection';
 import {loadJobRequirements} from '@/lib/jobs/requirements';
-import {generatedApplicationDocumentDraftSchema,normalizeEvidenceText,evidenceQuoteExists,type EvidenceLink,type ApplicationDocument} from '@/lib/documents/application-document';
+import {generatedApplicationDocumentDraftSchema,normalizeEvidenceText,evidenceQuoteExists,parseApplicationDocumentContent,applicationDocumentToPlainText,type EvidenceLink,type ApplicationDocument} from '@/lib/documents/application-document';
 import { applyProfileFieldProvenance, confirmedProfileFacts } from '@/lib/profile/provenance';
 import { log } from '@/lib/logging';
 const value = (f:FormData,k:string) => String(f.get(k) || '').trim();
@@ -147,9 +147,17 @@ export async function generateDocument(form:FormData) {
  ];
  const shortEvidenceAnchor=(link:EvidenceLink)=>{
   const quote=normalizeEvidenceText(link.quote);
-  if(link.source_ref==='profile:skills')return skillNames.some((name)=>normalizeEvidenceText(name)===quote);
-  if(link.source_ref==='job:title')return quote===normalizeEvidenceText(String(job.title??''));
-  if(link.source_ref==='job:company')return quote===normalizeEvidenceText(String(job.company??''));
+  const exact=(value:unknown)=>typeof value==='string'&&value.trim().length>0&&normalizeEvidenceText(value)===quote;
+  if(link.source_ref==='profile:skills')return skillNames.some(exact);
+  if(link.source_ref==='profile:licenses')return (profileEvidence.licenses??[]).some(exact);
+  if(link.source_ref==='profile:certifications')return (profileEvidence.certifications??[]).some(exact);
+  if(link.source_ref==='profile:headline')return exact(confirmedProfileData.headline);
+  if(link.source_ref==='profile:summary')return exact(profileSummary);
+  if(link.source_ref==='profile:career_goals')return exact(confirmedProfileData.career_goals);
+  if(link.source_ref==='job:title')return exact(job.title);
+  if(link.source_ref==='job:company')return exact(job.company);
+  const career=careerMap.get(link.source_ref);
+  if(career)return [career.title,career.organization,career.start_date,career.end_date].some(exact);
   return false;
  };
  for(const link of allLinks){
@@ -323,6 +331,64 @@ export async function generateDocument(form:FormData) {
  await log.info(db,'activation.application','application_document_generated',{kind:kind.data,content_characters:serialized.length,selected_evidence_sources:selectedSourceRefs.size});
  revalidatePath(back);
  redirect(back+'?saved=1&v='+result.version+'&doc='+result.documentId);
+}
+function stripDocumentEvidence(document:ApplicationDocument):ApplicationDocument {
+ if(document.kind==='cv'){
+  const strip=(item:{text:string;evidence:EvidenceLink[]})=>({...item,evidence:[]});
+  const stripEntries=(entries:typeof document.experience)=>entries.map((entry)=>({
+   ...entry,
+   bullets:entry.bullets.map((bullet)=>({...bullet,evidence:[]})),
+  }));
+  return {
+   ...document,
+   summary:document.summary?strip(document.summary):null,
+   skills:document.skills.map(strip),
+   experience:stripEntries(document.experience),
+   education:stripEntries(document.education),
+   projects:stripEntries(document.projects),
+   additional:stripEntries(document.additional),
+   licenses:document.licenses.map(strip),
+   certifications:document.certifications.map(strip),
+   tailoring:{represented_requirements:[],requirements_to_review:[]},
+  };
+ }
+ return {
+  ...document,
+  paragraphs:document.paragraphs.map((paragraph)=>({...paragraph,evidence:[]})),
+  tailoring:{represented_requirements:[],requirements_to_review:[]},
+ };
+}
+export async function saveStructuredDocumentVersion(form:FormData) {
+ const {db,user}=await requireUser();
+ const id=z.string().uuid().safeParse(value(form,'application_id'));
+ const kind=z.enum(['cv','cover_letter']).safeParse(value(form,'kind'));
+ const sourceId=z.string().uuid().safeParse(value(form,'source_document_id'));
+ const raw=value(form,'structured_content');
+ if(!id.success||!kind.success||!sourceId.success||!raw||raw.length>30000)redirect('/applications?error=Invalid%20document');
+ const back=`/applications/${id.data}`;
+ if(form.get('facts_confirmed')!=='yes')redirect(`${back}?error=Confirm%20that%20every%20factual%20statement%20in%20your%20edited%20document%20is%20accurate`);
+ const {data:source,error:sourceError}=await db.from('application_documents').select('id,kind,application_id').eq('id',sourceId.data).eq('application_id',id.data).eq('user_id',user.id).maybeSingle();
+ if(sourceError||!source||source.kind!==kind.data||source.application_id!==id.data)redirect(`${back}?error=The%20document%20version%20being%20edited%20could%20not%20be%20verified`);
+ const parsed=parseApplicationDocumentContent(raw);
+ if(!parsed||parsed.kind!==kind.data)redirect(`${back}?error=The%20edited%20document%20structure%20is%20invalid.%20Review%20your%20changes`);
+ const edited=stripDocumentEvidence(parsed);
+ const content=JSON.stringify(edited);
+ if(content.length>30000)redirect(`${back}?error=The%20edited%20document%20is%20too%20large%20to%20save`);
+ const plainText=applicationDocumentToPlainText(content);
+ const attestedClaims=[...new Set(plainText.split(/\\r?\\n/).map((line)=>line.replace(/^•\\s*/,'').trim()).filter((line)=>line.length>=12))];
+ if(attestedClaims.length===0||attestedClaims.length>100)redirect(`${back}?error=The%20edited%20document%20must%20contain%20a%20reviewable%20set%20of%20factual%20statements`);
+ const claims:DocumentClaims={...EMPTY_CLAIMS,attestation:'user_confirmed',user_attested_claims:attestedClaims};
+ if(validateUserAttestedClaims(plainText,claims).length>0)redirect(`${back}?error=The%20edited%20document%20could%20not%20be%20validated.%20Review%20all%20factual%20statements`);
+ let result;
+ try{
+  result=await createDocumentVersion(db,{
+   userId:user.id,applicationId:id.data,kind:kind.data,content,
+   claims,provider:'manual',model:'manual',
+  });
+ }catch{redirect(`${back}?error=Could%20not%20save%20the%20edited%20document`);}
+ await log.info(db,'activation.application','application_document_saved',{kind:kind.data,content_characters:content.length,attested_claims:attestedClaims.length,structured:true});
+ revalidatePath(back);
+ redirect(`${back}?saved=1&v=${result.version}&doc=${result.documentId}`);
 }
 export async function saveDocumentVersion(form:FormData) {
  const {db,user}=await requireUser();
