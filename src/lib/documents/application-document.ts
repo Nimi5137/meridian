@@ -1,10 +1,25 @@
 import { z } from 'zod';
+import { CV_SECTION_IDS, normalizeCvSectionOrder } from './document-quality';
 
 export const evidenceLinkSchema = z.object({
   source_ref: z.string().min(1).max(160),
   quote: z.string().trim().min(1).max(1200),
 });
 export type EvidenceLink = z.infer<typeof evidenceLinkSchema>;
+
+export const requirementAssessmentSchema = z.object({
+  requirement: z.string().trim().min(1).max(240),
+  status: z.enum(['demonstrated', 'listed', 'transferable', 'not_evidenced']),
+  evidence: z.array(evidenceLinkSchema).max(3),
+});
+export type RequirementAssessment = z.infer<typeof requirementAssessmentSchema>;
+
+const tailoringSchema = z.object({
+  represented_requirements: z.array(z.string().max(240)).max(30),
+  requirements_to_review: z.array(z.string().max(240)).max(30),
+  assessment_status: z.enum(['complete', 'unavailable']).default('unavailable'),
+  requirement_assessments: z.array(requirementAssessmentSchema).max(30).default([]),
+});
 
 export const generatedApplicationDocumentDraftSchema = z.object({
   summary: z.object({
@@ -26,6 +41,8 @@ export const generatedApplicationDocumentDraftSchema = z.object({
     text: z.string().trim().min(30).max(1200),
     evidence: z.array(evidenceLinkSchema).min(1).max(5),
   })).max(4),
+  sectionOrder: z.array(z.enum(CV_SECTION_IDS)).max(4).optional(),
+  requirementAssessments: z.array(requirementAssessmentSchema).max(30).optional(),
 });
 export type GeneratedApplicationDocumentDraft = z.infer<typeof generatedApplicationDocumentDraftSchema>;
 
@@ -62,6 +79,7 @@ const cvDocumentSchema = z.object({
   candidate: candidateSchema,
   target_role: z.string().max(200).default(''),
   company: z.string().max(200).default(''),
+  section_order: z.array(z.enum(CV_SECTION_IDS)).length(4).default(['experience', 'education', 'projects', 'additional']),
   summary: evidencedTextSchema.nullable(),
   skills: z.array(evidencedTextSchema).max(30),
   experience: z.array(careerItemSchema).max(50),
@@ -71,10 +89,7 @@ const cvDocumentSchema = z.object({
   languages: z.array(z.object({ name: z.string().min(1).max(100), level: z.string().max(40) })).max(20),
   licenses: z.array(evidencedTextSchema).max(50).default([]),
   certifications: z.array(evidencedTextSchema).max(50).default([]),
-  tailoring: z.object({
-    represented_requirements: z.array(z.string().max(240)).max(30),
-    requirements_to_review: z.array(z.string().max(240)).max(30),
-  }),
+  tailoring: tailoringSchema,
 });
 const coverLetterDocumentSchema = z.object({
   format: z.literal('meridian-application-document-v1'),
