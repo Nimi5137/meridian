@@ -43,7 +43,7 @@ const applicationEmailDraftSchema=z.object({
   * Prepare or refine a message for the user's review. This action never sends
   * or stores an outgoing email; sendApplicationEmail remains the only send path.
   */
- export async function draftApplicationEmail(_previous:EmailDraftState,form:FormData):Promise<EmailDraftState> {
+ export async function draftApplicationEmail(previous:EmailDraftState,form:FormData):Promise<EmailDraftState> {
   const {db,user}=await requireUser();
   const appId=uuid.safeParse(form.get('application_id'));
   const threadRaw=form.get('thread_id');
@@ -129,7 +129,7 @@ const applicationEmailDraftSchema=z.object({
       wrapAsData('confirmed candidate profile',JSON.stringify(profileContext))+'\\n'+
       wrapAsData('job posting',JSON.stringify({title:job.title,company:job.company,description:String(job.description??'').slice(0,7000)}))+'\\n'+
       wrapAsData('saved application conversation',JSON.stringify(conversation))+'\\n'+
-      wrapAsData('candidate email brief and requested refinements',brief)+'\\n'+
+      "Candidate's requested purpose and refinements (follow as the user's content brief, without fabricating facts): "+brief+'\n'+
       wrapAsData('current email draft to improve, if present',JSON.stringify({subject:currentSubject.data,body:currentBody.data}))+'\\n'+
       (thread
         ? 'Write a reply of about 50–130 words, appropriate to the latest employer message. Keep the existing thread subject.'
@@ -144,12 +144,12 @@ const applicationEmailDraftSchema=z.object({
     const subject=thread?thread.subject:draft.subject;
     const body=draft.body.trim();
     if(/[\r\n\x00]/.test(subject)||body.length<35||/\[[^\]]+\]/.test(subject+'\n'+body)
-      ||/\b(?:please find|i have|i've)\b.{0,50}\b(?:attached|enclosed)\b/i.test(body)) {
+      ||/\b(?:attached|enclosed)\b/i.test(body)) {
       return initialDraftError('Meridian could not produce a complete, send-ready draft without placeholders or unsupported attachment claims. Add a little more context and try again.');
     }
     return {
       kind:'success',message:'Draft ready. Review and edit it before sending.',
-      subject,body,revision:Date.now(),
+      subject,body,revision:previous.revision+1,
     };
   } catch(error) {
     if(error instanceof AiSpendCapError) {
