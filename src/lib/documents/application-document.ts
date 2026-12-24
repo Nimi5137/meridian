@@ -101,10 +101,7 @@ const coverLetterDocumentSchema = z.object({
   recipient: z.string().max(160).default('Hiring Team'),
   paragraphs: z.array(evidencedTextSchema).min(3).max(4),
   sign_off: z.string().max(80).default('Kind regards,'),
-  tailoring: z.object({
-    represented_requirements: z.array(z.string().max(240)).max(30),
-    requirements_to_review: z.array(z.string().max(240)).max(30),
-  }),
+  tailoring: tailoringSchema,
 });
 
 export const applicationDocumentSchema = z.discriminatedUnion('kind', [
@@ -174,10 +171,16 @@ export function applicationDocumentToBlocks(content: string): DocumentBlock[] {
       blocks.push({ type: 'heading', text: 'Core Skills' });
       blocks.push({ type: 'paragraph', text: document.skills.map((skill) => skill.text).join('  ·  ') });
     }
-    addCareerBlocks('Professional Experience', document.experience, blocks);
-    addCareerBlocks('Education', document.education, blocks);
-    addCareerBlocks('Projects', document.projects, blocks);
-    addCareerBlocks('Additional Experience', document.additional, blocks);
+    const careerSections = {
+      experience: ['Professional Experience', document.experience] as const,
+      education: ['Education', document.education] as const,
+      projects: ['Projects', document.projects] as const,
+      additional: ['Additional Experience', document.additional] as const,
+    };
+    for (const section of normalizeCvSectionOrder(document.section_order)) {
+      const [heading, entries] = careerSections[section];
+      addCareerBlocks(heading, entries, blocks);
+    }
     if (document.languages.length) {
       blocks.push({ type: 'heading', text: 'Languages' });
       blocks.push({ type: 'paragraph', text: document.languages.map((item) => item.level ? item.name + ' — ' + item.level : item.name).join('  ·  ') });
