@@ -153,6 +153,14 @@ export async function generateDocument(form:FormData) {
   ...draft.coverLetterParagraphs.flatMap((paragraph)=>paragraph.evidence),
   ...(draft.requirementAssessments??[]).flatMap((assessment)=>assessment.evidence),
  ];
+ const candidateBriefUsedOutsideOpening=
+  !!draft.summary?.evidence.some((item)=>item.source_ref==='candidate:brief')
+  ||draft.selectedSkills.some((skill)=>skill.evidence.some((item)=>item.source_ref==='candidate:brief'))
+  ||draft.selectedCareerEntries.some((entry)=>entry.bullets.some((bullet)=>bullet.evidence.some((item)=>item.source_ref==='candidate:brief')))
+  ||draft.coverLetterParagraphs.slice(1).some((paragraph)=>paragraph.evidence.some((item)=>item.source_ref==='candidate:brief'));
+ if(candidateBriefUsedOutsideOpening|| (kind.data==='cv'&&allLinks.some((item)=>item.source_ref==='candidate:brief'))){
+  redirect(back+'?error=Your%20motivation%20note%20can%20personalize%20the%20cover-letter%20opening%20but%20cannot%20be%20used%20as%20proof%20of%20qualifications');
+ }
  const shortEvidenceAnchor=(link:EvidenceLink)=>{
   const quote=normalizeEvidenceText(link.quote);
   const exact=(value:unknown)=>typeof value==='string'&&value.trim().length>0&&normalizeEvidenceText(value)===quote;
