@@ -334,7 +334,7 @@ export async function generateDocument(form:FormData) {
    recipient:'Hiring Team',
    paragraphs,
    sign_off:'Kind regards,',
-   tailoring:{represented_requirements:represented,requirements_to_review:review},
+   tailoring:{...requirementCoverage,candidate_brief:candidateBrief},
   };
  }
  const serialized=JSON.stringify(document);
