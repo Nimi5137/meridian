@@ -143,7 +143,7 @@ const applicationEmailDraftSchema=z.object({
     if(!draft)return initialDraftError('Meridian did not return an email draft. Please try again.');
     const subject=thread?thread.subject:draft.subject;
     const body=draft.body.trim();
-    if(/[\r\n\x00]/.test(subject)||body.length<35||/\[[^\]]+\]/.test(subject+'\\n'+body)
+    if(/[\r\n\x00]/.test(subject)||body.length<35||/\[[^\]]+\]/.test(subject+'\n'+body)
       ||/\b(?:please find|i have|i've)\b.{0,50}\b(?:attached|enclosed)\b/i.test(body)) {
       return initialDraftError('Meridian could not produce a complete, send-ready draft without placeholders or unsupported attachment claims. Add a little more context and try again.');
     }
