@@ -135,6 +135,7 @@ export async function generateDocument(form:FormData) {
   redirect(back+'?error=AI%20generation%20failed.%20No%20document%20was%20saved.%20Please%20try%20again');
  }
  const draft=outcome.value;
+ if(!draft)redirect(back+'?error=The%20AI%20provider%20returned%20an%20empty%20document.%20Please%20try%20again');
  const allLinks:EvidenceLink[]=[
   ...(draft.summary?.evidence??[]),
   ...draft.selectedSkills.flatMap((skill)=>skill.evidence),
