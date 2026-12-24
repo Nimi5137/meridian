@@ -371,7 +371,7 @@ function stripDocumentEvidence(document:ApplicationDocument):ApplicationDocument
  return {
   ...document,
   paragraphs:document.paragraphs.map((paragraph)=>({...paragraph,evidence:[]})),
-  tailoring:{represented_requirements:[],requirements_to_review:[]},
+  tailoring:{represented_requirements:[],requirements_to_review:[],assessment_status:'unavailable',requirement_assessments:[]},
  };
 }
 export async function saveStructuredDocumentVersion(form:FormData) {
