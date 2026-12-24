@@ -45,6 +45,7 @@ const applicationEmailDraftSchema=z.object({
   */
  export async function draftApplicationEmail(previous:EmailDraftState,form:FormData):Promise<EmailDraftState> {
   const {db,user}=await requireUser();
+  const fail=(message:string):EmailDraftState=>({...initialDraftError(message),subject:previous.subject,body:previous.body,revision:previous.revision});
   const appId=uuid.safeParse(form.get('application_id'));
   const threadRaw=form.get('thread_id');
   const threadId=threadRaw?uuid.safeParse(threadRaw):null;
@@ -52,15 +53,15 @@ const applicationEmailDraftSchema=z.object({
   const currentSubject=z.string().max(250).safeParse(String(form.get('current_subject')??''));
   const currentBody=z.string().max(10000).safeParse(String(form.get('current_body')??''));
   if(!appId.success||(threadRaw&&!threadId?.success)||!instructions.success||!currentSubject.success||!currentBody.success) {
-    return initialDraftError('The email brief or existing draft is invalid. Shorten it and try again.');
+    return fail('The email brief or existing draft is invalid. Shorten it and try again.');
   }
 
   const application=await db.from('applications')
     .select('id,job_id,jobs(title,company,description)')
     .eq('id',appId.data).eq('user_id',user.id).maybeSingle();
-  if(application.error||!application.data)return initialDraftError('Application not found or unavailable.');
+  if(application.error||!application.data)return fail('Application not found or unavailable.');
   const job=Array.isArray(application.data.jobs)?application.data.jobs[0]:application.data.jobs;
-  if(!job)return initialDraftError('The job details for this application are unavailable.');
+  if(!job)return fail('The job details for this application are unavailable.');
 
   const [profileResult,fieldSourceResult,careerResult]=await Promise.all([
     db.from('profiles').select('full_name,headline,location,summary,skills,languages,licenses,certifications,career_goals').eq('user_id',user.id).maybeSingle(),
@@ -68,7 +69,7 @@ const applicationEmailDraftSchema=z.object({
     db.from('career_entries').select('id,kind,title,organization,start_date,end_date,description,review_state,verification_level').eq('user_id',user.id).order('start_date',{ascending:false,nullsFirst:false}).limit(40),
   ]);
   if(profileResult.error||fieldSourceResult.error||careerResult.error) {
-    return initialDraftError('Meridian could not safely load your confirmed profile context. Nothing was sent.');
+    return fail('Meridian could not safely load your confirmed profile context. Nothing was sent.');
   }
   const confirmedProfile=profileResult.data
     ? applyProfileFieldProvenance(profileResult.data as Record<string,unknown>,fieldSourceResult.data??[])
@@ -103,19 +104,19 @@ const applicationEmailDraftSchema=z.object({
     const found=await db.from('application_email_threads')
       .select('id,application_id,subject,employer_email')
       .eq('id',threadId.data).eq('application_id',appId.data).eq('user_id',user.id).maybeSingle();
-    if(found.error||!found.data)return initialDraftError('The application conversation could not be verified.');
+    if(found.error||!found.data)return fail('The application conversation could not be verified.');
     thread=found.data;
     const messages=await db.from('application_email_messages')
       .select('direction,from_email,to_email,subject,body_text,created_at')
       .eq('thread_id',thread.id).eq('user_id',user.id)
       .order('created_at',{ascending:false}).limit(8);
-    if(messages.error)return initialDraftError('The saved application conversation could not be loaded.');
+    if(messages.error)return fail('The saved application conversation could not be loaded.');
     conversation=(messages.data??[]).reverse().map((message)=>({
       direction:String(message.direction),from_email:String(message.from_email),to_email:String(message.to_email),
       subject:String(message.subject),body_text:String(message.body_text??'').slice(0,3500),created_at:String(message.created_at),
     }));
     if(!conversation.some((message)=>message.direction==='inbound')) {
-      return initialDraftError('Refresh the employer conversation first so Meridian can respond to an actual employer message.');
+      return fail('Refresh the employer conversation first so Meridian can respond to an actual employer message.');
     }
   }
 
@@ -141,12 +142,12 @@ const applicationEmailDraftSchema=z.object({
   try {
     const outcome=await runAiStructuredTask(db,user.id,'email',request,applicationEmailDraftSchema);
     const draft=outcome.value;
-    if(!draft)return initialDraftError('Meridian did not return an email draft. Please try again.');
+    if(!draft)return fail('Meridian did not return an email draft. Please try again.');
     const subject=thread?thread.subject:draft.subject;
     const body=draft.body.trim();
     if(/[\r\n\x00]/.test(subject)||body.length<35||/\[[^\]]+\]/.test(subject+'\n'+body)
       ||/\b(?:attached|enclosed)\b/i.test(body)) {
-      return initialDraftError('Meridian could not produce a complete, send-ready draft without placeholders or unsupported attachment claims. Add a little more context and try again.');
+      return fail('Meridian could not produce a complete, send-ready draft without placeholders or unsupported attachment claims. Add a little more context and try again.');
     }
     return {
       kind:'success',message:'Draft ready. Review and edit it before sending.',
@@ -154,9 +155,9 @@ const applicationEmailDraftSchema=z.object({
     };
   } catch(error) {
     if(error instanceof AiSpendCapError) {
-      return initialDraftError('Your monthly AI usage limit has been reached. No email was sent.');
+      return fail('Your monthly AI usage limit has been reached. No email was sent.');
     }
-    return initialDraftError('Meridian could not draft the email. Check AI availability and try again. No email was sent.');
+    return fail('Meridian could not draft the email. Check AI availability and try again. No email was sent.');
   }
 }
 
