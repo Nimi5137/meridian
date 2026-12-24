@@ -13,7 +13,7 @@ import {appOrigin,billingConfigured} from '@/lib/billing/config';
 import {getLaunchBlockers,resolveLaunchControls} from '@/lib/launch/controls';
 import {scanCv} from '@/lib/cv/malware-scan';
 import {runAiStructuredTask,AiSpendCapError} from '@/lib/ai/task-runner';
-import {createDocumentVersion,loadProfileEvidence,parseDocumentClaims,validateUserAttestedClaims,EMPTY_CLAIMS,type DocumentClaims} from '@/lib/applications/documents';
+import {createDocumentVersion,parseDocumentClaims,validateUserAttestedClaims,EMPTY_CLAIMS,type DocumentClaims} from '@/lib/applications/documents';
 import {wrapAsData} from '@/lib/security/prompt-injection';
 import {loadJobRequirements} from '@/lib/jobs/requirements';
 import {generatedApplicationDocumentDraftSchema,normalizeEvidenceText,evidenceQuoteExists,type EvidenceLink,type ApplicationDocument} from '@/lib/documents/application-document';
@@ -247,7 +247,11 @@ export async function generateDocument(form:FormData) {
   const paragraphs=draft.coverLetterParagraphs;
   const wordCount=paragraphs.map((paragraph)=>paragraph.text.trim().split(/\s+/).length).reduce((sum,count)=>sum+count,0);
   const weakText=paragraphs.some((paragraph)=>/(i['’]m sorry|i am sorry|couldn['’]t find|could not find|as an ai|no relevant experience)/i.test(paragraph.text));
-  if(paragraphs.length<3||wordCount<110||wordCount>420||weakText||
+  const openingLinks=paragraphs[0]?.evidence??[];
+  const openingGrounded=openingLinks.some((item)=>item.source_ref==='job:title'&&normalizeEvidenceText(item.quote)===normalizeEvidenceText(String(job.title??'')))
+    && openingLinks.some((item)=>item.source_ref==='job:company'&&normalizeEvidenceText(item.quote)===normalizeEvidenceText(String(job.company??'')));
+  const candidateEvidence=paragraphs.slice(1).some((paragraph)=>paragraph.evidence.some((item)=>item.source_ref.startsWith('career:')||item.source_ref.startsWith('profile:')));
+  if(paragraphs.length<3||wordCount<110||wordCount>420||weakText||!candidateEvidence||!openingGrounded||
      !normalizeEvidenceText(paragraphs[0]?.text??'').includes(normalizeEvidenceText(String(job.title??'')))||
      !normalizeEvidenceText(paragraphs[0]?.text??'').includes(normalizeEvidenceText(String(job.company??'')))){
    redirect(back+'?error=The%20cover%20letter%20draft%20did%20not%20meet%20the%20quality%20checks.%20Add%20more%20confirmed%20profile%20examples%20and%20generate%20again');
@@ -270,7 +274,10 @@ export async function generateDocument(form:FormData) {
  const selectedSourceRefs=new Set<string>();
  if(document.kind==='cv'){
   for(const skill of document.skills)skill.evidence.forEach((item)=>selectedSourceRefs.add(item.source_ref));
-  for(const entry of [...document.experience,...document.education,...document.projects,...document.additional])entry.bullets.forEach((bullet)=>bullet.evidence.forEach((item)=>selectedSourceRefs.add(item.source_ref)));
+  for(const entry of [...document.experience,...document.education,...document.projects,...document.additional]){
+   selectedSourceRefs.add(entry.source_ref);
+   entry.bullets.forEach((bullet)=>bullet.evidence.forEach((item)=>selectedSourceRefs.add(item.source_ref)));
+  }
   document.summary?.evidence.forEach((item)=>selectedSourceRefs.add(item.source_ref));
  }else{
   document.paragraphs.forEach((paragraph)=>paragraph.evidence.forEach((item)=>selectedSourceRefs.add(item.source_ref)));
@@ -279,7 +286,7 @@ export async function generateDocument(form:FormData) {
  let claims:DocumentClaims;
  try{
   claims=parseDocumentClaims({
-   skills:document.kind==='cv'?document.skills.map((skill)=>skill.text):uniqueSkills.map((skill)=>skill.name),
+   skills:document.kind==='cv'?document.skills.map((skill)=>skill.text):uniqueSkills.filter((skill)=>document.kind==='cover_letter'&&document.paragraphs.some((paragraph)=>normalizeEvidenceText(paragraph.text).includes(normalizeEvidenceText(skill.name)))).map((skill)=>skill.name),
    licenses:document.kind==='cv'?document.certifications:[],
    languages:languages.map((language)=>({code:language.name,level:language.level||'unknown'})),
    authorizations:[],

@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 export const evidenceLinkSchema = z.object({
   source_ref: z.string().min(1).max(160),
-  quote: z.string().trim().min(8).max(1200),
+  quote: z.string().trim().min(1).max(1200),
 });
 export type EvidenceLink = z.infer<typeof evidenceLinkSchema>;
 
