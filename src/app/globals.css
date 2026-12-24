@@ -441,6 +441,7 @@
 .letter-body p{font-size:12px;line-height:1.75;color:#34494d;margin:0 0 13px}
 .letter-signoff{font-size:12px;margin-top:22px;color:#34494d}
 .letter-name{font-size:12px;font-weight:750;color:#173a45;margin-top:5px}
+.document-evidence-quote{display:block;color:#809189;font-size:9px;line-height:1.55;margin-top:3px}.document-section-order{display:grid;gap:7px;margin:9px 0 0;padding-left:22px}.document-section-order li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 10px;background:#f7faf7;border:1px solid #e6eee8;color:#425d53;font-size:11px}.document-section-order-actions{display:flex;gap:12px;flex-shrink:0}.document-section-order-actions .document-editor-remove{color:#527d6d}.document-section-order-actions .document-editor-remove:disabled{opacity:.35;cursor:not-allowed}
 .document-evidence-notes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px;margin:12px 0 20px;padding:15px 17px;border:1px solid #e3e9e5;background:#f8faf8}
 .document-evidence-notes>div{min-width:0}
 .document-evidence-notes strong{font-size:11px;color:#315d54}
