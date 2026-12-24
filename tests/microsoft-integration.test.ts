@@ -25,7 +25,7 @@ describe('Microsoft Graph mailbox integration',()=>{
   expect(f.mock.calls[0][1]).toMatchObject({method:'POST',redirect:'error'});
   expect(String(f.mock.calls[0][1].body)).toContain('code_verifier=verifier');
   const bad=vi.fn().mockResolvedValue(new Response(JSON.stringify({access_token:'a',refresh_token:'r',expires_in:3600,token_type:'Bearer',scope:'openid User.Read Mail.Read'})));
-  await expect(exchangeMicrosoftCode('outlook','code','verifier',bad)).rejects.toThrow('required offline access');
+  await expect(exchangeMicrosoftCode('outlook','code','verifier',bad)).rejects.toThrow('required scopes');
  });
  it('logs only allow-listed Microsoft token endpoint error metadata',async()=>{
   const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
