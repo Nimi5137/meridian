@@ -64,6 +64,38 @@ describe('structured application document content', () => {
     expect(applicationDocumentWordCount(content)).toBeGreaterThan(30);
   });
 
+  it('parses manually edited structured documents with cleared AI evidence', () => {
+    const manualCv = {
+      ...cv,
+      summary: cv.summary ? { ...cv.summary, evidence: [] } : null,
+      skills: cv.skills.map((item) => ({ ...item, evidence: [] })),
+      experience: cv.experience.map((entry) => ({
+        ...entry,
+        bullets: entry.bullets.map((bullet) => ({ ...bullet, evidence: [] })),
+      })),
+      tailoring: { represented_requirements: [], requirements_to_review: [] },
+    };
+    expect(parseApplicationDocumentContent(JSON.stringify(manualCv))?.kind).toBe('cv');
+
+    const manualLetter = {
+      format: 'meridian-application-document-v1',
+      kind: 'cover_letter',
+      candidate: { name: 'Jordan Example', email: 'jordan@example.com', phone: '', location: 'Berlin', headline: '', website: '', linkedin: '' },
+      target_role: 'Operations Analyst',
+      company: 'Example GmbH',
+      date: '24 December 2026',
+      recipient: 'Hiring Team',
+      paragraphs: [
+        { text: 'I am applying for the Operations Analyst role at Example GmbH because the posting emphasizes operational reporting.', evidence: [] },
+        { text: 'In my Operations Assistant role, I prepared weekly operational reports and processed invoice data.', evidence: [] },
+        { text: 'I would welcome the opportunity to discuss how my reporting experience can support your team.', evidence: [] },
+      ],
+      sign_off: 'Kind regards,',
+      tailoring: { represented_requirements: [], requirements_to_review: [] },
+    };
+    expect(parseApplicationDocumentContent(JSON.stringify(manualLetter))?.kind).toBe('cover_letter');
+  });
+
   it('falls back safely to older plain-text documents', () => {
     const blocks = applicationDocumentToBlocks('Jordan Example\nPROFESSIONAL EXPERIENCE\nOperations Analyst');
     expect(blocks[0].type).toBe('title');
