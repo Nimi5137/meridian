@@ -207,8 +207,13 @@ export async function generateDocument(form:FormData) {
   }
   if(assessment.status==='listed'){
    const listedSources=new Set(['profile:skills','profile:languages','profile:licenses','profile:certifications']);
-   if(!assessment.evidence.some((item)=>listedSources.has(item.source_ref))){
-    redirect(back+'?error=A%20listed%20requirement%20must%20appear%20in%20a%20confirmed%20skill%2C%20language%2C%20licence%20or%20certification');
+   const listedProfileFact=assessment.evidence.some((item)=>listedSources.has(item.source_ref));
+   const listedEducation=assessment.evidence.some((item)=>{
+    const entry=careerMap.get(item.source_ref);
+    return entry?.kind==='education'&&[entry.title,entry.organization].some((value)=>typeof value==='string'&&value.trim()&&normalizeEvidenceText(value)===normalizeEvidenceText(item.quote));
+   });
+   if(!listedProfileFact&&!listedEducation){
+    redirect(back+'?error=A%20listed%20requirement%20must%20appear%20in%20a%20confirmed%20skill%2C%20language%2C%20licence%2C%20certification%20or%20education%20record');
    }
   }
   if(assessment.status==='transferable'&&!assessment.evidence.some((item)=>{
