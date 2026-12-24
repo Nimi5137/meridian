@@ -31,7 +31,8 @@ vi.mock('@/lib/applications/documents', () => ({
   createDocumentVersion: m.createDocumentVersion,
   parseDocumentClaims: m.parseDocumentClaims,
   validateUserAttestedClaims: m.validateUserAttestedClaims,
-  EMPTY_CLAIMS: { skills: [], experience: [], education: [], languages: [], licenses: [], authorizations: [], user_attested_claims: [] },
+  loadProfileEvidence: m.loadProfileEvidence,
+  EMPTY_CLAIMS: { skills: [], experience: [], education: [], languages: [], licenses: [], certifications: [], authorizations: [], user_attested_claims: [] },
 }));
 
 import { generateDocument, saveDocumentVersion } from '../src/app/actions';
