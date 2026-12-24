@@ -6,6 +6,7 @@ import {
   evidenceQuoteExists,
   parseApplicationDocumentContent,
 } from '../src/lib/documents/application-document';
+import { normalizeCvSectionOrder, resolveRequirementCoverage } from '../src/lib/documents/document-quality';
 
 const cv = {
   format: 'meridian-application-document-v1',
@@ -101,5 +102,105 @@ describe('structured application document content', () => {
     expect(blocks[0].type).toBe('title');
     expect(blocks[1].type).toBe('heading');
     expect(parseApplicationDocumentContent('not-json')).toBeNull();
+  });
+});
+
+
+describe('role-aware CV layout', () => {
+  it('normalizes a model-selected section order and appends every omitted section once', () => {
+    expect(normalizeCvSectionOrder(['projects', 'education', 'projects'])).toEqual([
+      'projects', 'education', 'experience', 'additional',
+    ]);
+    expect(normalizeCvSectionOrder(null)).toEqual([
+      'experience', 'education', 'projects', 'additional',
+    ]);
+  });
+
+  it('renders the candidate-selected career section order in the actual preview text', () => {
+    const reordered = {
+      ...cv,
+      section_order: ['education', 'projects', 'experience', 'additional'],
+      education: [{
+        source_ref: 'career:edu',
+        title: 'BSc Operations',
+        organization: 'Example University',
+        start_date: '2019',
+        end_date: '2022',
+        bullets: [],
+      }],
+      projects: [{
+        source_ref: 'career:project',
+        title: 'Reporting project',
+        organization: 'Example University',
+        start_date: '2021',
+        end_date: '2022',
+        bullets: [],
+      }],
+    };
+    const headings = applicationDocumentToBlocks(JSON.stringify(reordered))
+      .filter((block) => block.type === 'heading')
+      .map((block) => block.text);
+    expect(headings.indexOf('Education')).toBeLessThan(headings.indexOf('Projects'));
+    expect(headings.indexOf('Projects')).toBeLessThan(headings.indexOf('Professional Experience'));
+  });
+});
+
+describe('evidence-backed requirement coverage', () => {
+  const requirements = ['Three years of customer support', 'German language proficiency'];
+  const assessments = [
+    {
+      requirement: 'Three years of customer support',
+      status: 'demonstrated' as const,
+      evidence: [{ source_ref: 'career:1', quote: 'Handled customer support requests across multiple channels.' }],
+    },
+    {
+      requirement: 'German language proficiency',
+      status: 'listed' as const,
+      evidence: [{ source_ref: 'profile:skills', quote: 'German B2' }],
+    },
+  ];
+
+  it('maps every requirement one-to-one and derives the represented/review groups', () => {
+    expect(resolveRequirementCoverage(requirements, assessments)).toEqual({
+      assessment_status: 'complete',
+      requirement_assessments: assessments,
+      represented_requirements: requirements,
+      requirements_to_review: [],
+    });
+  });
+
+  it('fails closed when the model omits a requirement or duplicates one', () => {
+    const partial = resolveRequirementCoverage(requirements, assessments.slice(0, 1));
+    expect(partial.assessment_status).toBe('unavailable');
+    expect(partial.represented_requirements).toEqual([]);
+    expect(partial.requirements_to_review).toEqual(requirements);
+
+    const duplicate = resolveRequirementCoverage(requirements, [assessments[0], {
+      ...assessments[1],
+      requirement: 'THREE YEARS OF CUSTOMER SUPPORT',
+    }]);
+    expect(duplicate.assessment_status).toBe('unavailable');
+    expect(duplicate.represented_requirements).toEqual([]);
+  });
+
+  it('does not allow a not-evidenced item to carry evidence', () => {
+    const invalid = resolveRequirementCoverage(['SQL'], [{
+      requirement: 'SQL',
+      status: 'not_evidenced',
+      evidence: [{ source_ref: 'career:1', quote: 'Used SQL to prepare reports.' }],
+    }]);
+    expect(invalid.assessment_status).toBe('unavailable');
+    expect(invalid.represented_requirements).toEqual([]);
+  });
+
+  it('keeps transferable evidence separate from directly demonstrated requirements', () => {
+    const coverage = resolveRequirementCoverage(['Stakeholder management'], [{
+      requirement: 'Stakeholder management',
+      status: 'transferable',
+      evidence: [{ source_ref: 'career:1', quote: 'Coordinated reporting updates with multiple departments.' }],
+    }]);
+    expect(coverage.represented_requirements).toEqual([]);
+    expect(coverage.requirements_to_review).toEqual(['Stakeholder management']);
+    expect(coverage.requirement_assessments[0].status).toBe('transferable');
   });
 });
