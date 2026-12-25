@@ -44,12 +44,20 @@ function sampleJob(): RawListing {
   };
 }
 
-function makeDb(cursorCreatedAt: string) {
+function makeDb(cursorCreatedAt: string, snapshotCompletedAt: string | null = cursorCreatedAt) {
   let claimCount = 0;
   const events: Array<Record<string, unknown>> = [{
     source: 'jobtech_stream', board: 'all', event: 'crawl_complete', created_at: cursorCreatedAt,
   }];
   const commits: Array<Record<string, unknown>> = [];
+  const leaseRenewals: Array<Record<string, unknown>> = [];
+  const stateWrites: Array<Record<string, unknown>> = [];
+  let streamState: Record<string, unknown> = {
+    source: 'jobtech_stream',
+    board: 'all',
+    snapshot_completed_at: snapshotCompletedAt,
+    status: snapshotCompletedAt ? 'snapshot_complete' : 'not_started',
+  };
   const rpc = vi.fn(async (name: string, args?: Record<string, unknown>) => {
     if (name === 'enqueue_due_boards') return { data: [], error: null };
     if (name === 'claim_ingestion_task') {
@@ -59,6 +67,10 @@ function makeDb(cursorCreatedAt: string) {
     if (name === 'commit_ingestion_batch') {
       commits.push(...((args?.p_jobs as Array<Record<string, unknown>>) ?? []));
       return { data: (args?.p_jobs as unknown[] ?? []).length, error: null };
+    }
+    if (name === 'renew_ingestion_task_lease') {
+      leaseRenewals.push(args ?? {});
+      return { data: NOW, error: null };
     }
     if (name === 'record_source_ingestion_event') {
       events.push({
@@ -71,6 +83,19 @@ function makeDb(cursorCreatedAt: string) {
     throw new Error(`Unexpected RPC ${name}`);
   });
   const from = vi.fn((table: string) => {
+    if (table === 'jobtech_stream_sync_state') {
+      const filters: Record<string, unknown> = {};
+      const query: Record<string, unknown> = {};
+      query.select = () => query;
+      query.eq = (field: string, value: unknown) => { filters[field] = value; return query; };
+      query.maybeSingle = async () => ({ data: streamState, error: null });
+      query.upsert = async (patch: Record<string, unknown>) => {
+        streamState = { ...streamState, ...patch };
+        stateWrites.push(patch);
+        return { error: null };
+      };
+      return query;
+    }
     if (table !== 'source_ingestion_events') throw new Error(`Unexpected table ${table}`);
     const filters: Record<string, unknown> = {};
     const query: Record<string, unknown> = {};
@@ -85,10 +110,97 @@ function makeDb(cursorCreatedAt: string) {
     };
     return query;
   });
-  return { db: { rpc, from } as never, rpc, from, events, commits };
+  return { db: { rpc, from } as never, rpc, from, events, commits, leaseRenewals, stateWrites, get streamState() { return streamState; } };
 }
 
 describe('JobStream ingestion worker', () => {
+  it('bootstraps the full snapshot in lease-fenced batches before the change stream', async () => {
+    const { registry } = buildRegistry([registration]);
+    const mock = makeDb(NOW, null);
+    const lines = [
+      JSON.stringify({
+        id: 'snapshot-123',
+        headline: 'Senior Data Engineer',
+        employer: { name: 'Example AB' },
+        description: { text: 'Build data pipelines with Python and SQL.' },
+        webpage_url: 'https://example.com/jobs/snapshot-123',
+        publication_date: '2026-12-01T09:00:00',
+      }),
+      JSON.stringify({
+        id: 'snapshot-456',
+        headline: 'Platform Engineer',
+        employer: { name: 'Example AB' },
+        description: { text: 'Operate cloud platforms and Kubernetes.' },
+        webpage_url: 'https://example.com/jobs/snapshot-456',
+        publication_date: '2026-12-02T09:00:00',
+      }),
+    ].join('\\n') + '\\n';
+    let requestedUrl = '';
+    let accept = '';
+    const store = new InMemoryRecordStore();
+    const result = await runMission12Ingestion(mock.db, {
+      store,
+      registry,
+      sourceEnv: {},
+      now: () => NOW,
+      jobtechSnapshotTransport: async (input, init) => {
+        requestedUrl = String(input);
+        accept = new Headers(init?.headers).get('accept') ?? '';
+        return new Response(lines, { status: 200, headers: { 'content-type': 'application/jsonl' } });
+      },
+      resolveFetch: () => async () => {
+        throw new Error('Delta endpoint must not run before snapshot completion');
+      },
+    });
+
+    expect(requestedUrl).toBe('https://jobstream.api.jobtechdev.se/v2/snapshot');
+    expect(accept).toBe('application/jsonl');
+    expect(result).toMatchObject({ processed: 1, failed: 0, imported: 2, created: 2, rejected: 0 });
+    expect(mock.commits).toHaveLength(2);
+    expect(mock.commits.map((row) => row.source_id)).toEqual(['all:snapshot-123', 'all:snapshot-456']);
+    expect(mock.leaseRenewals.length).toBeGreaterThanOrEqual(2);
+    expect(mock.streamState).toMatchObject({ status: 'snapshot_complete' });
+    expect(mock.streamState.snapshot_completed_at).toBeTruthy();
+    expect(mock.events.at(-1)?.event).toBe('crawl_complete');
+    expect(mock.stateWrites.map((entry) => entry.status)).toContain('snapshot_running');
+    expect(mock.stateWrites.at(-1)?.status).toBe('snapshot_complete');
+  });
+
+  it('does not certify a capped snapshot and leaves the state eligible for replay', async () => {
+    const { registry } = buildRegistry([registration]);
+    const mock = makeDb(NOW, null);
+    const lines = [
+      JSON.stringify({
+        id: 'snapshot-1',
+        headline: 'Senior Data Engineer',
+        employer: { name: 'Example AB' },
+        description: { text: 'Build data pipelines with Python and SQL.' },
+        webpage_url: 'https://example.com/jobs/1',
+      }),
+      JSON.stringify({
+        id: 'snapshot-2',
+        headline: 'Platform Engineer',
+        employer: { name: 'Example AB' },
+        description: { text: 'Operate cloud platforms and Kubernetes.' },
+        webpage_url: 'https://example.com/jobs/2',
+      }),
+    ].join('\\n') + '\\n';
+    const store = new InMemoryRecordStore();
+    const result = await runMission12Ingestion(mock.db, {
+      store,
+      registry,
+      sourceEnv: { JOBTECH_SNAPSHOT_MAX_RECORDS: '1' },
+      now: () => NOW,
+      jobtechSnapshotTransport: async () => new Response(lines, { status: 200 }),
+      resolveFetch: () => async () => [],
+    });
+
+    expect(result.failed).toBe(0);
+    expect(result.imported).toBe(1);
+    expect(mock.streamState.status).toBe('error');
+    expect(mock.streamState.snapshot_completed_at).toBeNull();
+    expect(mock.events.at(-1)?.event).toBe('crawl_partial');
+  });
   it('passes the last completed cursor with overlap and commits tombstones through the lease-fenced batch', async () => {
     const store = new InMemoryRecordStore();
     const meta = { source: 'jobtech_stream', board: 'all', company: TASK.company, now: NOW };
