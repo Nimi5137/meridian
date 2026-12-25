@@ -79,7 +79,7 @@ export async function generateDocument(form:FormData) {
 
  const [app,profile,entries,fieldSources]=await Promise.all([
   db.from('applications').select('id,job_id,jobs(title,company,description)').eq('id',id.data).eq('user_id',user.id).maybeSingle(),
-  db.from('profiles').select('full_name,headline,location,summary,skills,desired_roles,work_preferences,languages,licenses,certifications,work_authorization,employment_preferences,salary_expectations,career_goals,additional_qualifications').eq('user_id',user.id).maybeSingle(),
+  db.from('profiles').select('full_name,headline,location,summary,skills,desired_roles,work_preferences,languages,licenses,certifications,work_authorization,employment_preferences,salary_expectations,career_goals,additional_qualifications,profile_photo_path').eq('user_id',user.id).maybeSingle(),
   db.from('career_entries').select('id,kind,title,organization,start_date,end_date,description,review_state,verification_level').eq('user_id',user.id).order('start_date',{ascending:false,nullsFirst:false}).limit(51),
   db.from('profile_field_sources').select('field,review_state,verification_level').eq('user_id',user.id),
  ]);
@@ -128,6 +128,12 @@ export async function generateDocument(form:FormData) {
   headline:String(confirmedProfileData.headline??'').trim(),
   website:'',
   linkedin:'',
+  photo_path:kind.data==='cv' && typeof profile.data.profile_photo_path==='string'
+    && profile.data.profile_photo_path.startsWith(user.id+'/profile-photos/')
+      ? profile.data.profile_photo_path
+      : null,
+  include_photo:kind.data==='cv' && typeof profile.data.profile_photo_path==='string'
+    && profile.data.profile_photo_path.startsWith(user.id+'/profile-photos/'),
  };
  const task=kind.data==='cv'?'cv':'cover_letter';
  const kindGuidance=kind.data==='cv'

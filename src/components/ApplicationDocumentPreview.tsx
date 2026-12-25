@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import {
   applicationDocumentToBlocks,
   parseApplicationDocumentContent,
@@ -8,10 +9,12 @@ export function ApplicationDocumentPreview({
   content,
   kind,
   compact = false,
+  photoSrc = null,
 }: {
   content: string;
   kind: 'cv' | 'cover_letter';
   compact?: boolean;
+  photoSrc?: string | null;
 }) {
   const document = parseApplicationDocumentContent(content);
   const blocks = applicationDocumentToBlocks(content);
@@ -68,13 +71,18 @@ export function ApplicationDocumentPreview({
 
   return (
     <article className={'document-paper cv-paper' + (compact ? ' compact' : '')} aria-label="CV preview">
-      <header className="document-header">
-        <h1>{document.candidate.name || 'Your name'}</h1>
-        <p className="document-headline">{document.candidate.headline || document.target_role}</p>
-        <div className="document-contact">
-          {[document.candidate.email, document.candidate.phone, document.candidate.location, document.candidate.linkedin, document.candidate.website].filter(Boolean).join('  ·  ')}
+      <header className={'document-header' + (document.candidate.include_photo && photoSrc ? ' document-header-photo' : '')}>
+        <div className="document-header-copy">
+          <h1>{document.candidate.name || 'Your name'}</h1>
+          <p className="document-headline">{document.candidate.headline || document.target_role}</p>
+          <div className="document-contact">
+            {[document.candidate.email, document.candidate.phone, document.candidate.location, document.candidate.linkedin, document.candidate.website].filter(Boolean).join('  ·  ')}
+          </div>
+          <div className="document-rule"/>
         </div>
-        <div className="document-rule"/>
+        {document.candidate.include_photo && photoSrc
+          ? <Image src={photoSrc} alt="Candidate profile photo" width={88} height={110} className="document-profile-photo" unoptimized />
+          : null}
       </header>
       {document.summary && <section className="document-section"><h2>Professional Summary</h2><p>{document.summary.text}</p></section>}
       {document.skills.length > 0 && <section className="document-section"><h2>Core Skills</h2><p className="document-skills">{document.skills.map((skill) => skill.text).join('  ·  ')}</p></section>}

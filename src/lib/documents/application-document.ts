@@ -67,6 +67,8 @@ const candidateSchema = z.object({
   headline: z.string().max(180).default(''),
   website: z.string().max(300).default(''),
   linkedin: z.string().max(300).default(''),
+  photo_path: z.string().max(512).nullable().default(null),
+  include_photo: z.boolean().default(false),
 });
 
 const careerItemSchema = z.object({
@@ -139,6 +141,19 @@ export function parseApplicationDocumentContent(content: string): ApplicationDoc
   } catch {
     return null;
   }
+}
+
+/** Return a photo path only for an explicitly photo-enabled CV owned by this user. */
+export function getApplicationDocumentPhotoPath(content: string, ownerId: string): string | null {
+  const document = parseApplicationDocumentContent(content);
+  if (!document || document.kind !== 'cv' || !document.candidate.include_photo) return null;
+  const path = document.candidate.photo_path;
+  const prefix = ownerId + '/profile-photos/';
+  if (!path || !path.startsWith(prefix)) return null;
+  const filename = path.slice(prefix.length);
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:jpg|png)$/i.test(filename)
+    ? path
+    : null;
 }
 
 function addContactBlocks(candidate: z.infer<typeof candidateSchema>, blocks: DocumentBlock[]) {

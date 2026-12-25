@@ -40,3 +40,14 @@ describe('personalized opportunity feed page', () => {
     expect(page).toContain('!card.saved && !card.applied');
   });
 });
+
+
+describe('apply access independent of qualification fit', () => {
+  const jobDetail = readFileSync(join(process.cwd(), 'src/app/jobs/[id]/page.tsx'), 'utf8');
+
+  it('keeps Application Studio available even when a fit assessment is low or incomplete', () => {
+    expect(jobDetail).toContain('openApplicationStudioFromOpportunity');
+    expect(jobDetail).toContain('Start / open Application Studio');
+    expect(jobDetail).toContain('Your fit assessment is guidance, not an application gate');
+  });
+});

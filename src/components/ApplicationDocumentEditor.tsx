@@ -130,6 +130,23 @@ function CvEditor({
     <>
       <CandidateEditor candidate={document.candidate} onChange={(candidate) => update({ ...document, candidate })} />
       <fieldset className="document-editor-group">
+        <legend>Photo</legend>
+        {document.candidate.photo_path
+          ? <label className="check-label">
+              <input
+                type="checkbox"
+                checked={document.candidate.include_photo}
+                onChange={(event) => update({
+                  ...document,
+                  candidate: { ...document.candidate, include_photo: event.target.checked },
+                })}
+              />
+              Include my profile photo in this CV
+            </label>
+          : <p className="label-hint">No profile photo is saved. Upload one in your <a href="/profile">Career Profile</a> to use it in future CVs.</p>}
+        <p className="label-hint">This choice affects this CV only. Your photo is not included in cover letters or job matching.</p>
+      </fieldset>
+      <fieldset className="document-editor-group">
         <legend>CV focus</legend>
         <div className="document-editor-fields">
           <Field label="Target role" value={document.target_role} onChange={(target_role) => update({ ...document, target_role })} />

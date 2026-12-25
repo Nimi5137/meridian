@@ -1,5 +1,12 @@
 import {z} from 'zod';
 import {requireUser} from '@/lib/auth';
 import {makeDocx} from '@/lib/documents/docx';
+import {getApplicationDocumentPhotoPath} from '@/lib/documents/application-document';
+import {sanitizeProfilePhoto} from '@/lib/documents/profile-photo';
 export const runtime='nodejs';
-export async function GET(_request:Request,{params}:{params:Promise<{id:string}>}) {const {id}=await params;if(!z.string().uuid().safeParse(id).success)return new Response('Not found',{status:404});const {db,user}=await requireUser();const {data,error}=await db.from('application_documents').select('kind,content').eq('id',id).eq('user_id',user.id).maybeSingle();if(error||!data)return new Response('Not found',{status:404});let buffer:Buffer;try{buffer=await makeDocx(data.content);}catch{return new Response('This document contains unsupported characters. Edit it and try again.',{status:422,headers:{'Cache-Control':'no-store'}});}return new Response(new Uint8Array(buffer),{headers:{'Content-Type':'application/vnd.openxmlformats-officedocument.wordprocessingml.document','Content-Disposition':`attachment; filename="${data.kind==='cv'?'cv':'cover-letter'}.docx"`,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});}
+export async function GET(_request:Request,{params}:{params:Promise<{id:string}>}) {const {id}=await params;if(!z.string().uuid().safeParse(id).success)return new Response('Not found',{status:404});const {db,user}=await requireUser();const {data,error}=await db.from('application_documents').select('kind,content').eq('id',id).eq('user_id',user.id).maybeSingle();if(error||!data)return new Response('Not found',{status:404});let buffer:Buffer;try{
+ const photoPath=getApplicationDocumentPhotoPath(data.content,user.id);
+ let photo=null;
+ if(photoPath){const {data:blob}=await db.storage.from('career-documents').download(photoPath);if(blob)photo=sanitizeProfilePhoto(new Uint8Array(await blob.arrayBuffer()));}
+ buffer=await makeDocx(data.content,photo??undefined);
+ }catch{return new Response('This document contains unsupported characters. Edit it and try again.',{status:422,headers:{'Cache-Control':'no-store'}});}return new Response(new Uint8Array(buffer),{headers:{'Content-Type':'application/vnd.openxmlformats-officedocument.wordprocessingml.document','Content-Disposition':`attachment; filename="${data.kind==='cv'?'cv':'cover-letter'}.docx"`,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});}

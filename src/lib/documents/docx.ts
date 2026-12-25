@@ -1,5 +1,6 @@
-import { BorderStyle, Document, Packer, Paragraph, TextRun } from 'docx';
-import { applicationDocumentToBlocks, type DocumentBlock } from './application-document';
+import { AlignmentType, BorderStyle, Document, ImageRun, Packer, Paragraph, TextRun } from 'docx';
+import { applicationDocumentToBlocks, parseApplicationDocumentContent, type DocumentBlock } from './application-document';
+import type { ProfilePhotoAsset } from './profile-photo';
 
 function paragraphFor(block: DocumentBlock): Paragraph {
   const commonFont = 'Arial';
@@ -69,11 +70,25 @@ function paragraphFor(block: DocumentBlock): Paragraph {
 }
 
 /** Build the downloadable DOCX using the same structured content as the on-screen preview. */
-export async function makeDocx(content: string): Promise<Buffer> {
+export async function makeDocx(content: string, photo?: ProfilePhotoAsset): Promise<Buffer> {
   if (content.length > 30000 || !content.isWellFormed() || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/u.test(content)) {
     throw new Error('Document contains unsupported characters');
   }
+  const structured = parseApplicationDocumentContent(content);
+  const includePhoto = structured?.kind === 'cv' && structured.candidate.include_photo && !!photo;
   const paragraphs = applicationDocumentToBlocks(content).map(paragraphFor);
+  if (includePhoto && photo) {
+    const scale = Math.min(72 / photo.width, 90 / photo.height);
+    paragraphs.unshift(new Paragraph({
+      alignment: AlignmentType.RIGHT,
+      children: [new ImageRun({
+        type: photo.extension === 'jpg' ? 'jpg' : 'png',
+        data: Buffer.from(photo.bytes),
+        transformation: { width: photo.width * scale, height: photo.height * scale },
+      })],
+      spacing: { after: 90 },
+    }));
+  }
   const document = new Document({
     creator: 'Meridian',
     sections: [{
