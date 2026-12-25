@@ -51,6 +51,7 @@ function makeDb(cursorCreatedAt: string, snapshotCompletedAt: string | null = cu
   }];
   const commits: Array<Record<string, unknown>> = [];
   const commitBatchSizes: number[] = [];
+  const deadLetters: Array<Record<string, unknown>> = [];
   const leaseRenewals: Array<Record<string, unknown>> = [];
   const stateWrites: Array<Record<string, unknown>> = [];
   let streamState: Record<string, unknown> = {
@@ -70,6 +71,10 @@ function makeDb(cursorCreatedAt: string, snapshotCompletedAt: string | null = cu
       commitBatchSizes.push(jobs.length);
       commits.push(...jobs);
       return { data: jobs.length, error: null };
+    }
+    if (name === 'record_ingestion_dead_letter') {
+      deadLetters.push(args ?? {});
+      return { data: 'dead-letter-id', error: null };
     }
     if (name === 'renew_ingestion_task_lease') {
       leaseRenewals.push(args ?? {});
@@ -123,7 +128,7 @@ function makeDb(cursorCreatedAt: string, snapshotCompletedAt: string | null = cu
     };
     return query;
   });
-  return { db: { rpc, from } as never, rpc, from, events, commits, commitBatchSizes, leaseRenewals, stateWrites, get streamState() { return streamState; } };
+  return { db: { rpc, from } as never, rpc, from, events, commits, commitBatchSizes, deadLetters, leaseRenewals, stateWrites, get streamState() { return streamState; } };
 }
 
 describe('JobStream snapshot timeout configuration', () => {
@@ -193,6 +198,61 @@ describe('JobStream ingestion worker', () => {
     expect(mock.events.at(-1)?.event).toBe('crawl_complete');
     expect(mock.stateWrites.map((entry) => entry.status)).toContain('snapshot_running');
     expect(mock.stateWrites.at(-1)?.status).toBe('snapshot_complete');
+  });
+
+  it('quarantines one invalid snapshot listing without losing valid neighbours', async () => {
+    const { registry } = buildRegistry([registration]);
+    const mock = makeDb(NOW, null);
+    const lines = [
+      JSON.stringify({
+        id: 'snapshot-valid-before',
+        headline: 'Data Engineer',
+        employer: { name: 'Example AB' },
+        description: { text: 'Build reliable data systems.' },
+        webpage_url: 'https://example.com/jobs/snapshot-valid-before',
+      }),
+      JSON.stringify({
+        id: 'snapshot-invalid',
+        headline: '',
+        employer: { name: 'Example AB' },
+        description: { text: 'This listing has no valid title.' },
+        webpage_url: 'https://example.com/jobs/snapshot-invalid',
+      }),
+      JSON.stringify({
+        id: 'snapshot-valid-after',
+        headline: 'Platform Engineer',
+        employer: { name: 'Example AB' },
+        description: { text: 'Operate cloud platforms.' },
+        webpage_url: 'https://example.com/jobs/snapshot-valid-after',
+      }),
+    ].join('\\n') + '\\n';
+
+    const result = await runMission12Ingestion(mock.db, {
+      store: new InMemoryRecordStore(),
+      registry,
+      sourceEnv: {},
+      now: () => NOW,
+      jobtechSnapshotTransport: async () => new Response(lines, {
+        status: 200,
+        headers: { 'content-type': 'application/jsonl' },
+      }),
+      resolveFetch: () => async () => [],
+    });
+
+    expect(result).toMatchObject({ imported: 2, created: 2, rejected: 1 });
+    expect(mock.commits.map((row) => row.source_id)).toEqual([
+      'all:snapshot-valid-before',
+      'all:snapshot-valid-after',
+    ]);
+    expect(mock.deadLetters).toHaveLength(1);
+    expect(mock.deadLetters[0].p_payload).toMatchObject({
+      source_job_id: 'all:snapshot-invalid',
+    });
+    expect(mock.streamState).toMatchObject({
+      status: 'error',
+      snapshot_completed_at: null,
+    });
+    expect(mock.events.at(-1)?.event).toBe('crawl_partial');
   });
 
   it('uses small default snapshot batches to keep the streaming response active during serial DB work', async () => {
