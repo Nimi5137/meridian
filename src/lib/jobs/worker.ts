@@ -706,6 +706,53 @@ export async function runMission12Ingestion(
       const ctxNow = clock();
       const fetchEnv = { ...(sourceEnvForWorker(options.sourceEnv)) };
       if (task.source === 'jobtech_stream') {
+        if (task.board !== 'all') {
+          throw new Error('JobTech JobStream currently supports only the full all-board snapshot');
+        }
+        const stateResult = await db.from('jobtech_stream_sync_state')
+          .select('snapshot_completed_at')
+          .eq('source', task.source)
+          .eq('board', task.board)
+          .maybeSingle();
+        if (stateResult.error) throw new Error('JobStream snapshot state is unavailable; fetch stopped safely');
+
+        if (typeof stateResult.data?.snapshot_completed_at !== 'string'
+          || !stateResult.data.snapshot_completed_at) {
+          const snapshot = await runJobtechSnapshotBootstrap(db, task, options, ctxNow);
+          await recordEvent(
+            db,
+            task.source,
+            task.board,
+            snapshot.complete ? 'crawl_complete' : 'crawl_partial',
+            snapshot.committed,
+            snapshot.created,
+            snapshot.merged,
+            snapshot.rejected,
+            snapshot.reason,
+          );
+          const finished = await db.rpc('finish_ingestion_task', {
+            p_id: task.task_id,
+            p_token: task.token,
+            p_success: true,
+            p_count: snapshot.committed,
+            p_error: null,
+          });
+          if (finished.error || finished.data !== true) {
+            throw new Error('JobStream snapshot task lease lost before completion');
+          }
+
+          result.imported += snapshot.committed;
+          result.created += snapshot.created;
+          result.updated += snapshot.updated;
+          result.merged += snapshot.merged;
+          result.rejected += snapshot.rejected;
+          result.enriched += snapshot.enriched;
+          result.enrichment_blocked += snapshot.enrichmentBlocked;
+          continue;
+        }
+      }
+
+      if (task.source === 'jobtech_stream') {
         // source_ingestion_events is the existing durable success watermark;
         // it is written only after all listing and removal changes are committed.
         // Querying only crawl_complete means partial/failed fetches replay the
@@ -819,6 +866,13 @@ export async function runMission12Ingestion(
         complete ? 'crawl_complete' : 'crawl_partial',
         committed, summary.created, summary.merged, totalRejected, healthError,
       );
+      if (task.source === 'jobtech_stream' && complete) {
+        await upsertJobtechStreamState(db, {
+          status: 'streaming',
+          stream_cursor: new Date().toISOString(),
+          last_error: null,
+        });
+      }
 
       const finished = await db.rpc('finish_ingestion_task', {
         p_id: task.task_id, p_token: task.token,
