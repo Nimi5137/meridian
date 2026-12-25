@@ -33,7 +33,7 @@ describe('personalized opportunity feed page', () => {
   });
 
   it('renders exactly one feedback confirmation after a rating is recorded', () => {
-    expect(page.match(/Thanks — your feedback was recorded\\./g)).toHaveLength(1);
+    expect(page.match(/Thanks — your feedback was recorded\./g)).toHaveLength(1);
   });
 
   it('preserves active filters and displays source-backed listing status', () => {
