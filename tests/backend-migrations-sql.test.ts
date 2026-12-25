@@ -334,7 +334,7 @@ describe('backend-sprint migration DDL executes cleanly', () => {
       'utf8',
     );
     const fnStart = src.indexOf('function public.record_ingestion_dead_letter');
-    const fnEnd = src.indexOf('end $;', fnStart);
+    const fnEnd = src.indexOf('end ' + '$' + ';', fnStart);
     const fnBody = src.slice(fnStart, fnEnd);
     expect(fnBody).toMatch(/auth\.role\(\) is distinct from 'service_role'/i);
     expect(fnBody).not.toMatch(/auth\.uid\s*\(/i);
