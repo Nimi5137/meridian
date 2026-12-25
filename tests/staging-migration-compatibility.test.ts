@@ -68,6 +68,7 @@ const LOCAL_ONLY = [
   '20261212133755_persist_job_source_metadata.sql',
   '20261214180000_meridian_integrity_hardening.sql',
   '20261225120000_fix_log_event_jsonb_path.sql',
+  '20261225142500_prepare_jobtech_stream_snapshot_state.sql',
 ];
 
 function readMigration(name: string): string {
@@ -280,6 +281,26 @@ describe('final four local-only migrations security verification', () => {
     expect(src, 'notify_user must not be granted to anon').not.toMatch(
       /grant execute on function public\.notify_user\(uuid, text, text, text, text\) to anon/i,
     );
+  });
+});
+
+
+describe('JobTech JobStream bootstrap migration', () => {
+  it('creates service-role-only durable snapshot state and a bounded lease renewal RPC', () => {
+    const src = readMigration('20261225142500_prepare_jobtech_stream_snapshot_state.sql');
+    expect(src).toMatch(/create table if not exists public\.jobtech_stream_sync_state/i);
+    expect(src).toMatch(/enable row level security/i);
+    expect(src).toMatch(/revoke all on table public\.jobtech_stream_sync_state from public, anon, authenticated/i);
+    expect(src).toMatch(/grant select, insert, update, delete on table public\.jobtech_stream_sync_state to service_role/i);
+    expect(src).toMatch(/create or replace function public\.renew_ingestion_task_lease/i);
+    expect(src).toMatch(/lease_until > clock_timestamp\(\)/i);
+    expect(src).toMatch(/grant execute on function public\.renew_ingestion_task_lease\(uuid, uuid, integer\) to service_role/i);
+  });
+
+  it('keeps the future full snapshot board disabled until its worker handler is deployed', () => {
+    const src = readMigration('20261225142500_prepare_jobtech_stream_snapshot_state.sql');
+    expect(src).toMatch(/'jobtech_stream',[\s\S]*?'all',[\s\S]*?false/);
+    expect(src).toMatch(/where source = 'jobtech_stream'[\s\S]*?and board = 'recent24h'/i);
   });
 });
 
