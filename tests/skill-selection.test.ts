@@ -16,7 +16,7 @@ describe('CV skill selection', () => {
 
   it('uses the canonical confirmed label and de-duplicates equivalent model labels', () => {
     const result = selectConfirmedSkills([
-      { name: 'GOOD COMMUNICATOR', evidence: [{ source_ref: 'profile:skills', quote: 'Good communicator' }] },
+      { name: 'GOOD   COMMUNICATOR', evidence: [{ source_ref: 'profile:skills', quote: 'Good communicator' }] },
       { name: 'Good communicator', evidence: [{ source_ref: 'profile:skills', quote: 'Good communicator' }] },
     ], ['Good communicator']);
 

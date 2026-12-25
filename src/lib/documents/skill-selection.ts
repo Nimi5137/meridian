@@ -43,5 +43,5 @@ export function selectConfirmedSkills(
 }
 
 function normalize(value: string): string {
-  return value.normalize('NFKC').replace(/\\s+/g, ' ').trim().toLocaleLowerCase();
+  return value.normalize('NFKC').replace(/\s+/g, ' ').trim().toLocaleLowerCase();
 }
