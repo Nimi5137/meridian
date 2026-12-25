@@ -91,6 +91,24 @@ export async function sendGmailMessage(
   const result=z.object({id:z.string().regex(/^[A-Za-z0-9_-]{1,200}$/),threadId:z.string().regex(/^[A-Za-z0-9_-]{1,200}$/)}).parse(await jsonResponse(response));
   return {id:result.id,threadId:result.threadId};
 }
+/** Resolve the provider thread for an already-known sent message without loading its body. */
+export async function gmailMessageThreadId(
+  token:string,
+  messageId:string,
+  transport:typeof fetch=fetch,
+):Promise<string> {
+  const id=z.string().regex(/^[A-Za-z0-9_-]{1,200}$/).parse(messageId);
+  const data=z.object({
+    id:z.string().regex(/^[A-Za-z0-9_-]{1,200}$/),
+    threadId:z.string().regex(/^[A-Za-z0-9_-]{1,200}$/),
+  }).parse(await googleGet(
+    `https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=minimal`,
+    token,
+    transport,
+  ));
+  return data.threadId;
+}
+
 export async function gmailThread(
   token:string,
   threadId:string,
