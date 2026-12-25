@@ -134,7 +134,7 @@ describe('JobStream ingestion worker', () => {
         webpage_url: 'https://example.com/jobs/snapshot-456',
         publication_date: '2026-12-02T09:00:00',
       }),
-    ].join('\\n') + '\\n';
+    ].join('\n') + '\n';
     let requestedUrl = '';
     let accept = '';
     const store = new InMemoryRecordStore();
@@ -184,7 +184,7 @@ describe('JobStream ingestion worker', () => {
         description: { text: 'Operate cloud platforms and Kubernetes.' },
         webpage_url: 'https://example.com/jobs/2',
       }),
-    ].join('\\n') + '\\n';
+    ].join('\n') + '\n';
     const store = new InMemoryRecordStore();
     const result = await runMission12Ingestion(mock.db, {
       store,
