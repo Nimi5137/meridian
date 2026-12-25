@@ -549,7 +549,7 @@ export function validateNormalizedListingForIngestion(
   }
 
   if (listing.source_meta !== undefined &&
-    (listing.source_meta === null || typeof listing.source_meta !== 'object' || Array.isArray(listing.source_meta))) {
+    (typeof listing.source_meta !== 'object' || Array.isArray(listing.source_meta))) {
     return 'Listing source metadata must be an object';
   }
   return null;
