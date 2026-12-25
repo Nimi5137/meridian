@@ -199,6 +199,38 @@ SET job_id = m.survivor_id
 FROM meridian_active_job_canonical_merge_map m
 WHERE r.job_id = m.duplicate_id;
 
+-- Moving requirements from several duplicate job rows can otherwise
+-- count the same fact more than once in every user's eligibility assessment.
+-- Keep distinct facts and retain the strongest/most recent representative
+-- when category, normalized text, obligation and qualification detail match.
+WITH ranked_requirements AS (
+  SELECT
+    req_id,
+    row_number() OVER (
+      PARTITION BY
+        job_id,
+        category,
+        lower(regexp_replace(btrim(text), '[[:space:]]+', ' ', 'g')),
+        mandatory,
+        min_years,
+        COALESCE(lower(regexp_replace(btrim(proficiency_level), '[[:space:]]+', ' ', 'g')), '')
+      ORDER BY
+        extraction_confidence DESC,
+        extracted_at DESC NULLS LAST,
+        updated_at DESC NULLS LAST,
+        req_id ASC
+    ) AS position
+  FROM public.job_requirements
+  WHERE job_id IN (
+    SELECT DISTINCT survivor_id
+    FROM meridian_active_job_canonical_merge_map
+  )
+)
+DELETE FROM public.job_requirements requirement
+USING ranked_requirements ranked
+WHERE requirement.req_id = ranked.req_id
+  AND ranked.position > 1;
+
 -- Preserve the oldest discovery, freshest verification/fetch schedule, and
 -- all source metadata keys. For conflicting metadata keys, the most recently
 -- fetched row wins; the survivor's canonical listing content remains intact.
