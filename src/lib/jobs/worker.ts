@@ -356,7 +356,7 @@ async function recordDeadLetters(
         p_reason: reason,
         p_payload: payload,
       });
-      if (res.error) {
+      if (res.error || typeof res.data !== 'string' || res.data.length === 0) {
         console.error('Dead-letter entry could not be recorded; rejection lost');
       }
     } catch {
