@@ -1,7 +1,7 @@
 import {describe,it,expect,vi,beforeEach,afterEach} from 'vitest';
 vi.mock('server-only',()=>({}));
 import {seal,unseal,integrationKeyConfigured} from '../src/lib/integrations/crypto';
-import {authorizationUrl,exchangeCode,refreshTokens,googleAccount,calendarEvents,sendGmailMessage,gmailThread} from '../src/lib/integrations/google';
+import {authorizationUrl,exchangeCode,refreshTokens,googleAccount,calendarEvents,sendGmailMessage,gmailMessageThreadId,gmailThread} from '../src/lib/integrations/google';
 const key=Buffer.alloc(32,7).toString('base64');
 const gmailScope='https://www.googleapis.com/auth/gmail.readonly';
 const gmailSendScope='https://www.googleapis.com/auth/gmail.send';
@@ -67,6 +67,19 @@ describe('Google OAuth and application-scoped mail APIs',()=>{
   const f=vi.fn();
   await expect(sendGmailMessage('token',{to:'hr@example.org',subject:'Hello\r\nBcc: bad@example.org',body:'x'},f)).rejects.toThrow();
   expect(f).not.toHaveBeenCalled();
+ });
+ it('recovers a known sent message thread ID using metadata only',async()=>{
+  const request=vi.fn().mockResolvedValue(new Response(JSON.stringify({
+   id:'sent-message-1',threadId:'known-thread-1',labelIds:['SENT'],
+  })));
+  await expect(gmailMessageThreadId('token','sent-message-1',request)).resolves.toBe('known-thread-1');
+  const url=new URL(String(request.mock.calls[0][0]));
+  expect(url.pathname).toContain('/messages/sent-message-1');
+  expect(url.searchParams.get('format')).toBe('minimal');
+  expect(request.mock.calls[0][1]).toMatchObject({redirect:'error',cache:'no-store'});
+  const invalid=vi.fn();
+  await expect(gmailMessageThreadId('token','invalid/id',invalid)).rejects.toThrow();
+  expect(invalid).not.toHaveBeenCalled();
  });
  it('reads only a known Gmail thread and extracts bounded plain-text or sanitized HTML content',async()=>{
   const plain=Buffer.from('Please choose a time.','utf8').toString('base64url');
