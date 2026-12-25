@@ -595,6 +595,9 @@ async function runJobtechSnapshotBootstrap(
       },
     });
 
+    assertLease();
+    await renew();
+    assertLease();
     const complete = parserSummary.complete
       && parserSummary.recordsSeen > 0
       && counters.rejected === 0
