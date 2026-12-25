@@ -34,11 +34,14 @@ export interface ProfileLicense {
 
 /** A single employment/education entry with dates. */
 export interface ProfileEntry {
-  kind: 'experience' | 'education' | 'certification' | 'license' | 'volunteering' | 'project';
+  kind: 'experience' | 'education' | 'certification' | 'license' | 'volunteering' | 'project' | 'award' | 'publication' | 'presentation' | 'membership';
   title: string;
   organization: string;
   start_date?: string | null;
   end_date?: string | null;
+  /** Precision retained from the source CV; sentinels must not be shown as exact days. */
+  start_date_precision?: 'unknown' | 'day' | 'month' | 'year';
+  end_date_precision?: 'unknown' | 'day' | 'month' | 'year' | 'present_at_document_date';
   description?: string;
   /** True when the user manually confirmed this entry. */
   verified?: boolean;
@@ -176,6 +179,15 @@ export function uniqueExperienceMonths(
 ): number {
   const ranges: DateRange[] = [];
   for (const entry of entries) {
+    // Year-only dates cannot support a precise month count. A CV's
+    // "Present" only describes the document date, not the current date.
+    if (
+      entry.start_date_precision === 'year' ||
+      entry.start_date_precision === 'unknown' ||
+      entry.end_date_precision === 'year' ||
+      entry.end_date_precision === 'unknown' ||
+      entry.end_date_precision === 'present_at_document_date'
+    ) continue;
     const start = parseDate(entry.start_date);
     if (!start) continue;
     const endRaw = parseDate(entry.end_date);
@@ -249,6 +261,7 @@ export function normalizeEntry(input: unknown): ProfileEntry | null {
   const kind = String(raw.kind ?? 'experience');
   const validKinds = new Set([
     'experience', 'education', 'certification', 'license', 'volunteering', 'project',
+    'award', 'publication', 'presentation', 'membership',
   ]);
   if (!validKinds.has(kind)) return null;
   const title = String(raw.title ?? '').trim();
@@ -263,6 +276,12 @@ export function normalizeEntry(input: unknown): ProfileEntry | null {
     organization: String(raw.organization ?? '').trim(),
     start_date: start,
     end_date: end,
+    start_date_precision: ['unknown', 'day', 'month', 'year'].includes(String(raw.start_date_precision))
+      ? String(raw.start_date_precision) as ProfileEntry['start_date_precision']
+      : (start ? 'unknown' : undefined),
+    end_date_precision: ['unknown', 'day', 'month', 'year', 'present_at_document_date'].includes(String(raw.end_date_precision))
+      ? String(raw.end_date_precision) as ProfileEntry['end_date_precision']
+      : (end ? 'unknown' : undefined),
     description: raw.description == null ? undefined : String(raw.description),
     verified: raw.verified === true,
   };

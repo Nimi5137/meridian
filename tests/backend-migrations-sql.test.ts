@@ -102,6 +102,7 @@ const MIGRATIONS = [
   'supabase/migrations/20261210240000_enforce_cv_upload_scan_boundary.sql',
   'supabase/migrations/20261212132850_expand_job_source_identifiers.sql',
   'supabase/migrations/20261212133755_persist_job_source_metadata.sql',
+  'supabase/migrations/20261214180000_meridian_integrity_hardening.sql',
 ];
 
 /** Split a SQL script into top-level statements (respecting $$ and quotes). */
@@ -196,6 +197,12 @@ describe('backend-sprint migration DDL executes cleanly', () => {
       const src = readFileSync(path, 'utf8');
       const db = createDb();
       db.public.none(FIXTURE);
+      if (path.endsWith('20261214180000_meridian_integrity_hardening.sql')) {
+        db.public.none(`
+          create table public.agent_conversations (id uuid primary key, user_id uuid not null, created_at timestamptz not null default now(), updated_at timestamptz not null default now());
+          create table public.agent_messages (id uuid primary key, conversation_id uuid, user_id uuid, role text, text text, grounding jsonb, provider text, model text, created_at timestamptz);
+        `);
+      }
       const statements = ddlStatements(src);
       // Function-only migrations (e.g. redefinitions) have no DDL to apply;
       // they are still covered by the dollar-quote balance check below.

@@ -1,0 +1,67 @@
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: meridian-clamav-gateway
+  namespace: PROJECT_NUMBER
+  annotations:
+    run.googleapis.com/ingress: all
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/maxScale: "1"
+        run.googleapis.com/cpu-throttling: "false"
+    spec:
+      serviceAccountName: meridian-cv-scanner@PROJECT_ID.iam.gserviceaccount.com
+      containerConcurrency: 1
+      timeoutSeconds: 60
+      containers:
+        - name: scanner-gateway
+          image: PROJECT_REGION-docker.pkg.dev/PROJECT_ID/meridian-services/clamav-gateway:IMAGE_TAG
+          ports:
+            - name: http1
+              containerPort: 8080
+          env:
+            - name: SCANNER_SHARED_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: meridian-cv-scanner-token
+                  key: latest
+            - name: CLAMD_RELOAD_TIMEOUT_MS
+              value: "30000"
+          resources:
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          startupProbe:
+            httpGet:
+              path: /startup
+              port: 8080
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 24
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 1
+            successThreshold: 1
+        - name: clamav
+          image: clamav/clamav:1.4.7
+          env:
+            - name: CLAMD_CONF_TCPAddr
+              value: 0.0.0.0
+            - name: CLAMD_CONF_TCPSocket
+              value: "3310"
+            - name: CLAMD_CONF_ConcurrentDatabaseReload
+              value: "no"
+            - name: CLAMD_CONF_StreamMaxLength
+              value: "5M"
+            - name: FRESHCLAM_CHECKS
+              value: "24"
+          resources:
+            limits:
+              cpu: "1"
+              memory: 4Gi

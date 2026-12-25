@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import {
   ArrowUpRight,
+  Bell,
   BriefcaseBusiness,
   CreditCard,
   LayoutDashboard,
@@ -21,6 +22,7 @@ const workspaceLinks = [
   { label: 'Jobs', href: '/jobs', Icon: Search },
   { label: 'Opportunities', href: '/opportunities', Icon: Compass },
   { label: 'Career Agent', href: '/agent', Icon: Sparkles },
+  { label: 'Activity', href: '/notifications', Icon: Bell },
   { label: 'Applications', href: '/applications', Icon: BriefcaseBusiness },
   { label: 'Career profile', href: '/profile', Icon: UserRound },
 ] as const;

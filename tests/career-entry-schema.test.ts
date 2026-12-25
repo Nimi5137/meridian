@@ -13,13 +13,17 @@ describe('career entry date rules', () => {
       ...base,
       kind: 'award',
       start_date: '2025-01-01',
+      start_date_precision: 'day',
       end_date: '',
+      end_date_precision: 'unknown',
     }).success).toBe(true);
     expect(careerEntrySchema.safeParse({
       ...base,
       kind: 'award',
       start_date: '2025-01-01',
+      start_date_precision: 'day',
       end_date: '2025-01-02',
+      end_date_precision: 'day',
     }).success).toBe(false);
   });
 
@@ -28,13 +32,17 @@ describe('career entry date rules', () => {
       ...base,
       kind: 'publication',
       start_date: '2025-01-01',
+      start_date_precision: 'day',
       end_date: '',
+      end_date_precision: 'unknown',
     }).success).toBe(true);
     expect(careerEntrySchema.safeParse({
       ...base,
       kind: 'publication',
       start_date: '2025-01-01',
+      start_date_precision: 'day',
       end_date: '2025-02-01',
+      end_date_precision: 'day',
     }).success).toBe(false);
   });
 
@@ -43,7 +51,9 @@ describe('career entry date rules', () => {
       ...base,
       kind: 'experience',
       start_date: '2024-01-01',
+      start_date_precision: 'day',
       end_date: '2025-01-01',
+      end_date_precision: 'day',
     }).success).toBe(true);
   });
 });

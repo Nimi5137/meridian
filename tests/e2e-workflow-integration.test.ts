@@ -100,8 +100,10 @@ const jobDescription =
 const profileEvidence: ProfileEvidence = {
   skills: ['Python', 'AWS'],
   licenses: ['AWS-SAA'],
-  languages: ['en'],
+  languages: [{ code: 'en', level: 'C1' }],
   workAuthorizations: ['DE'],
+  experience: [{ title: 'Software Engineer', company: 'Acme' }],
+  education: [{ degree: 'BSc Computer Science', institution: 'TU Berlin' }],
 };
 
 // ---------------------------------------------------------------------------
@@ -165,7 +167,7 @@ describe('Priority 11 — E2E workflow: evidence → document claims → approva
     const claims = parseDocumentClaims({
       skills: profileEvidence.skills,
       licenses: profileEvidence.licenses,
-      languages: profileEvidence.languages.map((code) => ({ code, level: 'unknown' })),
+      languages: profileEvidence.languages.map(({ code, level }) => ({ code, level })),
       authorizations: profileEvidence.workAuthorizations,
       experience: candidateProfile.experience.map((e) => ({ title: e.title, company: e.organization })),
       education: candidateProfile.education.map((e) => ({ degree: e.title, institution: e.organization })),
@@ -187,18 +189,29 @@ describe('Priority 11 — E2E workflow: evidence → document claims → approva
     expect(violations.some((v) => v.includes('Kubernetes'))).toBe(true);
   });
 
+  it('rejects experience and education claims that are absent from profile entries', () => {
+    const invented = parseDocumentClaims({
+      skills: [], licenses: [], languages: [], authorizations: [],
+      experience: [{ title: 'Chief Technology Officer', company: 'Unknown Corp' }],
+      education: [{ degree: 'MBA', institution: 'Unknown University' }],
+    });
+    const violations = validateClaimsAgainstEvidence(invented, profileEvidence);
+    expect(violations.some((v) => v.includes('Chief Technology Officer'))).toBe(true);
+    expect(violations.some((v) => v.includes('MBA'))).toBe(true);
+  });
+
   it('claims and evidence are consistent: changing evidence propagates to validation', () => {
     // With AWS in evidence, an AWS claim passes.
     const withAws = parseDocumentClaims({ skills: ['AWS'], licenses: [], languages: [], authorizations: [], experience: [], education: [] });
     expect(validateClaimsAgainstEvidence(withAws, profileEvidence)).toEqual([]);
     // Removing AWS from evidence makes the same claim fail.
-    const withoutAws: ProfileEvidence = { skills: ['Python'], licenses: [], languages: ['en'], workAuthorizations: ['DE'] };
+    const withoutAws: ProfileEvidence = { skills: ['Python'], licenses: [], languages: [{ code: 'en', level: 'C1' }], workAuthorizations: ['DE'] };
     expect(validateClaimsAgainstEvidence(withAws, withoutAws).length).toBeGreaterThan(0);
   });
 
   it('empty claims always validate (manual documents carry no assertions)', () => {
     const claims: DocumentClaims = {
-      skills: [], licenses: [], languages: [], authorizations: [], experience: [], education: [],
+      skills: [], licenses: [], languages: [], authorizations: [], experience: [], education: [], user_attested_claims: [],
     };
     expect(validateClaimsAgainstEvidence(claims, profileEvidence)).toEqual([]);
   });

@@ -23,13 +23,11 @@ export interface ProfileSectionsFormState {
   current?: Record<string, unknown> | null;
 }
 
-const languagesSchema = z.array(
-  z.object({
-    language: z.string().min(1).max(80),
-    level: z.string().min(1).max(8),
-    verified: z.boolean().optional(),
-  }),
-).max(200);
+const languagesSchema = z.object({
+  language: z.string().min(1).max(80),
+  level: z.string().min(1).max(8),
+  verified: z.boolean().optional(),
+});
 
 const licenseSchema = z.object({
   name: z.string().min(1).max(200),
@@ -57,7 +55,7 @@ function parseRepeatedSection(
         }
       }),
     );
-  if (!parsed.success) return [];
+  if (!parsed.success) return null;
   return parsed.data;
 }
 
@@ -77,6 +75,9 @@ export async function saveProfileSections(
   const languages = parseRepeatedSection(form, 'languages', languagesSchema);
   const licenses = parseRepeatedSection(form, 'licenses', licenseSchema);
   const certifications = parseRepeatedSection(form, 'certifications', licenseSchema);
+  if (languages === null || licenses === null || certifications === null) {
+    return fail('One or more language, license or certification entries are invalid. Nothing was saved.');
+  }
 
   const expected = String(form.get('version') || '');
   if (expected.length > 80) return fail('Invalid profile version. Please reload the page.');

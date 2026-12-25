@@ -1,3 +1,39 @@
+## Verified implementation update — 2026-12-19
+
+This section supersedes stale implementation statements below where they conflict. It records repository/CI evidence, not live staging verification.
+
+### What has changed since the original Mission013 sequencing note
+
+- **M011 email integration now exists in code.** A Nodemailer SMTP sender, SMTP readiness gate, per-category user preferences, explicit opt-in enforcement for proactive match alerts, confirmed-Auth-email recipient resolution, idempotent notification persistence and a signed-in Activity centre are merged into the non-production feature branch (PRs #55, #57, #59 and #60). The SMTP sender remains best-effort: there is no durable email outbox/retry state, and no controlled-inbox staging delivery has been verified.
+- **M009 has a durable proactive matching implementation in review.** PR #42 adds per-user lease-fenced cursors, bounded keyset discovery, confirmed-profile eligibility, deterministic matching, idempotent notifications and explicit disabled/dry-run/live gates. Its exact latest head passed the full GitHub Actions CI run on 2026-12-19. It remains a draft stacked on PR #41; neither its migration nor live matching has been deployed or enabled.
+- **M012 has a permission-gated Workable adapter.** PR #58 is merged, but commercial use remains disabled by default and no Workable account was registered or queried. PR #61 adds the legacy job-search filter mapping and is still undergoing CI at the time of this update. No live Workable ingestion or commercial permission is claimed.
+- **CV scanning has a tested deployment design, not a live service.** The authenticated Cloud Run gateway and restricted parser/gateway container smoke tests are in CI. These tests use synthetic/fake services and do not prove a deployed Cloud Run gateway, current ClamAV signatures, or a full staging upload/extraction journey.
+- **M013 remains incomplete.** The staging runbook still requires real authenticated checks for Supabase Auth, AI providers, an approved job source, Stripe test mode, OAuth, SMTP delivery, scanner/parser and browser journeys. CI success is not a substitute for these checks.
+
+### Updated sequencing
+
+Implementation can proceed in parallel where it is safe and does not activate unapproved integrations. The earlier blanket recommendation to hold all M012/M011/M009 code work until M013 is live-verified is therefore too restrictive. The correct distinction is:
+
+1. Continue building and testing isolated code slices on non-production branches.
+2. Keep provider activation, live ingestion, notification delivery, migrations and service deployment behind their documented approval and staging gates.
+3. Complete M013 live verification before inviting beta users or treating any integration as operational.
+4. Keep M009 live matching disabled until the dependency PRs, migration governance, subscription entitlements and staging dry-run review are complete.
+5. Keep Workable commercially disabled until written permission for Meridian's intended collection, retention, enrichment and display is recorded.
+
+### Current evidence and blockers
+
+| Area | Evidence | Still required |
+| --- | --- | --- |
+| M011 notifications | PRs #55, #57, #59, #60 merged; PR #60 CI passed | Controlled staging inbox delivery, durable outbox/retries, scheduling and delivery observability |
+| M009 proactive matching | PR #42 latest CI passed | PR #41 dependency/review, migration governance and authorized staging verification; live gates remain off |
+| M012 Workable | PR #58 merged; PR #61 filter integration in CI | Written commercial permission, account onboarding and bounded live ingestion |
+| CV security | Parser and gateway container checks passed in CI | Deploy staging services, verify real signatures/EICAR, parser reachability and complete synthetic upload flow |
+| M013 integrations | Runbook and code-level hardening exist | Authenticated staging tests across providers and browser journeys |
+
+**No production service, production database, production setting, live notification, external application or Workable account was changed or activated by these code changes.** The separate migration-governance discrepancy documented in Mission008 remains an approval gate for hosted database actions.
+
+---
+
 # Mission013 — Mission Roadmap Update
 
 How the **verified integration state** from Mission013 affects the recommended

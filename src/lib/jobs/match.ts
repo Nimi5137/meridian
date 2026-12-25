@@ -66,10 +66,12 @@ export type QualificationCategory =
 /** Words that denote a certification, licensing or formal qualification. */
 const CERTIFICATION_TERMS = new Set([
   'cert', 'certification', 'certified', 'license', 'licensed', 'credential', 'qualification',
+  // Swedish qualification and licence terms. normalizeToken removes diacritics.
+  'certifikat', 'certifiering', 'korkort', 'b-korkort', 'legitimation', 'behorighet',
 ]);
 
 /** Hands-on experience / expertise attributes (non-certification). */
-const EXPERIENCE_TERMS = new Set(['experience', 'experienced', 'expert']);
+const EXPERIENCE_TERMS = new Set(['experience', 'experienced', 'expert', 'erfarenhet']);
 
 /** Proficiency is an experience-family attribute but a DISTINCT attribute from
  *  "experience": a proficiency denial must not contradict an experience claim and
@@ -96,6 +98,8 @@ const SKILL_LEVEL_TERMS = new Set(['beginner', 'intermediate', 'advanced', 'expe
 /** Education markers. "degree"/"diploma" route to education, never certification. */
 const EDUCATION_TERMS = new Set([
   'degree', 'diploma', 'bachelor', 'master', 'phd', 'education', 'studied', 'studying',
+  'utbildning', 'utbildad', 'utbildade', 'utbildningsbakgrund', 'examen', 'gymnasieutbildning',
+  'gymnasieexamen', 'universitetsutbildning', 'yrkesutbildning',
 ]);
 
 /** Experience-family context tokens (used to detect credential-modified contexts). */
@@ -372,14 +376,17 @@ function tokenize(text: string): string[] {
   for (const [contraction, replacement] of Object.entries(CONTRACTION_EXPANSIONS)) {
     expanded = expanded.split(contraction).join(replacement);
   }
-  const matches = expanded.match(/[a-z0-9]+(?:['-][a-z0-9]+)*/g);
+  // Keep accented European words intact (e.g. Swedish "körkort" and "krävs").
+  const matches = expanded.match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu);
   return matches ? matches : [];
 }
 
 function normalizeToken(token: string): string {
   return token
     .toLowerCase()
-    .replace(/^['-]+|['-]+$/g, '')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/^['’-]+|['’-]+$/g, '')
     .replace(/'s$/, '');
 }
 
@@ -830,6 +837,8 @@ interface EvidenceItem {
   origin: string;
   statement: string;
   entryId?: string;
+  /** Exact normalized role title for narrowly scoped experience evidence. */
+  roleTitle?: string;
 }
 
 export interface CandidateEvidence {
@@ -880,18 +889,45 @@ export function buildCandidateEvidence(input: BuildCandidateEvidenceInput): Cand
     const kind = typeof entry.kind === 'string' ? entry.kind : 'experience';
     const title = typeof entry.title === 'string' ? entry.title : '';
     const description = typeof entry.description === 'string' ? entry.description : '';
+    const entryId = `${kind}:${title || String(idx)}`;
+    const confirmedEntry = entry.review_state === 'accepted'
+      && (entry.verification_level === 'user_confirmed'
+        || entry.verification_level === 'independently_verified');
+    const roleTitle = title.replace(/[.!?;\n\r]+/g, ' ').replace(/\s+/g, ' ').trim();
+
+    // A confirmed work-history title establishes the role held, not the skills
+    // associated with that role. Keep it in a dedicated evidence field so
+    // skill, certification, education, and proficiency checks cannot use it.
+    if (
+      kind === 'experience'
+      && confirmedEntry
+      && roleTitle
+      && !/\b(?:not|no|never|without)\b/i.test(roleTitle)
+    ) {
+      items.push({
+        field: 'experience_title',
+        origin: 'career_entries',
+        statement: `I worked as ${roleTitle}.`,
+        entryId,
+        roleTitle,
+      });
+    }
+
     if (description.trim()) {
       items.push({
         field: kind,
         origin: 'career_entries',
         statement: description,
-        entryId: `${kind}:${title || String(idx)}`,
+        entryId,
       });
     }
   });
 
   const negations: NegationStatement[] = [];
   for (const item of items) {
+    // Generated role-title statements are positive role labels, not a source
+    // for interpreting negation or contradictory qualifications.
+    if (item.field === 'experience_title') continue;
     for (const neg of extractNegations(item.statement, item.field, item.entryId)) {
       negations.push(neg);
     }
@@ -921,6 +957,28 @@ const CATEGORY_TOKEN_SETS: Record<QualificationCategory, string[]> = {
  *  experience are SEPARATE families so a proficiency denial does not contradict
  *  an experience claim (or vice versa). */
 type AttributeFamily = 'certification' | 'experience' | 'proficiency' | 'education';
+
+/**
+ * Work-history titles can substantiate role-specific experience only. They are
+ * deliberately excluded from bare skills, proficiency, certification, and
+ * education checks because a job title does not prove those qualifications.
+ */
+function itemsForClaimFamily(
+  evidence: CandidateEvidence,
+  claimFamily: AttributeFamily | null,
+  requiredTokens?: readonly string[],
+): EvidenceItem[] {
+  const required = new Set((requiredTokens ?? []).map(canonicalToken));
+  return allItems(evidence).filter((item) => {
+    if (item.field !== 'experience_title') return true;
+    if (claimFamily !== 'experience' || !item.roleTitle || required.size === 0) return false;
+    const roleTokens = subjectTokens(item.roleTitle);
+    // A title supports only a role-experience requirement that explicitly
+    // names the complete title; it must not imply a tool/skill experience
+    // claim merely because a technology appears inside the title.
+    return roleTokens.length > 0 && roleTokens.every((token) => required.has(token));
+  });
+}
 
 /** Map a raw token to its attribute family (checking both canonical and raw forms
  *  so inflected forms canonicalization may strip still resolve). */
@@ -1112,7 +1170,7 @@ function findGenuinePositiveItem(
 ): EvidenceItem | null {
   const requiredCanon = required.map(canonicalToken);
   if (requiredCanon.length === 0) return null;
-  for (const item of allItems(evidence)) {
+  for (const item of itemsForClaimFamily(evidence, claimFamily, required)) {
     for (const clause of splitClauses(item.statement)) {
       for (const p of clausePredicates(clause)) {
         if (!isGenuinePositivePredicate(p, claimFamily, requiredCanon, strict)) continue;
@@ -1140,7 +1198,7 @@ function findGenuinePositiveClause(
 ): string | null {
   const requiredCanon = required.map(canonicalToken);
   if (requiredCanon.length === 0) return null;
-  for (const item of allItems(evidence)) {
+  for (const item of itemsForClaimFamily(evidence, claimFamily, required)) {
     for (const clause of splitClauses(item.statement)) {
       for (const p of clausePredicates(clause)) {
         if (!isGenuinePositivePredicate(p, claimFamily, requiredCanon, strict)) continue;
@@ -1185,7 +1243,7 @@ function findGroundingItem(
 ): { item: EvidenceItem; alias: boolean } | null {
   const requiredCanon = required.map(canonicalToken);
   if (requiredCanon.length === 0) return null;
-  for (const item of allItems(evidence)) {
+  for (const item of itemsForClaimFamily(evidence, claimFamily, required)) {
     const clauses = splitClauses(item.statement);
     for (const clause of clauses) {
       // A clause grounds only if it does not negate this subject+family.
@@ -1263,7 +1321,7 @@ function findLeveledGrounding(
   levels: string[],
 ): { item: EvidenceItem; alias: boolean } | null {
   if (requiredCanon.length === 0) return null;
-  for (const item of allItems(evidence)) {
+  for (const item of itemsForClaimFamily(evidence, null)) {
     const clauses = splitClauses(item.statement);
     for (const clause of clauses) {
       const clauseToks = materialScopeOf(canonicalSet(clause));
@@ -1620,7 +1678,7 @@ export function assessGeneralClaim(claim: string, evidence: CandidateEvidence): 
     else positives.push(part);
   }
 
-  const items = allItems(evidence);
+  const items = itemsForClaimFamily(evidence, null);
 
   const unverifiedComponents: string[] = [];
   const contradictedComponents: string[] = [];
@@ -1817,7 +1875,7 @@ function evidenceHasYearsForSubject(
 ): boolean {
   const requiredCanon = subjectTokensArr.map(canonicalToken);
   if (requiredCanon.length === 0) return false;
-  return allItems(evidence).some((item) =>
+  return itemsForClaimFamily(evidence, null).some((item) =>
     splitClauses(item.statement).some((clause) =>
       clausePredicates(clause).some((p) => {
         if (p.negated || p.intent || p.reported) return false;
@@ -1847,7 +1905,7 @@ function evidenceHasLevelForSubject(
   const levelCanon = canonicalToken(level);
   const requiredCanon = subjectTokensArr.map(canonicalToken);
   if (requiredCanon.length === 0) return false;
-  return allItems(evidence).some((item) =>
+  return itemsForClaimFamily(evidence, null).some((item) =>
     splitClauses(item.statement).some((clause) =>
       clausePredicates(clause).some((p) => {
         if (p.negated || p.intent || p.reported) return false;
@@ -2002,9 +2060,9 @@ function computeScoreCap(input: {
 
 /** Regexes detecting mandatory / preferred requirement signals in a sentence. */
 const MANDATORY_SIGNAL_RE =
-  /\b(must have|must be|is required|are required|is mandatory|are mandatory|required|requires|requirement|need to|needs to|need|essential|mandatory|must)\b/;
+  /(?<![\p{L}\p{N}])(?:must have|must be|is required|are required|is mandatory|are mandatory|required|requires|requirement|need to|needs to|need|essential|mandatory|must|krav|krävs|kräver|obligatorisk|obligatoriskt|nödvändig|nödvändigt|måste)(?![\p{L}\p{N}])/iu;
 const PREFERRED_SIGNAL_RE =
-  /\b(is preferred|are preferred|preferred|prefer|nice to have|should|is a plus|are a plus|a plus|plus|beneficial|desirable|helpful|advantage)\b/;
+  /(?<![\p{L}\p{N}])(?:is preferred|are preferred|preferred|prefer|nice to have|should|is a plus|are a plus|a plus|plus|beneficial|desirable|helpful|advantage|meriterande|önskvärt|önskvärd|önskvärda|en fördel|fördel)(?![\p{L}\p{N}])/iu;
 
 /**
  * Phrases removed from a sentence to isolate the qualification, regardless of
@@ -2019,6 +2077,13 @@ const SIGNAL_PHRASES = [
   'essential', 'mandatory', 'must',
   'preferred', 'prefer', 'should', 'a plus', 'plus',
   'beneficial', 'desirable', 'helpful', 'advantage',
+  // Swedish requirement and preference cues. Longer phrases are removed first.
+  'är inte ett krav', 'är inget krav', 'är ej ett krav', 'inte ett krav',
+  'inget krav', 'ej ett krav', 'är ett krav', 'ett krav', 'krav på',
+  'är meriterande', 'är önskvärt', 'är önskvärd', 'är en fördel',
+  'meriterande', 'önskvärt', 'önskvärd', 'önskvärda', 'en fördel', 'fördel',
+  'krävs', 'kräver', 'obligatoriskt', 'obligatorisk', 'nödvändigt', 'nödvändig',
+  'måste', 'krav',
 ].sort((a, b) => b.length - a.length);
 
 /** Leading context/filler removed after signal phrases are stripped. */
@@ -2044,7 +2109,7 @@ const LEVEL_CONTEXT_TOKENS = new Set([
  * retained in `context` (via extractRequirementContext) rather than discarded.
  */
 const CONTEXT_PHRASE_RE =
-  /\b\d+\s*(years?|yrs?)\b|\b(beginner|intermediate|advanced|expert|proficient|proficiency)\b/gi;
+  /(?<![\p{L}\p{N}])\d+\s*(?:years?|yrs?|år)(?![\p{L}\p{N}])|\b(beginner|intermediate|advanced|expert|proficient|proficiency)\b/giu;
 
 /**
  * Verb-like tokens that indicate the extraction did not cleanly isolate a
@@ -2063,7 +2128,7 @@ function escapeRegex(s: string): string {
 /** Extract years-of-experience / proficiency-level context from a sentence. */
 function extractRequirementContext(sentence: string): string {
   const parts: string[] = [];
-  const years = sentence.match(/\b(\d+)\s*(years?|yrs?)\b/i);
+  const years = sentence.match(/(?<![\p{L}\p{N}])(\d+)\s*(years?|yrs?|år)(?![\p{L}\p{N}])/iu);
   if (years) parts.push(`${years[1]} ${years[2].toLowerCase()}`);
   const level = sentence.match(
     /\b(beginner|intermediate|advanced|expert|proficient|proficiency)\b/i,
@@ -2078,10 +2143,14 @@ function extractRequirementContext(sentence: string): string {
 function isolateQualification(sentence: string): string {
   let text = sentence;
   for (const phrase of SIGNAL_PHRASES) {
-    text = text.replace(new RegExp(`\\b${escapeRegex(phrase)}\\b`, 'gi'), ' ');
+    const phrasePattern = new RegExp(
+      '(?<![\\p{L}\\p{N}])' + escapeRegex(phrase) + '(?![\\p{L}\\p{N}])',
+      'giu',
+    );
+    text = text.replace(phrasePattern, ' ');
   }
   text = text.replace(CONTEXT_PHRASE_RE, ' ');
-  text = text.replace(/\s+/g, ' ').trim();
+  text = text.replace(/^[\s:：\-–—]+/, '').replace(/\s+/g, ' ').trim();
   // Strip leading filler repeatedly: removing context/signal words can expose a
   // new leading filler word (e.g. "of" after "3 years" is removed).
   let prev: string;
@@ -2103,14 +2172,185 @@ function isolateQualification(sentence: string): string {
  * qualification cannot be cleanly isolated are marked ambiguous rather than
  * invented.
  */
+/**
+ * Section headings that introduce candidate qualifications without explicitly
+ * labelling every line as mandatory or preferred. These are deliberately
+ * classified as preferred: a heading alone is not enough evidence to assert a
+ * hard requirement.
+ */
+const QUALIFICATION_SECTION_HEADINGS = new Set([
+  'kvalifikationer',
+  'kravprofil',
+  'vi söker dig som',
+  'din profil',
+  'what we expect from you',
+  'qualifications',
+  'your profile',
+  'who you are',
+  'what you bring',
+  "what you'll bring",
+  'som person',
+  'personliga egenskaper',
+  'vem söker vi',
+  'din erfarenhet',
+  'din bakgrund',
+  'dina kvalifikationer',
+  'vem är du',
+  'formella krav',
+]);
+
+/**
+ * Swedish and English section markers. The first group introduces a candidate
+ * profile; the remaining markers terminate that section so duties, benefits,
+ * employer copy and application instructions are never pulled in as candidate
+ * qualifications.
+ */
+const REQUIREMENT_SECTION_MARKER_RE =
+  /(^|[\r\n]|[.!?]\s+)(Kvalifikationer|Kravprofil|Vi söker dig som|Din profil|What we expect from you|Qualifications|Requirements|Your profile|Who you are|What you bring|What you'll bring|Som person|Personliga egenskaper|Vem söker vi|Din erfarenhet|Din bakgrund|Dina kvalifikationer|Vem är du|Formella krav|Om tjänsten|Om jobbet|Om rollen|Ditt uppdrag|Din roll|Arbetsuppgifter|Dina arbetsuppgifter|Vi erbjuder|Det här erbjuder|Om arbetsplatsen|Om verksamheten|Om oss|Anställningsvillkor|Anställningsform|Arbetstid|Arbetstiden|Kollektivavtal|Lön|Övrigt|Så ansöker du|Ansökan|Om rekryteringsprocessen|What we offer|We offer|What you'll do|Responsibilities|Your tasks|About the role|About us|Benefits|How to apply|Job description|Your responsibilities)\??\s*:?\s*/giu;
+
+/**
+ * Split flattened ATS/imported qualification sections into short list-like
+ * statements. The phrase starts are intentionally limited to common
+ * qualification and candidate-profile constructions in Swedish and English.
+ */
+/**
+ * Guard against pulling ordinary narrative, schedule, contract and employer
+ * information into a candidate profile section. Items must look like a
+ * qualification statement or contain a concrete qualification signal.
+ */
+const HEADING_QUALIFICATION_START_RE =
+  /^(?:du\s+(?:är|har|kan)\b|(?:har|är|kan)\s+[\p{L}\p{N}][\p{L}\p{N}-]*\b|behärskar\b|brinner\s+för\b|vill\b|fluency\s+in\b|fluent\s+in\b|good\s+command\s+of\b|basic\s+understanding\s+of\b|experience\s+(?:of|with|in)\b|knowledge\s+of\b|proficiency\s+in\b|ability\s+to\b|familiarity\s+with\b|demonstrating\b|demonstrated\b|desire\s+to\b|willing\s+to\b|result[- ]oriented\b|friendly\s+and\s+outgoing\b|excellent\b|strong\b|god\s+[\p{L}-]+\b|flytande\s+[\p{L}-]+\b|erfarenhet\s+av\b|kunskap\s+om\b|vana\s+av\b|förmåga\s+att\b|b[- ]?körkort\b|körkort\b|legitimerad\b|utbildad\b|utbildade\b|(?:relevant\s+)?utbildning\b|(?:master|kandidat|högskole|universitets|yrkes)?examen\b|[a-c][12]\b)/iu;
+
+const HEADING_QUALIFICATION_CONTENT_RE =
+  /(?:erfarenhet|utbildning|utbildad|examen|körkort|license|licen[cs]e|legitimation|behörighet|certifikat|certification|degree|diploma|fluency|fluent|proficiency|proficient|kunskap|kompetens|färdighet|förmåga|samarbetsförmåga|kommunik|språk|language|skills?|digitala verktyg|ansvarstagande|självständig|självständigt|lyhörd|noggrann|stresstålig|initiativrik|strukturerad|serviceinriktad|collaborative|responsible|self[- ]motivated|independent|organis[sz]ed|adaptable|customer[- ]focused)/iu;
+
+const HEADING_NON_QUALIFICATION_START_RE =
+  /^(?:hos\s+oss\s+får\s+du|det\s+här\s+får\s+du|vi\s+erbjuder(?:\s+också)?|våra\s+förmåner|förmåner|our\s+benefits|what\s+you(?:'ll|\s+will)\s+get|you(?:'ll|\s+will)\s+get|we\s+provide)\b/iu;
+
+function isHeadingQualificationItem(item: string): boolean {
+  if (HEADING_NON_QUALIFICATION_START_RE.test(item)) return false;
+  return HEADING_QUALIFICATION_START_RE.test(item) || HEADING_QUALIFICATION_CONTENT_RE.test(item);
+}
+
+function splitHeadingSectionItems(section: string): string[] {
+  const normalized = section
+    .replace(/<br\s*\/?>/giu, '\n')
+    .replace(/<\/(?:li|p|div|ul|ol|h[1-6]|section)>/giu, '\n')
+    .replace(/<(?:li|p|div|ul|ol|h[1-6]|section)\b[^>]*>/giu, '\n')
+    .replace(/<[^>]*>/gu, ' ')
+    .replace(/[•●▪◦]/gu, '\n')
+    .replace(/\s+[–—]\s+/gu, '\n');
+
+  const fragments = normalized.split(/[\r\n;]+|(?<=[.!?])\s+/u);
+  const itemStart =
+    /\s+(?=(?:hos\s+oss\s+får\s+du\b|det\s+här\s+får\s+du\b|du\s+(?:är|har|kan)\b|har\s+[\p{L}][\p{L}-]*\b|(?<!du )är\s+[\p{L}][\p{L}-]*\b|(?<!du )kan\s+[\p{L}][\p{L}-]*\b|behärskar\b|brinner\s+för\b|(?<!har )erfarenhet\s+av\b|kunskap\s+om\b|vana\s+av\b|förmåga\s+att\b|god\s+[\p{L}-]+\b|flytande\s+[\p{L}-]+\b|fluent\s+in\b|fluency\s+in\b|good\s+command\s+of\b|basic\s+understanding\s+of\b|experience\s+(?:of|with|in)\b|knowledge\s+of\b|proficiency\s+in\b|ability\s+to\b|familiarity\s+with\b|demonstrating\s+[\p{L}]+\b|demonstrated\s+[\p{L}]+\b|desire\s+to\b|willing\s+to\b|result[- ]oriented\b|friendly\s+and\s+outgoing\b|excellent\s+[\p{L}-]+\b|strong\s+[\p{L}-]+\b|bachelor'?s?\s+degree\b|master'?s?\s+degree\b|at\s+least\s+\d+\b))/giu;
+
+  return fragments
+    .flatMap((fragment) => fragment.split(itemStart))
+    .map((item) => item.replace(/^[\s:：\-–—•●▪◦]+|[\s]+$/gu, '').replace(/\s+/gu, ' ').trim())
+    .filter(Boolean)
+    .filter(isHeadingQualificationItem);
+}
+
+/** Remove introductory grammar while retaining the actual qualification text. */
+function isolateHeadingQualification(quote: string): string {
+  return quote
+    .replace(
+      /^(?:du\s+(?:är|har|kan)|(?:har|är|kan|behärskar)|fluency\s+in|fluent\s+in|good\s+command\s+of|basic\s+understanding\s+of|experience\s+(?:with|of|in)|knowledge\s+of|proficiency\s+in|ability\s+to|familiarity\s+with|demonstrating|demonstrated|desire\s+to|willing\s+to)\s+/iu,
+      '',
+    )
+    .replace(/^(?:a|an|the)\s+/iu, '')
+    .replace(/^[\s:：\-–—]+|[\s.,;:]+$/gu, '')
+    .trim();
+}
+
+/**
+ * Explicit negative education statements are not candidate requirements:
+ * "no education is required" must not become a positive preferred item merely
+ * because it appears near a profile section.
+ */
+const EXPLICIT_NO_EDUCATION_REQUIRED_RE =
+  /(?:det\s+)?krävs\s+ingen\s+(?:formell\s+)?utbildning|ingen\s+(?:formell\s+)?utbildning\s+krävs|(?:no|without)\s+(?:formal\s+)?(?:education|degree)\s+(?:is\s+)?(?:required|needed|necessary)/iu;
+
+function extractHeadingSectionRequirements(
+  description: string,
+  existing: ExtractedRequirement[],
+): ExtractedRequirement[] {
+  const source = description
+    .replace(/<br\s*\/?>/giu, '\n')
+    .replace(/<\/(?:li|p|div|ul|ol|h[1-6]|section)>/giu, '\n')
+    .replace(/<(?:li|p|div|ul|ol|h[1-6]|section)\b[^>]*>/giu, '\n')
+    .replace(/<[^>]*>/gu, ' ');
+
+  const markers = [...source.matchAll(REQUIREMENT_SECTION_MARKER_RE)];
+  const existingQuotes = new Set(existing.map((item) => item.quote.toLocaleLowerCase()));
+  const extracted: ExtractedRequirement[] = [];
+
+  for (let index = 0; index < markers.length; index += 1) {
+    const marker = markers[index];
+    const heading = (marker[2] ?? '').toLocaleLowerCase();
+    if (!QUALIFICATION_SECTION_HEADINGS.has(heading)) continue;
+
+    const start = (marker.index ?? 0) + marker[0].length;
+    const nextMarker = markers[index + 1];
+    let end = nextMarker?.index ?? source.length;
+    // Keep a preceding sentence-ending punctuation mark in the exact source quote.
+    if (nextMarker && /^[.!?]/u.test(nextMarker[1] ?? '')) end += 1;
+    const section = source.slice(start, end);
+
+    for (const rawItem of splitHeadingSectionItems(section)) {
+      const quote = rawItem.replace(/\s+/gu, ' ').trim();
+      if (quote.length < 8 || quote.length > 300) continue;
+      if (existingQuotes.has(quote.toLocaleLowerCase())) continue;
+      // Explicitly signalled requirements are handled by the normal parser so
+      // their mandatory/preferred kind and negation handling remain unchanged.
+      if (MANDATORY_SIGNAL_RE.test(quote) || PREFERRED_SIGNAL_RE.test(quote)) continue;
+      if (EXPLICIT_NO_EDUCATION_REQUIRED_RE.test(quote)) continue;
+
+      const text = isolateHeadingQualification(quote);
+      if (text.length < 4) continue;
+
+      const normalizedQuote = quote.toLocaleLowerCase();
+      if (existingQuotes.has(normalizedQuote)) continue;
+      existingQuotes.add(normalizedQuote);
+
+      extracted.push({
+        kind: 'preferred',
+        category: requirementCategory(text),
+        text,
+        quote,
+        context: extractRequirementContext(quote),
+        ambiguous: false,
+      });
+    }
+  }
+
+  return extracted;
+}
+
+/**
+ * Deterministic requirement extraction (heuristic, conservative).
+ *
+ * Separates explicit requirement signals from heading-based candidate-profile
+ * sections. Heading-based items are preferred, not mandatory, and preserve the
+ * exact source quotation. The absence of an explicit mandatory signal is never
+ * converted into a hard requirement.
+ */
 export function extractRequirements(description: string): ExtractedRequirement[] {
   const out: ExtractedRequirement[] = [];
   const sentences = splitSentences(description.replace(/<[^>]*>/g, ' '));
   for (const sentence of sentences) {
     const lower = sentence.toLowerCase();
+    // Employer-offer sections are not candidate requirements. This guard also
+    // prevents words such as "plus" in salary/benefit copy from being read as
+    // preferred qualification signals.
+    if (HEADING_NON_QUALIFICATION_START_RE.test(lower)) continue;
+
     const hasMandatory = MANDATORY_SIGNAL_RE.test(lower);
     const hasPreferred = PREFERRED_SIGNAL_RE.test(lower);
     if (!hasMandatory && !hasPreferred) continue;
+
+    if (EXPLICIT_NO_EDUCATION_REQUIRED_RE.test(lower)) continue;
 
     let kind: ExtractedRequirement['kind'] | null = null;
     let ambiguous = false;
@@ -2127,8 +2367,8 @@ export function extractRequirements(description: string): ExtractedRequirement[]
     // Negated requirement ("No prior X required", "not a requirement"): the
     // qualification is explicitly NOT mandatory — do not treat as mandatory.
     const negated =
-      /\b(no|not|without|never)\b/.test(lower) &&
-      /\b(required|require|requirement|must|mandatory|need)\b/.test(lower);
+      /(?<![\p{L}\p{N}])(?:no|not|without|never|inte|ej|inget|ingen|inga)(?![\p{L}\p{N}])/iu.test(lower) &&
+      /(?<![\p{L}\p{N}])(?:required|require|requirement|must|mandatory|need|krav|krävs|kräver|obligatorisk|obligatoriskt|måste)(?![\p{L}\p{N}])/iu.test(lower);
     if (negated && kind === 'mandatory') {
       kind = 'preferred';
       ambiguous = true;
@@ -2153,6 +2393,8 @@ export function extractRequirements(description: string): ExtractedRequirement[]
       ambiguous,
     });
   }
+
+  out.push(...extractHeadingSectionRequirements(description, out));
   return out;
 }
 

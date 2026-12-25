@@ -238,6 +238,7 @@
 .feed-discovery{color:#a0a5b4;font-size:9px;line-height:1.5;overflow-wrap:anywhere}
 .feed-unassessed{margin:0;color:#858ba0;font-size:11px;line-height:1.7;overflow-wrap:anywhere}
 .feed-card-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:auto;padding-top:2px}
+.match-feedback{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:9px 0;border-top:1px solid #eff0f5}.match-feedback form{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.match-feedback .button{padding:7px 9px;font-size:9px}
 .feed-card-actions form{display:inline-flex;min-width:0}
 .feed-card-actions .button{gap:7px;padding:10px 11px;font-size:9px;white-space:normal}
 .feed-card-actions .button-ghost{border:1px solid #e3e4ed;border-radius:8px;background:#fff;color:#646b81}

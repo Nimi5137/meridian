@@ -3,6 +3,8 @@
 import { useActionState, useEffect, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { saveProfile } from '@/app/actions';
+import { useProfileVersion } from '@/components/ProfileVersionContext';
+import { confirmCoreProfileFields, type ConfirmProfileFieldsState } from './provenance-actions';
 import {
   changedProfileFields,
   profileLabels,
@@ -15,6 +17,8 @@ type Source = {
   source: string;
   import_id: string | null;
   recorded_at: string;
+  review_state?: string;
+  verification_level?: string;
 };
 
 export function ProfileForm({
@@ -28,6 +32,7 @@ export function ProfileForm({
   sources: Source[];
   disabled: boolean;
 }) {
+  const { version: sharedVersion, setVersion: setSharedVersion } = useProfileVersion();
   const [values, setValues] = useState(initial);
   const [approvedVersion, setApprovedVersion] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -39,6 +44,10 @@ export function ProfileForm({
     version,
   };
   const [state, action, pending] = useActionState(saveProfile, initialState);
+  const [confirmationState, confirmAction, confirming] = useActionState<ConfirmProfileFieldsState, FormData>(
+    confirmCoreProfileFields,
+    { status: 'idle', message: '' },
+  );
 
   // Save after a short pause in typing. The same version-guarded server action
   // is used by the manual button, so autosave retains conflict protection.
@@ -51,6 +60,12 @@ export function ProfileForm({
 
     return () => window.clearTimeout(timer);
   }, [dirty, disabled, pending, state.kind]);
+
+  useEffect(() => {
+    if ((state.kind === 'saved' || state.kind === 'conflict') && state.version) {
+      setSharedVersion(state.version);
+    }
+  }, [state, setSharedVersion]);
 
   const set = (field: keyof ProfileValues) => (
     event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
@@ -69,11 +84,15 @@ export function ProfileForm({
 
     return (
       <span className="label-hint">
-        {item.source === 'manual'
-          ? 'Last changed manually'
-          : item.source === 'cv_import'
-            ? 'Applied from a reviewed CV suggestion'
-            : 'Source not recorded before tracking'}
+        {item.review_state === 'accepted' && item.verification_level === 'independently_verified'
+          ? 'Independently verified'
+          : item.review_state === 'accepted' && item.verification_level === 'user_confirmed'
+            ? item.source === 'cv_import' ? 'CV suggestion reviewed and confirmed by you' : item.source === 'conversation_proposal' ? 'Career Agent suggestion confirmed by you' : 'Confirmed by you'
+            : item.review_state === 'pending'
+              ? 'Needs your review'
+              : item.review_state === 'rejected'
+                ? 'Rejected — not used as confirmed evidence'
+                : 'Source not recorded; confirmation status unknown'}
         {item.source === 'cv_import' && item.import_id ? (
           <> · <a href={`/profile/import/${item.import_id}`}>View review ↗</a></>
         ) : null}
@@ -111,7 +130,7 @@ export function ProfileForm({
       className="profile-layout"
       onSubmit={() => setDirty(false)}
     >
-      <input type="hidden" name="version" value={state.version || ''} />
+      <input type="hidden" name="version" value={sharedVersion || ''} />
 
       <div className="profile-main">
         <div
@@ -282,6 +301,24 @@ export function ProfileForm({
               placeholder="Locations, remote preferences, working style..."
             />
           </label>
+        </section>
+
+        <section className="panel form-section profile-confirmation">
+          <h3>Confirm the details Meridian can use.</h3>
+          <p>Some older profile values may not have a recorded confirmation. Review the fields above, then confirm the populated details so matching and the Career Agent can rely on them as your own assertions. This does not independently verify them.</p>
+          {confirmationState.message && (
+            <div className={confirmationState.status === 'confirmed' ? 'alert' : 'alert error'} role={confirmationState.status === 'error' || confirmationState.status === 'conflict' ? 'alert' : 'status'}>
+              {confirmationState.message}
+            </div>
+          )}
+          <button
+            className="button button-outline"
+            type="submit"
+            formAction={confirmAction}
+            disabled={disabled || pending || confirming || dirty || !sharedVersion}
+          >
+            {confirming ? 'Confirming…' : 'I reviewed these details — confirm for matching'}
+          </button>
         </section>
 
         <button

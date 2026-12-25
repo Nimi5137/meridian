@@ -32,7 +32,33 @@ import { trackedAdapter } from '../src/lib/ai/usage';
 const trackedAdapterMock = trackedAdapter as unknown as ReturnType<typeof vi.fn>;
 
 function dbWith(rpc = vi.fn().mockResolvedValue({ data: true, error: null })) {
-  return { rpc } as unknown as SupabaseClient;
+  const prices = [
+    { provider: 'anthropic', model: 'claude-sonnet-4', input_usd_per_million: 3, output_usd_per_million: 15 },
+    { provider: 'openai', model: 'gpt-5', input_usd_per_million: 2, output_usd_per_million: 10 },
+    { provider: 'groq', model: 'groq-dev-fallback', input_usd_per_million: 0.5, output_usd_per_million: 3 },
+  ];
+  return {
+    rpc,
+    from: (table: string) => {
+      let provider = '';
+      let model = '';
+      const query = {
+        select: () => query,
+        eq: (field: string, value: string) => {
+          if (field === 'provider') provider = value;
+          if (field === 'model') model = value;
+          return query;
+        },
+        maybeSingle: async () => {
+          const price = table === 'active_ai_models'
+            ? prices.find((p) => p.provider === provider && p.model === model)
+            : undefined;
+          return { data: price ?? null, error: null };
+        },
+      };
+      return query;
+    },
+  } as unknown as SupabaseClient;
 }
 
 const anthropicKey = 'sk-anthropic-test';
@@ -63,6 +89,30 @@ describe('AI provider chain resolution', () => {
     expect(chain[2]).toMatchObject({ provider: 'groq', model: 'groq-dev-fallback' });
   });
 
+  it('applies a task model override only to that task provider, preserving fallback provider models', () => {
+    const chain = providerChain('matching', {
+      AI_DEFAULT_PROVIDER: 'anthropic',
+      AI_DEFAULT_MODEL: 'claude-sonnet-4',
+      AI_MATCHING_PROVIDER: 'openai',
+      AI_MATCHING_MODEL: 'gpt-5-mini',
+      AI_HIGH_TIER: 'anthropic',
+      AI_MID_TIER: 'openai',
+      AI_BUDGET_TIER: 'groq',
+      ANTHROPIC_API_KEY: anthropicKey,
+      ANTHROPIC_MODEL: 'claude-sonnet-4',
+      OPENAI_API_KEY: openaiKey,
+      OPENAI_MODEL: 'gpt-5',
+      GROQ_API_KEY: groqKey,
+      GROQ_MODEL: 'groq-dev-fallback',
+    });
+
+    expect(chain.map(({ provider, model }) => ({ provider, model }))).toEqual([
+      { provider: 'openai', model: 'gpt-5-mini' },
+      { provider: 'anthropic', model: 'claude-sonnet-4' },
+      { provider: 'groq', model: 'groq-dev-fallback' },
+    ]);
+  });
+
   it('skips providers that are not configured (no key)', () => {
     const chain = providerChain(
       'matching',
@@ -90,7 +140,7 @@ describe('AI provider chain resolution', () => {
   });
 
   it('throws via generateWithFailover when no provider is configured', async () => {
-    await expect(generateWithFailover(dbWith(), 'matching', { system: 's', prompt: 'p' })).rejects.toThrow('No AI provider is configured');
+    await expect(generateWithFailover(dbWith(), 'user-1', 'matching', { system: 's', prompt: 'p' })).rejects.toThrow('No AI provider is configured');
   });
 });
 
@@ -101,8 +151,15 @@ describe('AI cost estimation', () => {
     expect(cost).toBeCloseTo(18, 2);
   });
 
-  it('returns zero cost for unknown models', () => {
-    expect(estimateCostUsd('anthropic', 'unknown-model', 1000, 1000)).toBe(0);
+  it('uses explicit Groq GPT-OSS 20B pricing for staging cost estimates', () => {
+    const cost = estimateCostUsd('groq', 'openai/gpt-oss-20b', 1_000_000, 1_000_000);
+    // Groq lists $0.17/M input and $0.36/M output for GPT-OSS 20B.
+    expect(cost).toBeCloseTo(0.53, 6);
+  });
+
+  it('rejects unknown models instead of silently assigning a zero price', () => {
+    expect(() => estimateCostUsd('anthropic', 'unknown-model', 1000, 1000))
+      .toThrow('AI pricing is not configured');
   });
 
   it('clamps negative token counts', () => {
@@ -127,14 +184,14 @@ describe('AI failover generation', () => {
     process.env.ANTHROPIC_API_KEY = anthropicKey;
     process.env.ANTHROPIC_MODEL = 'claude-sonnet-4';
 
-    trackedAdapterMock.mockImplementation(async (_db: unknown, _task: unknown, config: unknown) => {
+    trackedAdapterMock.mockImplementation(async (_userId: unknown, _task: unknown, config: unknown) => {
       return {
         capabilities: { text: true, structured: true, streaming: false, tools: false, vision: false, embeddings: false },
         generate: async () => generateMock({ ...(config as { provider: string }) }),
       };
     });
 
-    const result = await generateWithFailover(db, 'matching', { system: 's', prompt: 'p' });
+    const result = await generateWithFailover(db, 'user-1', 'matching', { system: 's', prompt: 'p' });
     expect(result.text).toBe('hello');
     expect(result.provider).toBe('anthropic');
     expect(result.attempts).toBe(1);
@@ -155,12 +212,12 @@ describe('AI failover generation', () => {
       .mockRejectedValueOnce(new Error('HTTP 503'))
       .mockResolvedValueOnce({ text: 'ok', provider: 'openai', model: 'gpt-5', inputTokens: 1, outputTokens: 1 });
 
-    trackedAdapterMock.mockImplementation(async (_db: unknown, _task: unknown, config: unknown) => ({
+    trackedAdapterMock.mockImplementation(async (_userId: unknown, _task: unknown, config: unknown) => ({
       capabilities: { text: true, structured: true, streaming: false, tools: false, vision: false, embeddings: false },
       generate: async () => generateMock({ ...(config as { provider: string }) }),
     }));
 
-    const result = await generateWithFailover(dbWith(), 'matching', { system: 's', prompt: 'p' }, { backoffBaseMs: 0, attemptsPerProvider: 1 });
+    const result = await generateWithFailover(dbWith(), 'user-1', 'matching', { system: 's', prompt: 'p' }, { backoffBaseMs: 0, attemptsPerProvider: 1 });
     expect(result.provider).toBe('openai');
     expect(result.attempts).toBe(2);
     expect(result.providerChain[0].attempted).toBe(true);
