@@ -834,7 +834,7 @@ describe('Mission007 analyzeMatch action', () => {
     form.set('feedback', 'inaccurate');
 
     await expect(recordOpportunityFeedback(form)).rejects.toThrow(
-      '/opportunities?error=This%20assessment%20is%20out%20of%20date',
+      '/opportunities?error=This+assessment+is+out+of+date',
     );
     expect(m.parsePersistedEligibility).not.toHaveBeenCalled();
     expect(m.logInfo).not.toHaveBeenCalled();
@@ -872,7 +872,7 @@ describe('Mission007 analyzeMatch action', () => {
     const invalid = new FormData();
     invalid.set('job_id', 'not-a-uuid');
     invalid.set('feedback', 'accurate');
-    await expect(recordOpportunityFeedback(invalid)).rejects.toThrow('/opportunities?error=Invalid%20match%20feedback');
+    await expect(recordOpportunityFeedback(invalid)).rejects.toThrow('/opportunities?error=Invalid+match+feedback');
     expect(m.from).not.toHaveBeenCalled();
 
     vi.clearAllMocks();
