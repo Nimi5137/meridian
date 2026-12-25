@@ -438,7 +438,7 @@ export async function spoolJobtechSnapshotResponse(
   }
 
   const declaredLength = response.headers.get('content-length');
-  if (declaredLength && /^\\d+$/.test(declaredLength) && Number(declaredLength) > maxResponseBytes) {
+  if (declaredLength && /^\d+$/.test(declaredLength) && Number(declaredLength) > maxResponseBytes) {
     await response.body.cancel().catch(() => {});
     throw new Error(`JobStream snapshot exceeded the byte limit (${maxResponseBytes})`);
   }
