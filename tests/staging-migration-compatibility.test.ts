@@ -313,6 +313,7 @@ describe('canonical job provenance reconciliation migration', () => {
     expect(src).toMatch(/public\.job_source_links/i);
     expect(src).toMatch(/public\.job_enrichments/i);
     expect(src).toMatch(/on conflict \(job_id, content_hash\) do update/i);
+    expect(src).toMatch(/where excluded\.enriched_at >= job_enrichments\.enriched_at/i);
     expect(src).toMatch(/public\.job_requirements/i);
   });
 
