@@ -528,7 +528,14 @@ async function runJobtechSnapshotBootstrap(
 
     const parserSummary = await streamJobtechSnapshotResponse(response, {
       verifiedAt: ctxNow,
-      batchSize: Math.min(100, Math.max(1, options.batchSize ?? 100)),
+      // Keep each DB-heavy callback short so the upstream JSONL response is read regularly.
+      // The pipeline performs serial per-listing lookups; a 100-row callback can leave the
+      // provider connection idle long enough to be terminated. Operators may tune this
+      // down/up, but the database RPC hard ceiling remains 100 records.
+      batchSize: Math.min(
+        optionalBoundedInteger(env.JOBTECH_SNAPSHOT_BATCH_SIZE, 10, 1, 100),
+        Math.max(1, options.batchSize ?? 10),
+      ),
       maxRecords: optionalBoundedInteger(env.JOBTECH_SNAPSHOT_MAX_RECORDS, 200_000, 1, 250_000),
       maxResponseBytes: optionalBoundedInteger(env.JOBTECH_SNAPSHOT_MAX_RESPONSE_BYTES, 384 * 1024 * 1024, 1024, 512 * 1024 * 1024),
       maxLineBytes: optionalBoundedInteger(env.JOBTECH_SNAPSHOT_MAX_LINE_BYTES, 2 * 1024 * 1024, 1024, 4 * 1024 * 1024),
