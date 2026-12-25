@@ -49,7 +49,7 @@ describe('deterministic opportunity keyword relevance', () => {
       { skills: 'C++, project management' },
       { skills: ['C++', 'Project management', 'Kubernetes'] },
     );
-    expect(result?.matchedSkills).toEqual(['C++', 'project management']);
+    expect(result?.matchedSkills).toEqual(['C++', 'Project management']);
     expect(result?.score).toBe(67);
     expect(scoreOpportunityKeywords(
       { skills: 'Customer service' },
