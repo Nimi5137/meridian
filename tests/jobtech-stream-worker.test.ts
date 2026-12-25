@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { runMission12Ingestion } from '../src/lib/jobs/worker';
+import { resolveJobtechSnapshotTimeoutMs, runMission12Ingestion } from '../src/lib/jobs/worker';
 import {
   buildRegistry,
   type SourceRegistration,
@@ -44,19 +44,21 @@ function sampleJob(): RawListing {
   };
 }
 
-function makeDb(cursorCreatedAt: string, snapshotCompletedAt: string | null = cursorCreatedAt) {
+function makeDb(cursorCreatedAt: string, snapshotCompletedAt: string | null = cursorCreatedAt, streamCursor: string | null = snapshotCompletedAt) {
   let claimCount = 0;
   const events: Array<Record<string, unknown>> = [{
     source: 'jobtech_stream', board: 'all', event: 'crawl_complete', created_at: cursorCreatedAt,
   }];
   const commits: Array<Record<string, unknown>> = [];
   const commitBatchSizes: number[] = [];
+  const deadLetters: Array<Record<string, unknown>> = [];
   const leaseRenewals: Array<Record<string, unknown>> = [];
   const stateWrites: Array<Record<string, unknown>> = [];
   let streamState: Record<string, unknown> = {
     source: 'jobtech_stream',
     board: 'all',
     snapshot_completed_at: snapshotCompletedAt,
+    stream_cursor: streamCursor,
     status: snapshotCompletedAt ? 'snapshot_complete' : 'not_started',
   };
   const rpc = vi.fn(async (name: string, args?: Record<string, unknown>) => {
@@ -70,6 +72,10 @@ function makeDb(cursorCreatedAt: string, snapshotCompletedAt: string | null = cu
       commitBatchSizes.push(jobs.length);
       commits.push(...jobs);
       return { data: jobs.length, error: null };
+    }
+    if (name === 'record_ingestion_dead_letter') {
+      deadLetters.push(args ?? {});
+      return { data: 'dead-letter-id', error: null };
     }
     if (name === 'renew_ingestion_task_lease') {
       leaseRenewals.push(args ?? {});
@@ -123,8 +129,24 @@ function makeDb(cursorCreatedAt: string, snapshotCompletedAt: string | null = cu
     };
     return query;
   });
-  return { db: { rpc, from } as never, rpc, from, events, commits, commitBatchSizes, leaseRenewals, stateWrites, get streamState() { return streamState; } };
+  return { db: { rpc, from } as never, rpc, from, events, commits, commitBatchSizes, deadLetters, leaseRenewals, stateWrites, get streamState() { return streamState; } };
 }
+
+describe('JobStream snapshot timeout configuration', () => {
+  it('allows a long full-catalogue snapshot by default', () => {
+    expect(resolveJobtechSnapshotTimeoutMs(undefined)).toBe(12 * 60 * 60 * 1000);
+  });
+
+  it('accepts a bounded operator override and caps excessive values', () => {
+    expect(resolveJobtechSnapshotTimeoutMs('7200000')).toBe(2 * 60 * 60 * 1000);
+    expect(resolveJobtechSnapshotTimeoutMs('999999999')).toBe(12 * 60 * 60 * 1000);
+  });
+
+  it('falls back safely for invalid timeout configuration', () => {
+    expect(resolveJobtechSnapshotTimeoutMs('not-a-number')).toBe(12 * 60 * 60 * 1000);
+    expect(resolveJobtechSnapshotTimeoutMs('')).toBe(12 * 60 * 60 * 1000);
+  });
+});
 
 describe('JobStream ingestion worker', () => {
   it('bootstraps the full snapshot in lease-fenced batches before the change stream', async () => {
@@ -177,6 +199,61 @@ describe('JobStream ingestion worker', () => {
     expect(mock.events.at(-1)?.event).toBe('crawl_complete');
     expect(mock.stateWrites.map((entry) => entry.status)).toContain('snapshot_running');
     expect(mock.stateWrites.at(-1)?.status).toBe('snapshot_complete');
+  });
+
+  it('quarantines one invalid snapshot listing without losing valid neighbours', async () => {
+    const { registry } = buildRegistry([registration]);
+    const mock = makeDb(NOW, null);
+    const lines = [
+      JSON.stringify({
+        id: 'snapshot-valid-before',
+        headline: 'Data Engineer',
+        employer: { name: 'Example AB' },
+        description: { text: 'Build reliable data systems.' },
+        webpage_url: 'https://example.com/jobs/snapshot-valid-before',
+      }),
+      JSON.stringify({
+        id: 'x'.repeat(4096),
+        headline: 'This listing has an overlong source identifier',
+        employer: { name: 'Example AB' },
+        description: { text: 'This listing has no valid title.' },
+        webpage_url: 'https://example.com/jobs/snapshot-invalid',
+      }),
+      JSON.stringify({
+        id: 'snapshot-valid-after',
+        headline: 'Platform Engineer',
+        employer: { name: 'Example AB' },
+        description: { text: 'Operate cloud platforms.' },
+        webpage_url: 'https://example.com/jobs/snapshot-valid-after',
+      }),
+    ].join('\n') + '\n';
+
+    const result = await runMission12Ingestion(mock.db, {
+      store: new InMemoryRecordStore(),
+      registry,
+      sourceEnv: {},
+      now: () => NOW,
+      jobtechSnapshotTransport: async () => new Response(lines, {
+        status: 200,
+        headers: { 'content-type': 'application/jsonl' },
+      }),
+      resolveFetch: () => async () => [],
+    });
+
+    expect(result).toMatchObject({ imported: 2, created: 2, rejected: 1 });
+    expect(mock.commits.map((row) => row.source_id)).toEqual([
+      'all:snapshot-valid-before',
+      'all:snapshot-valid-after',
+    ]);
+    expect(mock.deadLetters).toHaveLength(1);
+    expect(mock.deadLetters[0].p_payload).toMatchObject({
+      source_job_id: `all:${'x'.repeat(4096)}`,
+    });
+    expect(mock.streamState).toMatchObject({
+      status: 'error',
+      snapshot_completed_at: null,
+    });
+    expect(mock.events.at(-1)?.event).toBe('crawl_partial');
   });
 
   it('uses small default snapshot batches to keep the streaming response active during serial DB work', async () => {
@@ -287,6 +364,28 @@ describe('JobStream ingestion worker', () => {
     expect(mock.streamState.status).toBe('error');
     expect(mock.streamState.snapshot_completed_at).toBeNull();
     expect(mock.events.at(-1)?.event).toBe('crawl_partial');
+  });
+  it('starts delta catch-up at snapshot start when its completion event is newer', async () => {
+    const { registry } = buildRegistry([registration]);
+    const snapshotStartedAt = '2026-12-22T09:30:00.000Z';
+    const snapshotCompletedAt = '2026-12-22T09:55:00.000Z';
+    const snapshotEventAt = '2026-12-22T09:55:05.000Z';
+    const mock = makeDb(snapshotEventAt, snapshotCompletedAt, snapshotStartedAt);
+    let passedEnv: Record<string, string | undefined> | undefined;
+
+    const result = await runMission12Ingestion(mock.db, {
+      store: new InMemoryRecordStore(),
+      registry,
+      sourceEnv: { JOBTECH_STREAM_LOOKBACK_HOURS: '24' },
+      now: () => NOW,
+      resolveFetch: () => async (_board, _company, _transport, env) => {
+        passedEnv = env;
+        return { listings: [], removedSourceJobIds: [], partial: false, reason: null, pages: 1, total: 0, skipped: 0 };
+      },
+    });
+
+    expect(result).toMatchObject({ processed: 1, failed: 0 });
+    expect(passedEnv?.JOBTECH_STREAM_UPDATED_AFTER).toBe('2026-12-22T09:28:00.000Z');
   });
   it('passes the last completed cursor with overlap and commits tombstones through the lease-fenced batch', async () => {
     const store = new InMemoryRecordStore();

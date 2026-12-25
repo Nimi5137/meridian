@@ -1,5 +1,10 @@
 /** Bounded worker logic. The caller supplies a privileged server-only client. */
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { createReadStream } from 'node:fs';
+import { mkdtemp, open, rm, type FileHandle } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Readable } from 'node:stream';
 import { z } from 'zod';
 import { fetchBoard, type Source } from './connectors';
 import { processBatch, processSourceRemovals, CollectingRecordStore, type RecordStore, type PipelineContext, type JobRecord } from './pipeline';
@@ -409,6 +414,91 @@ async function recordEvent(
 }
 
 
+export interface SpooledJobtechSnapshot {
+  response: Response;
+  responseBytes: number;
+  cleanup: () => Promise<void>;
+}
+
+/**
+ * Drain the provider response to a private, bounded temporary file before
+ * processing records. This keeps the upstream JSONL connection active while
+ * the slower database pipeline works through its lease-fenced batches.
+ * The file is ephemeral and always removed by cleanup (including failures).
+ */
+export async function spoolJobtechSnapshotResponse(
+  response: Response,
+  maxResponseBytes: number,
+  onChunk?: () => void,
+): Promise<SpooledJobtechSnapshot> {
+  if (!response.ok) throw new Error(`JobStream snapshot returned HTTP ${response.status}`);
+  if (!response.body) throw new Error('JobStream snapshot had no streaming response body');
+  if (!Number.isSafeInteger(maxResponseBytes) || maxResponseBytes < 1 || maxResponseBytes > 512 * 1024 * 1024) {
+    throw new Error('Invalid JobStream snapshot spool byte limit');
+  }
+
+  const declaredLength = response.headers.get('content-length');
+  if (declaredLength && /^\d+$/.test(declaredLength) && Number(declaredLength) > maxResponseBytes) {
+    await response.body.cancel().catch(() => {});
+    throw new Error(`JobStream snapshot exceeded the byte limit (${maxResponseBytes})`);
+  }
+
+  const directory = await mkdtemp(join(tmpdir(), 'meridian-jobtech-snapshot-'));
+  const filePath = join(directory, 'snapshot.jsonl');
+  let file: FileHandle | null = null;
+  const reader = response.body.getReader();
+  let responseBytes = 0;
+
+  try {
+    file = await open(filePath, 'wx', 0o600);
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      responseBytes += value.byteLength;
+      if (responseBytes > maxResponseBytes) {
+        throw new Error(`JobStream snapshot exceeded the byte limit (${maxResponseBytes})`);
+      }
+
+      let offset = 0;
+      while (offset < value.byteLength) {
+        const written = await file.write(value, offset, value.byteLength - offset, null);
+        if (written.bytesWritten <= 0) throw new Error('JobStream snapshot spool write made no progress');
+        offset += written.bytesWritten;
+      }
+      onChunk?.();
+    }
+
+    await file.close();
+    file = null;
+    const headers = new Headers({
+      'content-type': response.headers.get('content-type') ?? 'application/jsonl',
+      'content-length': String(responseBytes),
+    });
+    const body = Readable.toWeb(createReadStream(filePath)) as ReadableStream<Uint8Array>;
+    let cleaned = false;
+    return {
+      response: new Response(body, { status: 200, headers }),
+      responseBytes,
+      cleanup: async () => {
+        if (cleaned) return;
+        cleaned = true;
+        await rm(directory, { recursive: true, force: true });
+      },
+    };
+  } catch (error) {
+    await reader.cancel().catch(() => {});
+    if (file) await file.close().catch(() => {});
+    await rm(directory, { recursive: true, force: true }).catch(() => {});
+    throw error;
+  } finally {
+    reader.releaseLock();
+  }
+}
+export function resolveJobtechSnapshotTimeoutMs(value: string | undefined): number {
+  const maxMs = 12 * 60 * 60 * 1000;
+  return optionalBoundedInteger(value, maxMs, 60_000, maxMs);
+}
 function optionalBoundedInteger(value: string | undefined, fallback: number, min: number, max: number): number {
   if (value === undefined || value.trim() === '') return fallback;
   const parsed = Number(value);
@@ -517,7 +607,7 @@ async function runJobtechSnapshotBootstrap(
     if (apiKey) headers['api-key'] = apiKey;
     const response = await transport(
       JOBTECH_STREAM_BASE_URL + JOBTECH_SNAPSHOT_PATH,
-      { method: 'GET', headers, signal: AbortSignal.timeout(25 * 60 * 1000) },
+      { method: 'GET', headers, signal: AbortSignal.timeout(resolveJobtechSnapshotTimeoutMs(env.JOBTECH_SNAPSHOT_TIMEOUT_MS)) },
     );
 
     const pipelineContext: PipelineContext = {
@@ -526,7 +616,11 @@ async function runJobtechSnapshotBootstrap(
       enrichment: options.enrichment as PipelineContext['enrichment'],
     };
 
-    const parserSummary = await streamJobtechSnapshotResponse(response, {
+    const maxResponseBytes = optionalBoundedInteger(env.JOBTECH_SNAPSHOT_MAX_RESPONSE_BYTES, 384 * 1024 * 1024, 1024, 512 * 1024 * 1024);
+    const spooled = await spoolJobtechSnapshotResponse(response, maxResponseBytes, assertLease);
+    let parserSummary: Awaited<ReturnType<typeof streamJobtechSnapshotResponse>>;
+    try {
+      parserSummary = await streamJobtechSnapshotResponse(spooled.response, {
       verifiedAt: ctxNow,
       // Keep each DB-heavy callback short so the upstream JSONL response is read regularly.
       // The pipeline performs serial per-listing lookups; a 100-row callback can leave the
@@ -537,7 +631,7 @@ async function runJobtechSnapshotBootstrap(
         Math.max(1, options.batchSize ?? 10),
       ),
       maxRecords: optionalBoundedInteger(env.JOBTECH_SNAPSHOT_MAX_RECORDS, 200_000, 1, 250_000),
-      maxResponseBytes: optionalBoundedInteger(env.JOBTECH_SNAPSHOT_MAX_RESPONSE_BYTES, 384 * 1024 * 1024, 1024, 512 * 1024 * 1024),
+      maxResponseBytes,
       maxLineBytes: optionalBoundedInteger(env.JOBTECH_SNAPSHOT_MAX_LINE_BYTES, 2 * 1024 * 1024, 1024, 4 * 1024 * 1024),
       onBatch: async (listings) => {
         assertLease();
@@ -640,7 +734,10 @@ async function runJobtechSnapshotBootstrap(
         await renew();
         assertLease();
       },
-    });
+      });
+    } finally {
+      await spooled.cleanup();
+    }
 
     assertLease();
     await renew();
@@ -666,7 +763,7 @@ async function runJobtechSnapshotBootstrap(
       status: complete ? 'snapshot_complete' : 'error',
       snapshot_started_at: ctxNow,
       snapshot_completed_at: complete ? finishedAt : null,
-      stream_cursor: complete ? finishedAt : null,
+      stream_cursor: complete ? ctxNow : null,
       last_snapshot_records: parserSummary.recordsSeen,
       last_snapshot_bytes: parserSummary.responseBytes,
       last_error: reason?.slice(0, 2000) ?? null,
@@ -828,9 +925,15 @@ export async function runMission12Ingestion(
           .maybeSingle();
         if (cursorResult.error) throw new Error('JobStream success cursor is unavailable; fetch stopped safely');
         const lookback = Number(fetchEnv.JOBTECH_STREAM_LOOKBACK_HOURS ?? 24);
-        const eventCursor = typeof cursorResult.data?.created_at === 'string'
+        const eventTimestamp = typeof cursorResult.data?.created_at === 'string'
           ? cursorResult.data.created_at
-          : jobtechStateCursor;
+          : null;
+        // The snapshot completion event is written after the download and all
+        // commits. Delta catch-up must start at snapshot_started_at so changes
+        // made while the snapshot was downloading are not skipped.
+        const eventCursor = [eventTimestamp, jobtechStateCursor]
+          .filter((value): value is string => typeof value === 'string' && Number.isFinite(Date.parse(value)))
+          .sort((left, right) => Date.parse(left) - Date.parse(right))[0] ?? null;
         const window = createJobtechStreamWindow(
           eventCursor,
           new Date(ctxNow),
