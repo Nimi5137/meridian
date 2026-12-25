@@ -12,7 +12,7 @@ import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import { runMission12Ingestion } from '../src/lib/jobs/worker';
+import { runMission12Ingestion, resolveTaskSourceJobId } from '../src/lib/jobs/worker';
 import {
   InMemoryRecordStore,
   processListing,
@@ -157,6 +157,31 @@ const validPayload = {
   seniority: 'experienced',
   evidence: { skills: 'Python and AWS mentioned' },
 };
+
+describe('cross-board source identity', () => {
+  it('never falls back to a canonical identifier from another source or board', () => {
+    const record = flatJobToRecord({
+      source: 'jobtech_stream',
+      source_id: 'recent24h:31591820',
+      title: 'Starta din säljkarriär hos oss idag!',
+      company: 'Example Employer',
+      listing_url: 'https://arbetsformedlingen.se/platsbanken/annonser/31591820',
+    });
+
+    expect(resolveTaskSourceJobId(record, 'jobtech', 'all')).toBe('');
+    expect(resolveTaskSourceJobId(record, 'jobtech_stream', 'recent24h')).toBe('recent24h:31591820');
+
+    record.provenance = [{
+      source_id: 'jobtech',
+      source_job_id: 'all:31591828',
+      canonical_url: 'https://arbetsformedlingen.se/platsbanken/annonser/31591820',
+      original_url: 'https://arbetsformedlingen.se/platsbanken/annonser/31591828',
+      first_seen_at: NOW,
+      last_seen_at: NOW,
+    }];
+    expect(resolveTaskSourceJobId(record, 'jobtech', 'all')).toBe('all:31591828');
+  });
+});
 
 describe('runMission12Ingestion (durable worker)', () => {
   it('processes a task end-to-end: claim → fetch → pipeline → enrich → commit → complete', async () => {
