@@ -77,6 +77,22 @@ describe('processBatch ingestion', () => {
     expect(summary.created).toBe(2);
   });
 
+  it('quarantines listings without a valid HTTPS URL without aborting the rest of the batch', async () => {
+    const store = new InMemoryRecordStore();
+    const missingUrl = raw({ id: 'missing-url', url: '', title: 'Role without a listing link' });
+    const validUrl = raw({ id: 'valid-url', url: 'https://example.com/job/valid-url', title: 'Valid Engineer' });
+    const { outcomes, summary } = await processBatch([missingUrl, validUrl], store, ctx);
+    expect(summary.rejected).toBe(1);
+    expect(summary.created).toBe(1);
+    expect(store.size()).toBe(1);
+    expect(outcomes[0]).toMatchObject({
+      action: 'rejected',
+      reason: 'Listing is missing a valid HTTPS URL',
+      sourceJobId: 'example:missing-url',
+      title: 'Role without a listing link',
+    });
+  });
+
   it('verifies a listing and preserves the original posting date on refresh', async () => {
     const store = new InMemoryRecordStore();
     const created = await processBatch([raw()], store, ctx);

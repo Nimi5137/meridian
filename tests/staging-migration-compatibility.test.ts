@@ -67,6 +67,7 @@ const LOCAL_ONLY = [
   '20261212132850_expand_job_source_identifiers.sql',
   '20261212133755_persist_job_source_metadata.sql',
   '20261214180000_meridian_integrity_hardening.sql',
+  '20261225120000_fix_log_event_jsonb_path.sql',
 ];
 
 function readMigration(name: string): string {
@@ -529,4 +530,20 @@ describe('application code table references', () => {
     const src = readMigration('20261121241000_job_match_eligibility.sql');
     expect(src).toMatch(/add column if not exists\s+eligibility\s+jsonb/i);
   });
+
+  it('fixes log_event JSONB paths and skips sensitive keys without dropping later safe keys', () => {
+    const src = readMigration('20261225120000_fix_log_event_jsonb_path.sql');
+    expect(src).toMatch(/create or replace function public\.log_event\s*\(/);
+    const start = src.indexOf('function public.log_event');
+    const end = src.indexOf('end $$;', start);
+    const fn = src.slice(start, end);
+    expect(fn).toMatch(/if key = any\(sensitive\) then\s*continue;\s*end if;/);
+    expect(fn).toMatch(/jsonb_set\(clean,\s*ARRAY\[key\],\s*p_detail -> key,\s*true\)/);
+    expect(fn).not.toMatch(/jsonb_set\(clean,\s*key,/);
+    expect(src).toMatch(/revoke all on function public\.log_event\(text, text, text, jsonb\) from public/);
+    expect(src).toMatch(/grant execute on function public\.log_event\(text, text, text, jsonb\) to authenticated/);
+    expect(src).toMatch(/grant execute on function public\.log_event\(text, text, text, jsonb\) to service_role/);
+  });
+
+
 });

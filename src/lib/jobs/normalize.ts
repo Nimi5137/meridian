@@ -517,7 +517,46 @@ export function normalizeListing(raw: RawListing, meta: NormalizeMeta): Normaliz
 }
 
 /**
- * Adapt the existing simple `NormalizedJob` shape (from `connectors.ts`) into
+ * Validate normalized fields against the durable ingestion RPC contract.
+ * Missing provider facts remain missing and are quarantined, never fabricated.
+ */
+export function validateNormalizedListingForIngestion(
+  listing: NormalizedListing,
+  meta: NormalizeMeta,
+): string | null {
+  const expectedSource = clean(meta.source, 64);
+  const expectedBoard = clean(meta.board, 100);
+  if (!expectedSource || listing.source_id !== expectedSource) return 'Listing source does not match the ingestion task';
+  if (
+    !expectedBoard ||
+    !listing.source_job_id.startsWith(expectedBoard + ':') ||
+    listing.source_job_id.length > 4096 ||
+    listing.source_job_id.length <= expectedBoard.length + 1
+  ) return 'Invalid source job identifier';
+  if (listing.title_original.length < 1 || listing.title_original.length > 500) return 'Listing title is outside the database limit';
+  if (listing.employer_name.length < 1 || listing.employer_name.length > 200) return 'Listing company is outside the database limit';
+  if (listing.location.original.length > 1000) return 'Listing location is outside the database limit';
+  if (listing.description_clean.length > 1_000_000) return 'Listing description is outside the database limit';
+
+  const listingUrl = listing.canonical_url || listing.original_url;
+  try {
+    const parsedUrl = new URL(listingUrl);
+    if (parsedUrl.protocol !== 'https:' || !parsedUrl.hostname || parsedUrl.username || parsedUrl.password) {
+      return 'Listing is missing a valid HTTPS URL';
+    }
+  } catch {
+    return 'Listing is missing a valid HTTPS URL';
+  }
+
+  if (listing.source_meta !== undefined &&
+    (typeof listing.source_meta !== 'object' || Array.isArray(listing.source_meta))) {
+    return 'Listing source metadata must be an object';
+  }
+  return null;
+}
+
+/**
+ * Adapt the existing simple NormalizedJob shape (from `connectors.ts`) into
  * the rich model, preserving the fields it carries and leaving the rest
  * unknown. This keeps the existing ingestion path reusable.
  */
