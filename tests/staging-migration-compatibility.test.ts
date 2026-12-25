@@ -68,7 +68,6 @@ const LOCAL_ONLY = [
   '20261212133755_persist_job_source_metadata.sql',
   '20261214180000_meridian_integrity_hardening.sql',
   '20261225120000_fix_log_event_jsonb_path.sql',
-  '20261225120000_fix_log_event_jsonb_path.sql',
   '20261225142000_merge_active_duplicate_canonical_jobs.sql',
   '20261225142500_prepare_jobtech_stream_snapshot_state.sql',
 ];
