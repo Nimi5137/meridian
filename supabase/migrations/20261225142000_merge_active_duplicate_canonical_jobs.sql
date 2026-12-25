@@ -4,6 +4,21 @@
 -- requirements referenced the duplicate rows at audit time. The migration
 -- rechecks user-owned references and aborts if that changes before apply.
 
+-- Serialize against ingestion, matching and application writes. Without these
+-- locks, a new job_match could be inserted after the guard below and then be
+-- silently cascade-deleted with a duplicate job. Parent-first lock ordering
+-- also prevents an ingestion transaction from holding jobs while waiting on
+-- one of its dependent provenance tables. SHARE ROW EXCLUSIVE allows reads
+-- but blocks concurrent INSERT/UPDATE/DELETE until this migration commits.
+LOCK TABLE
+  public.jobs,
+  public.job_source_links,
+  public.job_enrichments,
+  public.job_requirements,
+  public.applications,
+  public.job_matches
+IN SHARE ROW EXCLUSIVE MODE;
+
 CREATE TEMP TABLE meridian_active_job_canonical_merge_map
 ON COMMIT DROP
 AS
