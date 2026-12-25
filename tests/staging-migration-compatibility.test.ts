@@ -336,6 +336,18 @@ describe('canonical job provenance reconciliation migration', () => {
     expect(lockSql).toMatch(/in share row exclusive mode/i);
   });
 
+  it('deduplicates equivalent requirements moved onto a canonical job', () => {
+    const src = readMigration('20261225142000_merge_active_duplicate_canonical_jobs.sql');
+    const start = src.indexOf('WITH ranked_requirements AS');
+    const end = src.indexOf('DELETE FROM public.job_requirements requirement', start);
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(end).toBeGreaterThan(start);
+    const dedupeSql = src.slice(start, end);
+    expect(dedupeSql).toMatch(/partition by[\\s\\S]*?job_id,[\\s\\S]*?category,[\\s\\S]*?mandatory,[\\s\\S]*?min_years/i);
+    expect(dedupeSql).toMatch(/order by[\\s\\S]*?extraction_confidence desc[\\s\\S]*?extracted_at desc[\\s\\S]*?updated_at desc/i);
+    expect(src.slice(end)).toMatch(/ranked\\.position > 1/i);
+  });
+
   it('aborts rather than reassigning user-owned applications or matches', () => {
     const src = readMigration('20261225142000_merge_active_duplicate_canonical_jobs.sql');
     expect(src).toMatch(/public\.applications[\s\S]*?raise exception/i);
