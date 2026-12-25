@@ -1,49 +1,77 @@
-# JobTech JobStream snapshot reader and bootstrap blockers
+# JobTech JobStream snapshot bootstrap
 
-## Implemented code boundary
+## Runtime architecture
 
-`streamJobtechSnapshotResponse()` consumes a successful `/v2/snapshot` response as UTF-8 JSON Lines. It never calls `response.text()` and does not parse the entire snapshot into one array. It retains at most one bounded line and one batch (default 100 records), then awaits the caller's batch callback before reading further.
+The Mission012 worker bootstraps the JobTech JobStream dataset from the official
+`/v2/snapshot` endpoint before it uses the incremental `/v2/stream` endpoint.
 
-Bounds are explicit:
+The snapshot is downloaded as a stream into a private, per-attempt temporary
+file. This keeps the upstream connection active while the slower database
+pipeline processes the data. The spool is always removed after parsing,
+including failure paths. The parser then reads the spool as JSON Lines and
+processes bounded batches; it does not load the complete dataset into memory.
+
+The worker records the snapshot-start timestamp in
+`public.jobtech_stream_sync_state`, renews the ingestion lease while the
+snapshot is downloading, and commits each batch through the existing
+lease-fenced ingestion RPC. The subsequent stream catch-up begins at or before
+the saved snapshot-start boundary so changes made during the download are not
+missed. A cursor is not advanced until the snapshot and required catch-up
+complete successfully.
+
+## Bounded limits
 
 | Guard | Default | Hard maximum |
 |---|---:|---:|
-| Response bytes | 384 MiB | 512 MiB |
+| Response bytes | 512 MiB | 512 MiB |
 | Individual JSONL line | 2 MiB | 4 MiB |
-| Batch records | 100 | 100 |
+| Worker batch records | 10 | 100 |
 | Snapshot records | 200,000 | 250,000 |
+| Snapshot request timeout | 12 hours | 12 hours |
 
-A malformed JSONL record, invalid verification timestamp, oversized line, or non-success HTTP response fails closed. Hitting a response/record cap returns `complete=false`. Records that cannot be mapped also make the summary incomplete. The caller must commit every batch and must not create a successful snapshot marker unless `complete=true` and every callback has succeeded.
+The response-byte ceiling is exposed as the worker-only
+`JOBTECH_SNAPSHOT_MAX_RESPONSE_BYTES` setting. Operators may reduce the cap,
+but the code will not accept a value above 512 MiB. The parser applies the same
+default and hard limit. An oversized declared Content-Length is rejected
+before the body is read; an unknown-length response is stopped as soon as the
+stream crosses the cap.
 
-## Why this is not yet a production bootstrap
+Malformed JSONL, invalid records, rejected normalized listings, a lost lease,
+a failed batch, an empty snapshot, or any response/record cap prevents the
+snapshot from being certified complete. Previously committed batches remain
+idempotently replayable; incomplete snapshots do not trigger reconciliation
+or advance the stream cursor.
 
-This PR only provides the bounded parser/batching boundary and synthetic tests. It does not fetch the provider endpoint, write to Supabase, claim a task, reconcile the source, or advance the JobStream cursor.
+## Staging observation — 2026-12-25
 
-Two existing queue contracts block safe integration:
+The Staging worker's first recorded full-snapshot attempt failed closed at the
+previous default response ceiling of 384 MiB (402,653,184 bytes). The durable
+state remained `error`, `snapshot_completed_at` stayed null, and no
+incremental cursor was set. The current patch raises the default to the
+existing 512 MiB hard ceiling; it does not remove the cap or mark the failed
+snapshot complete.
 
-1. `claim_ingestion_task()` grants a fixed 15-minute lease. No ingestion lease-renewal RPC exists in the current staging schema.
-2. A read-only staging privilege check confirms that `service_role` can SELECT `ingestion_tasks`, but cannot UPDATE or INSERT it. A worker cannot extend the lease directly.
+Staging currently has the `jobtech_stream/all` board enabled and
+`jobtech_stream/recent24h` disabled. Board enablement is not proof of a
+successful bootstrap. The `all` board must be considered unready until the
+snapshot state is `snapshot_complete` (or `streaming` with a valid cursor)
+and a bounded delta run is verified.
 
-With a snapshot documented at roughly 300 MB, we cannot assume the download, per-batch deduplication and commits will all fit inside one 15-minute lease. If the lease expires, already committed batches remain, but the final snapshot marker must not be written. Retrying would restart the entire snapshot.
+## Activation and verification
 
-## Cursor hand-off requirement
+1. Confirm the snapshot can finish within the worker's memory, ephemeral
+   storage, and lease budgets. The current cap is intentionally bounded; do
+   not increase it above 512 MiB without redesigning the storage strategy.
+2. Run the full snapshot in Staging and verify record/byte counts, rejected
+   rows, deduplicated canonical jobs, preserved source links, and the saved
+   snapshot-start boundary.
+3. Verify delta catch-up includes changes during the snapshot and applies
+   removal/tombstone events.
+4. Confirm the durable state has a completion timestamp and a stream cursor.
+5. Confirm an interrupted or partial snapshot cannot mark jobs missing or
+   advance the cursor.
+6. Only after these checks should the source be treated as operational.
 
-The snapshot must be followed by a stream request whose `updated-after` begins no later than the snapshot start time, not the snapshot completion time. Otherwise ads modified while the snapshot is downloading can be missed. The current `source_ingestion_events` table stores completion events but has no explicit snapshot-start / bootstrap-phase cursor. A durable bootstrap state is needed so a crash after the snapshot but before the stream catch-up cannot lose that boundary.
-
-## Required infrastructure/database design before activation
-
-- Add a narrowly scoped, service-role-only lease-renewal function. It must verify the exact running task ID and lease token, require the lease to still be valid, and enforce a bounded extension (with a maximum total task lifetime).
-- Persist a source bootstrap state containing the snapshot start timestamp and phase, or an equivalent durable checkpoint. Do not overload ordinary `crawl_complete` events as a start marker.
-- Stream snapshot rows in bounded batches through the existing `commit_ingestion_batch` lease-fenced RPC. Keep source identity as `jobtech_stream` / the same board used for subsequent deltas.
-- After all snapshot batches commit, fetch the JobStream delta from the saved snapshot-start boundary through a captured `updated-before`, applying both ads and tombstones. Only then mark the bootstrap complete and advance the normal delta cursor.
-- Reconcile missing source links only after a fully completed snapshot. A partial response, malformed line, lost lease or failed batch must never trigger crawl reconciliation or mark the source complete.
-- Verify how snapshot records deduplicate against the existing `jobtech` Search source. Do not expose duplicate canonical vacancies simply because they arrived under a different provider identity.
-- Keep the JobStream board disabled until the lease, durable bootstrap state, full snapshot, delta catch-up and end-to-end staging verification are complete.
-
-## Current rollout state
-
-- The JobStream delta reader/removal/cursor code is merged and live in staging.
-- The existing `jobtech_stream/recent24h` board remains disabled.
-- No JobTech snapshot or stream network request was performed by this work.
-- No hosted database changes, migrations, new source rows, or source schedule changes were performed.
-- This helper is not wired into the production worker until the durable lease and bootstrap-state prerequisites are resolved.
+The snapshot worker is a Staging capability, not a claim of production
+activation or global coverage. No production settings or data should be
+changed as part of this verification.
