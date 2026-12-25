@@ -102,7 +102,7 @@ export async function gmailMessageThreadId(
     id:z.string().regex(/^[A-Za-z0-9_-]{1,200}$/),
     threadId:z.string().regex(/^[A-Za-z0-9_-]{1,200}$/),
   }).parse(await googleGet(
-    `https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=minimal`,
+    `https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=full&fields=id,threadId`,
     token,
     transport,
   ));
