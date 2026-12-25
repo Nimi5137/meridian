@@ -68,7 +68,7 @@ const LOCAL_ONLY = [
   '20261212133755_persist_job_source_metadata.sql',
   '20261214180000_meridian_integrity_hardening.sql',
   '20261225105637_fix_log_event_jsonb_path.sql',
-  '20261225142000_merge_active_duplicate_canonical_jobs.sql',
+  '20261225191802_merge_active_duplicate_canonical_jobs.sql',
   '20261225144613_prepare_jobtech_stream_snapshot_state.sql',
 ];
 
@@ -308,7 +308,7 @@ describe('JobTech JobStream bootstrap migration', () => {
 
 describe('canonical job provenance reconciliation migration', () => {
   it('merges active canonical duplicates while preserving source links and newest enrichments', () => {
-    const src = readMigration('20261225142000_merge_active_duplicate_canonical_jobs.sql');
+    const src = readMigration('20261225191802_merge_active_duplicate_canonical_jobs.sql');
     expect(src).toMatch(/partition by canonical_url/i);
     expect(src).toMatch(/public\.job_source_links/i);
     expect(src).toMatch(/public\.job_enrichments/i);
@@ -318,7 +318,7 @@ describe('canonical job provenance reconciliation migration', () => {
   });
 
   it('locks every jobs reference table before auditing or deleting duplicates', () => {
-    const src = readMigration('20261225142000_merge_active_duplicate_canonical_jobs.sql');
+    const src = readMigration('20261225191802_merge_active_duplicate_canonical_jobs.sql');
     const lockStart = src.toLowerCase().indexOf('lock table');
     const mapStart = src.toLowerCase().indexOf('create temp table meridian_active_job_canonical_merge_map');
     expect(lockStart).toBeGreaterThanOrEqual(0);
@@ -338,7 +338,7 @@ describe('canonical job provenance reconciliation migration', () => {
   });
 
   it('deduplicates equivalent requirements moved onto a canonical job', () => {
-    const src = readMigration('20261225142000_merge_active_duplicate_canonical_jobs.sql');
+    const src = readMigration('20261225191802_merge_active_duplicate_canonical_jobs.sql');
     const start = src.indexOf('WITH ranked_requirements AS');
     const end = src.indexOf('DELETE FROM public.job_requirements requirement', start);
     expect(start).toBeGreaterThanOrEqual(0);
@@ -350,7 +350,7 @@ describe('canonical job provenance reconciliation migration', () => {
   });
 
   it('aborts rather than reassigning user-owned applications or matches', () => {
-    const src = readMigration('20261225142000_merge_active_duplicate_canonical_jobs.sql');
+    const src = readMigration('20261225191802_merge_active_duplicate_canonical_jobs.sql');
     expect(src).toMatch(/public\.applications[\s\S]*?raise exception/i);
     expect(src).toMatch(/public\.job_matches[\s\S]*?raise exception/i);
   });
