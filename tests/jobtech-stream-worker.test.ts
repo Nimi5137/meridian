@@ -94,6 +94,16 @@ function makeDb(cursorCreatedAt: string, snapshotCompletedAt: string | null = cu
         stateWrites.push(patch);
         return { error: null };
       };
+      query.update = (patch: Record<string, unknown>) => {
+        query.patch = patch;
+        return query;
+      };
+      query.patch = {};
+      query.then = (resolve: (value: { error: null }) => unknown) => {
+        streamState = { ...streamState, ...(query.patch as Record<string, unknown>) };
+        stateWrites.push(query.patch as Record<string, unknown>);
+        return Promise.resolve({ error: null }).then(resolve);
+      };
       return query;
     }
     if (table !== 'source_ingestion_events') throw new Error(`Unexpected table ${table}`);
@@ -190,6 +200,7 @@ describe('JobStream ingestion worker', () => {
       store,
       registry,
       sourceEnv: { JOBTECH_SNAPSHOT_MAX_RECORDS: '1' },
+      batchSize: 1,
       now: () => NOW,
       jobtechSnapshotTransport: async () => new Response(lines, { status: 200 }),
       resolveFetch: () => async () => [],
