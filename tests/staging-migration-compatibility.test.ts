@@ -316,6 +316,26 @@ describe('canonical job provenance reconciliation migration', () => {
     expect(src).toMatch(/public\.job_requirements/i);
   });
 
+  it('locks every jobs reference table before auditing or deleting duplicates', () => {
+    const src = readMigration('20261225142000_merge_active_duplicate_canonical_jobs.sql');
+    const lockStart = src.toLowerCase().indexOf('lock table');
+    const mapStart = src.toLowerCase().indexOf('create temp table meridian_active_job_canonical_merge_map');
+    expect(lockStart).toBeGreaterThanOrEqual(0);
+    expect(mapStart).toBeGreaterThan(lockStart);
+    const lockSql = src.slice(lockStart, mapStart);
+    for (const table of [
+      'public.jobs',
+      'public.job_source_links',
+      'public.job_enrichments',
+      'public.job_requirements',
+      'public.applications',
+      'public.job_matches',
+    ]) {
+      expect(lockSql).toContain(table);
+    }
+    expect(lockSql).toMatch(/in share row exclusive mode/i);
+  });
+
   it('aborts rather than reassigning user-owned applications or matches', () => {
     const src = readMigration('20261225142000_merge_active_duplicate_canonical_jobs.sql');
     expect(src).toMatch(/public\.applications[\s\S]*?raise exception/i);
