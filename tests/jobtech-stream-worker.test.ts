@@ -44,7 +44,7 @@ function sampleJob(): RawListing {
   };
 }
 
-function makeDb(cursorCreatedAt: string, snapshotCompletedAt: string | null = cursorCreatedAt) {
+function makeDb(cursorCreatedAt: string, snapshotCompletedAt: string | null = cursorCreatedAt, streamCursor: string | null = snapshotCompletedAt) {
   let claimCount = 0;
   const events: Array<Record<string, unknown>> = [{
     source: 'jobtech_stream', board: 'all', event: 'crawl_complete', created_at: cursorCreatedAt,
@@ -58,6 +58,7 @@ function makeDb(cursorCreatedAt: string, snapshotCompletedAt: string | null = cu
     source: 'jobtech_stream',
     board: 'all',
     snapshot_completed_at: snapshotCompletedAt,
+    stream_cursor: streamCursor,
     status: snapshotCompletedAt ? 'snapshot_complete' : 'not_started',
   };
   const rpc = vi.fn(async (name: string, args?: Record<string, unknown>) => {
@@ -363,6 +364,28 @@ describe('JobStream ingestion worker', () => {
     expect(mock.streamState.status).toBe('error');
     expect(mock.streamState.snapshot_completed_at).toBeNull();
     expect(mock.events.at(-1)?.event).toBe('crawl_partial');
+  });
+  it('starts delta catch-up at snapshot start when its completion event is newer', async () => {
+    const { registry } = buildRegistry([registration]);
+    const snapshotStartedAt = '2026-12-22T09:30:00.000Z';
+    const snapshotCompletedAt = '2026-12-22T09:55:00.000Z';
+    const snapshotEventAt = '2026-12-22T09:55:05.000Z';
+    const mock = makeDb(snapshotEventAt, snapshotCompletedAt, snapshotStartedAt);
+    let passedEnv: Record<string, string | undefined> | undefined;
+
+    const result = await runMission12Ingestion(mock.db, {
+      store: new InMemoryRecordStore(),
+      registry,
+      sourceEnv: { JOBTECH_STREAM_LOOKBACK_HOURS: '24' },
+      now: () => NOW,
+      resolveFetch: () => async (_board, _company, _transport, env) => {
+        passedEnv = env;
+        return { listings: [], removedSourceJobIds: [], partial: false, reason: null, pages: 1, total: 0, skipped: 0 };
+      },
+    });
+
+    expect(result).toMatchObject({ processed: 1, failed: 0 });
+    expect(passedEnv?.JOBTECH_STREAM_UPDATED_AFTER).toBe('2026-12-22T09:28:00.000Z');
   });
   it('passes the last completed cursor with overlap and commits tombstones through the lease-fenced batch', async () => {
     const store = new InMemoryRecordStore();

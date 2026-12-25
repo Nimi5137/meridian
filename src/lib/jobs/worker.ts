@@ -763,7 +763,7 @@ async function runJobtechSnapshotBootstrap(
       status: complete ? 'snapshot_complete' : 'error',
       snapshot_started_at: ctxNow,
       snapshot_completed_at: complete ? finishedAt : null,
-      stream_cursor: complete ? finishedAt : null,
+      stream_cursor: complete ? ctxNow : null,
       last_snapshot_records: parserSummary.recordsSeen,
       last_snapshot_bytes: parserSummary.responseBytes,
       last_error: reason?.slice(0, 2000) ?? null,
@@ -925,9 +925,15 @@ export async function runMission12Ingestion(
           .maybeSingle();
         if (cursorResult.error) throw new Error('JobStream success cursor is unavailable; fetch stopped safely');
         const lookback = Number(fetchEnv.JOBTECH_STREAM_LOOKBACK_HOURS ?? 24);
-        const eventCursor = typeof cursorResult.data?.created_at === 'string'
+        const eventTimestamp = typeof cursorResult.data?.created_at === 'string'
           ? cursorResult.data.created_at
-          : jobtechStateCursor;
+          : null;
+        // The snapshot completion event is written after the download and all
+        // commits. Delta catch-up must start at snapshot_started_at so changes
+        // made while the snapshot was downloading are not skipped.
+        const eventCursor = [eventTimestamp, jobtechStateCursor]
+          .filter((value): value is string => typeof value === 'string' && Number.isFinite(Date.parse(value)))
+          .sort((left, right) => Date.parse(left) - Date.parse(right))[0] ?? null;
         const window = createJobtechStreamWindow(
           eventCursor,
           new Date(ctxNow),
