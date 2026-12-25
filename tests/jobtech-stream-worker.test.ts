@@ -284,6 +284,27 @@ describe('JobStream ingestion worker', () => {
     expect(mock.commits[0].status).toBe('ACTIVE_VERIFIED');
   });
 
+  it('falls back to the durable snapshot cursor if the crawl-complete event is unavailable', async () => {
+    const { registry } = buildRegistry([registration]);
+    const mock = makeDb('2026-12-22T09:59:00.000Z');
+    mock.events.splice(0);
+    let passedEnv: Record<string, string | undefined> | undefined;
+    const result = await runMission12Ingestion(mock.db, {
+      store: new InMemoryRecordStore(),
+      registry,
+      sourceEnv: {},
+      now: () => NOW,
+      resolveFetch: () => async (_board, _company, _transport, env) => {
+        passedEnv = env;
+        return { listings: [], removedSourceJobIds: [], partial: false, reason: null, pages: 1, total: 0, skipped: 0 };
+      },
+    });
+
+    expect(result.failed).toBe(0);
+    expect(passedEnv?.JOBTECH_STREAM_UPDATED_AFTER).toBe('2026-12-22T09:57:00.000Z');
+    expect(mock.streamState.status).toBe('streaming');
+  });
+
   it('does not advance the JobStream cursor when the provider window is partial', async () => {
     const { registry } = buildRegistry([registration]);
     const mock = makeDb('2026-12-22T09:59:00.000Z');
