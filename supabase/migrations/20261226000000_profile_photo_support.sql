@@ -13,7 +13,7 @@ alter table public.profiles
     profile_photo_path is null
     or profile_photo_path ~ (
       '^' || user_id::text ||
-      '/profile-photos/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(jpg|png)$'
+      '/profile-photos/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png)$'
     )
   );
 
