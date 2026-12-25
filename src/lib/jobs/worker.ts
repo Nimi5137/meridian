@@ -442,6 +442,17 @@ async function upsertJobtechStreamState(
   if (error) throw new Error('JobTech JobStream durable snapshot state could not be saved');
 }
 
+async function updateJobtechStreamState(
+  db: SupabaseClient,
+  patch: Record<string, unknown>,
+): Promise<void> {
+  const { error } = await db.from('jobtech_stream_sync_state')
+    .update({ updated_at: new Date().toISOString(), ...patch })
+    .eq('source', 'jobtech_stream')
+    .eq('board', 'all');
+  if (error) throw new Error('JobTech JobStream streaming cursor could not be saved');
+}
+
 interface JobtechSnapshotWorkerSummary {
   complete: boolean;
   reason: string | null;
@@ -870,7 +881,7 @@ export async function runMission12Ingestion(
         committed, summary.created, summary.merged, totalRejected, healthError,
       );
       if (task.source === 'jobtech_stream' && complete) {
-        await upsertJobtechStreamState(db, {
+        await updateJobtechStreamState(db, {
           status: 'streaming',
           stream_cursor: new Date().toISOString(),
           last_error: null,
