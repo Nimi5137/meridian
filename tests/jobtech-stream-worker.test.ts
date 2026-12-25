@@ -176,6 +176,49 @@ describe('JobStream ingestion worker', () => {
     expect(mock.stateWrites.at(-1)?.status).toBe('snapshot_complete');
   });
 
+  it('certifies a complete snapshot when multiple source ads deduplicate to one canonical job', async () => {
+    const { registry } = buildRegistry([registration]);
+    const mock = makeDb(NOW, null);
+    const lines = [
+      JSON.stringify({
+        id: 'snapshot-duplicate-a',
+        headline: 'Senior Data Engineer',
+        employer: { name: 'Example AB' },
+        description: { text: 'Build data pipelines with Python and SQL.' },
+        webpage_url: 'https://example.com/jobs/shared-canonical',
+      }),
+      JSON.stringify({
+        id: 'snapshot-duplicate-b',
+        headline: 'Senior Data Engineer',
+        employer: { name: 'Example AB' },
+        description: { text: 'Build data pipelines with Python and SQL.' },
+        webpage_url: 'https://example.com/jobs/shared-canonical',
+      }),
+    ].join('\n') + '\n';
+    const result = await runMission12Ingestion(mock.db, {
+      store: new InMemoryRecordStore(),
+      registry,
+      sourceEnv: {},
+      now: () => NOW,
+      jobtechSnapshotTransport: async () => new Response(lines, { status: 200 }),
+      resolveFetch: () => async () => {
+        throw new Error('Delta endpoint must not run before snapshot completion');
+      },
+    });
+
+    expect(result).toMatchObject({ processed: 1, failed: 0, imported: 1, created: 1, merged: 1, rejected: 0 });
+    expect(mock.commits).toHaveLength(1);
+    expect((mock.commits[0].provenance as Array<Record<string, unknown>>)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ source_job_id: 'all:snapshot-duplicate-a' }),
+        expect.objectContaining({ source_job_id: 'all:snapshot-duplicate-b' }),
+      ]),
+    );
+    expect(mock.streamState).toMatchObject({ status: 'snapshot_complete' });
+    expect(mock.streamState.snapshot_completed_at).toBeTruthy();
+    expect(mock.events.at(-1)?.event).toBe('crawl_complete');
+  });
+
   it('does not certify a capped snapshot and leaves the state eligible for replay', async () => {
     const { registry } = buildRegistry([registration]);
     const mock = makeDb(NOW, null);
