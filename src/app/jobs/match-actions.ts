@@ -6,6 +6,8 @@ import { z } from 'zod';
 import { requireUser } from '@/lib/auth';
 import { adminClient } from '@/lib/supabase/admin';
 import { buildCandidateEvidence } from '@/lib/jobs/match';
+import { contentHash } from '@/lib/jobs/enrichment';
+import { parsePersistedEligibility } from '@/lib/jobs/persisted-eligibility';
 import {
   buildMatchResult,
   matchResultSchema,
@@ -15,6 +17,7 @@ import { assessEligibility } from '@/lib/jobs/eligibility';
 import { profileFromRaw } from '@/lib/jobs/profile-model';
 import {
   ensureCentralJobIntelligence,
+  readCentralJobIntelligence,
   toEligibilityRequirements,
 } from '@/lib/jobs/central-job-intelligence';
 import { notifyUser, notificationTemplates } from '@/lib/notifications/notifier';
@@ -222,4 +225,129 @@ export async function analyzeMatch(form: FormData) {
   revalidatePath(back);
   revalidatePath('/opportunities');
   redirect(`${back}?analyzed=1`);
+}
+
+
+const matchFeedbackSchema = z.object({
+  job_id: z.string().uuid(),
+  feedback: z.enum(['accurate', 'inaccurate']),
+  return_to: z.string().max(2048).optional(),
+});
+
+const OPPORTUNITY_RETURN_QUERY_KEYS = [
+  'q', 'sort', 'category', 'page', 'role', 'seniority', 'workplace',
+  'employment', 'skill', 'industry', 'location', 'min_fit', 'max_fit',
+  'requirement_category', 'requirement', 'requirement_kind', 'company', 'source',
+] as const;
+
+/** Only permit a local /opportunities return path and known bounded filters. */
+function opportunityReturnPath(value: unknown): string {
+  if (typeof value !== 'string' || value.length > 2048) return '/opportunities';
+  try {
+    const url = new URL(value, 'https://meridian.invalid');
+    if (url.origin !== 'https://meridian.invalid' || url.pathname !== '/opportunities') {
+      return '/opportunities';
+    }
+    const clean = new URL('https://meridian.invalid/opportunities');
+    for (const key of OPPORTUNITY_RETURN_QUERY_KEYS) {
+      const current = url.searchParams.get(key);
+      if (current && current.length <= 2048) clean.searchParams.set(key, current);
+    }
+    return `${clean.pathname}${clean.search}`;
+  } catch {
+    return '/opportunities';
+  }
+}
+
+function opportunityFeedbackRedirect(returnTo: string, key: 'feedback' | 'error', value: string): never {
+  const url = new URL(returnTo, 'https://meridian.invalid');
+  url.searchParams.set(key, value);
+  redirect(`${url.pathname}${url.search}`);
+}
+
+/**
+ * Record feedback only against the authenticated user's current, server-created
+ * personal assessment. The action rechecks profile version, job snapshot,
+ * source verification and current central-intelligence hash; stale scores
+ * cannot be rated. Feedback details are deliberately content-free.
+ */
+export async function recordOpportunityFeedback(form: FormData) {
+  const { db, user } = await requireUser();
+  const parsed = matchFeedbackSchema.safeParse({
+    job_id: form.get('job_id'),
+    feedback: form.get('feedback'),
+    return_to: form.get('return_to') ?? undefined,
+  });
+  const returnTo = opportunityReturnPath(form.get('return_to'));
+  if (!parsed.success) {
+    opportunityFeedbackRedirect(returnTo, 'error', 'Invalid match feedback');
+  }
+
+  const [matchResult, profileResult, jobResult] = await Promise.all([
+    db.from('job_matches')
+      .select('eligibility,eligibility_origin,profile_updated_at,job_verified_at,job_snapshot_hash')
+      .eq('user_id', user.id)
+      .eq('job_id', parsed.data.job_id)
+      .maybeSingle(),
+    db.from('profiles')
+      .select('updated_at')
+      .eq('user_id', user.id)
+      .maybeSingle(),
+    db.from('jobs')
+      .select('id,description,active,last_verified_at,listing_snapshot_hash')
+      .eq('id', parsed.data.job_id)
+      .eq('active', true)
+      .maybeSingle(),
+  ]);
+
+  if (
+    matchResult.error || profileResult.error || jobResult.error ||
+    !matchResult.data || !profileResult.data || !jobResult.data ||
+    typeof jobResult.data.description !== 'string'
+  ) {
+    opportunityFeedbackRedirect(returnTo, 'error', 'This assessment is not available. Re-run the match before rating it');
+  }
+
+  const match = matchResult.data as Record<string, unknown>;
+  const job = jobResult.data;
+  const profile = profileResult.data;
+  const currentDescription = job.description.replace(/<[^>]*>/g, ' ').trim();
+  const expectedContentHash = contentHash(currentDescription);
+
+  if (
+    match.eligibility_origin !== 'server' ||
+    match.profile_updated_at !== profile.updated_at ||
+    match.job_verified_at !== job.last_verified_at ||
+    match.job_snapshot_hash !== job.listing_snapshot_hash
+  ) {
+    opportunityFeedbackRedirect(returnTo, 'error', 'This assessment is out of date. Re-run the match before rating it');
+  }
+
+  const eligibility = parsePersistedEligibility(match.eligibility, expectedContentHash);
+  if (!eligibility) {
+    opportunityFeedbackRedirect(returnTo, 'error', 'This assessment is no longer valid. Re-run the match before rating it');
+  }
+
+  // Read only: verify that the centrally evaluated job record still matches
+  // the current source description. This does not trigger an AI evaluation.
+  const central = await readCentralJobIntelligence(
+    adminClient(),
+    [job.id],
+    new Map([[job.id, job.description]]),
+  );
+  if (!central.has(job.id)) {
+    opportunityFeedbackRedirect(returnTo, 'error', 'The job evaluation changed. Re-run the match before rating it');
+  }
+
+  await log.info(db, 'activation.matching', 'personal_match_feedback', {
+    feedback: parsed.data.feedback,
+    eligibility: eligibility.eligibility,
+    fit_score: eligibility.fitScore,
+    evidence_confidence: eligibility.confidenceScore,
+    requirement_count: eligibility.requirements.length,
+  });
+
+  revalidatePath('/opportunities');
+  revalidatePath(`/jobs/${parsed.data.job_id}`);
+  opportunityFeedbackRedirect(returnTo, 'feedback', 'recorded');
 }

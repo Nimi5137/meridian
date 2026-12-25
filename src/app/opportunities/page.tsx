@@ -16,6 +16,7 @@ import { requireUser } from '@/lib/auth';
 import { adminClient } from '@/lib/supabase/admin';
 import { Shell } from '@/components/Shell';
 import { saveJob } from '@/app/actions';
+import { recordOpportunityFeedback } from '@/app/jobs/match-actions';
 import { ELIGIBILITY_LABELS, type Eligibility, type EligibilityResult } from '@/lib/jobs/eligibility';
 import { readCentralJobIntelligence, type CentralJobIntelligence } from '@/lib/jobs/central-job-intelligence';
 import { contentHash } from '@/lib/jobs/enrichment';
@@ -214,7 +215,7 @@ function FeedScoreBadge({ card }: { card: FeedCard }) {
   return <span className="feed-score-chip pending">Complete profile to score</span>;
 }
 
-function FeedCardView({ card }: { card: FeedCard }) {
+function FeedCardView({ card, returnTo }: { card: FeedCard; returnTo: string }) {
   const hasPersonalScore = !!card.eligibility &&
     card.eligibility.centralJobEvaluation.requirementCount > 0;
   return (
@@ -268,6 +269,22 @@ function FeedCardView({ card }: { card: FeedCard }) {
           </span>
         )}
       </div>
+      {hasPersonalScore && (
+        <div className="match-feedback" aria-label="Rate this personal match assessment">
+          <span className="feed-discovery">Was this assessment accurate?</span>
+          <form action={recordOpportunityFeedback}>
+            <input type="hidden" name="job_id" value={card.job_id} />
+            <input type="hidden" name="return_to" value={returnTo} />
+            <button className="button button-small button-ghost" type="submit" name="feedback" value="accurate">
+              Looks right
+            </button>
+            <button className="button button-small button-ghost" type="submit" name="feedback" value="inaccurate">
+              Not quite
+            </button>
+          </form>
+        </div>
+      )}
+
       <div className="feed-card-actions">
         <Link href={`/jobs/${card.job_id}`} className="button button-small button-dark">
           View opportunity
@@ -297,6 +314,7 @@ export default async function Opportunities({
     category?: string;
     page?: string;
     error?: string;
+    feedback?: string;
     role?: string;
     max_fit?: string;
     requirement_category?: string;
@@ -492,6 +510,7 @@ export default async function Opportunities({
   const pageCards = cards.map((card) => ({ card }));
   const morePages = totalCount > page * size;
   const currentHrefOptions = { q, sort, category, ...filters };
+  const returnTo = feedHref({ ...currentHrefOptions, category, page });
 
 
 
@@ -572,6 +591,7 @@ export default async function Opportunities({
       </form>
 
       {typeof p.error === 'string' && <div className="alert error">{p.error}</div>}
+      {p.feedback === 'recorded' && <div className="alert">Thanks — your feedback was recorded.</div>}
 
       <nav className="feed-categories" aria-label="Opportunity categories">
         {categoryCounts.map(([key, count]) => (
@@ -597,7 +617,7 @@ export default async function Opportunities({
       </div>
 
       {pageCards.length ? (
-        <div className="feed-grid">{pageCards.map(({ card }) => <FeedCardView key={card.job_id} card={card} />)}</div>
+        <div className="feed-grid">{pageCards.map(({ card }) => <FeedCardView key={card.job_id} card={card} returnTo={returnTo} />)}</div>
       ) : (
         <div className="empty-state">
           <h3>No opportunities match these filters.</h3>

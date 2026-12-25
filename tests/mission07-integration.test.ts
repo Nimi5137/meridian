@@ -18,6 +18,9 @@ const m = vi.hoisted(() => ({
   saveJob: vi.fn(),
   ensureCentralJobIntelligence: vi.fn(),
   toEligibilityRequirements: vi.fn(),
+  readCentralJobIntelligence: vi.fn(),
+  parsePersistedEligibility: vi.fn(),
+  logInfo: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -42,6 +45,7 @@ vi.mock('server-only', () => ({}));
 vi.mock('@/lib/jobs/requirements', () => ({ ensureJobRequirements: vi.fn().mockResolvedValue([]) }));
 vi.mock('@/lib/jobs/central-job-intelligence', () => ({
   ensureCentralJobIntelligence: m.ensureCentralJobIntelligence,
+  readCentralJobIntelligence: m.readCentralJobIntelligence,
   toEligibilityRequirements: m.toEligibilityRequirements,
 }));
 vi.mock('@/lib/supabase/admin', () => ({
@@ -51,7 +55,8 @@ vi.mock('@/lib/notifications/notifier', () => ({
   notifyUser: vi.fn().mockResolvedValue({ inApp: true, email: false }),
   notificationTemplates: { matchAlert: () => ({ type: 'match_alert', title: 'Match', message: 'Match found' }) },
 }));
-vi.mock('@/lib/logging', () => ({ log: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
+vi.mock('@/lib/logging', () => ({ log: { warn: vi.fn(), info: m.logInfo, error: vi.fn(), debug: vi.fn() } }));
+vi.mock('@/lib/jobs/persisted-eligibility', () => ({ parsePersistedEligibility: m.parsePersistedEligibility }));
 vi.mock('@/app/actions', () => ({ saveJob: m.saveJob }));
 vi.mock('@/components/Shell', () => ({
   Shell: ({
@@ -66,7 +71,7 @@ vi.mock('@/components/Shell', () => ({
     createElement('div', { 'data-active': active, 'data-email': email }, children),
 }));
 
-import { analyzeMatch } from '../src/app/jobs/match-actions';
+import { analyzeMatch, recordOpportunityFeedback } from '../src/app/jobs/match-actions';
 import {
   buildCandidateEvidence,
   extractRequirements,
@@ -603,6 +608,14 @@ describe('Mission007 analyzeMatch action', () => {
       contentHash: 'central-content-hash',
     });
     m.toEligibilityRequirements.mockReturnValue(CENTRAL_REQUIREMENTS);
+    m.logInfo.mockResolvedValue(undefined);
+    m.parsePersistedEligibility.mockReturnValue({
+      eligibility: 'QUALIFIED',
+      fitScore: 91,
+      confidenceScore: 94,
+      requirements: [{ text: 'AWS experience', state: 'SATISFIED' }],
+    });
+    m.readCentralJobIntelligence.mockResolvedValue(new Map([[JOB_ID, CENTRAL_JOB_INTELLIGENCE]]));
   });
 
   it('invokes the deterministic engine and stores a matchResultSchema row', async () => {
@@ -739,6 +752,137 @@ describe('Mission007 analyzeMatch action', () => {
     expect(m.revalidate).not.toHaveBeenCalled();
   });
 });
+
+
+  it('records feedback only for the authenticated user\'s current assessment and logs no job identifiers', async () => {
+    const description = 'AWS experience is required.';
+    const currentProfile = profileRow();
+    const currentJob = {
+      id: JOB_ID,
+      description,
+      active: true,
+      last_verified_at: '2026-12-22T09:00:00Z',
+      listing_snapshot_hash: 'job-snapshot-current',
+    };
+    const savedEligibility = { scoringMethod: 'central_ai_personal_v1', fitScore: 91 };
+    tables['job_matches'] = {
+      data: {
+        eligibility: savedEligibility,
+        eligibility_origin: 'server',
+        profile_updated_at: currentProfile.updated_at,
+        job_verified_at: currentJob.last_verified_at,
+        job_snapshot_hash: currentJob.listing_snapshot_hash,
+      },
+      error: null,
+    };
+    tables['profiles'] = { data: { updated_at: currentProfile.updated_at }, error: null };
+    tables['jobs'] = { data: currentJob, error: null };
+
+    const form = new FormData();
+    form.set('job_id', JOB_ID);
+    form.set('feedback', 'accurate');
+    form.set('return_to', '/opportunities?category=best&q=engineer&page=2');
+
+    await expect(recordOpportunityFeedback(form)).rejects.toThrow(
+      '/opportunities?q=engineer&category=best&page=2&feedback=recorded',
+    );
+    expect(eqCalls).toContainEqual({ table: 'job_matches', column: 'user_id', value: USER_ID });
+    expect(eqCalls).toContainEqual({ table: 'job_matches', column: 'job_id', value: JOB_ID });
+    expect(m.parsePersistedEligibility).toHaveBeenCalledWith(
+      savedEligibility,
+      contentHash(description),
+    );
+    expect(m.readCentralJobIntelligence).toHaveBeenCalledTimes(1);
+    expect(m.logInfo).toHaveBeenCalledWith(
+      expect.anything(),
+      'activation.matching',
+      'personal_match_feedback',
+      {
+        feedback: 'accurate',
+        eligibility: 'QUALIFIED',
+        fit_score: 91,
+        evidence_confidence: 94,
+        requirement_count: 1,
+      },
+    );
+    const details = JSON.stringify(m.logInfo.mock.calls[0]?.[3] ?? {});
+    expect(details).not.toContain(JOB_ID);
+    expect(details).not.toContain('AWS experience');
+  });
+
+  it('rejects feedback for an assessment made against an older profile version', async () => {
+    tables['job_matches'] = {
+      data: {
+        eligibility: { scoringMethod: 'central_ai_personal_v1' },
+        eligibility_origin: 'server',
+        profile_updated_at: '2026-12-20T00:00:00Z',
+        job_verified_at: '2026-12-22T09:00:00Z',
+        job_snapshot_hash: 'job-snapshot-current',
+      },
+      error: null,
+    };
+    tables['profiles'] = { data: { updated_at: '2026-12-22T10:00:00Z' }, error: null };
+    tables['jobs'] = {
+      data: {
+        id: JOB_ID, description: 'AWS experience is required.', active: true,
+        last_verified_at: '2026-12-22T09:00:00Z', listing_snapshot_hash: 'job-snapshot-current',
+      },
+      error: null,
+    };
+    const form = new FormData();
+    form.set('job_id', JOB_ID);
+    form.set('feedback', 'inaccurate');
+
+    await expect(recordOpportunityFeedback(form)).rejects.toThrow(
+      '/opportunities?error=This+assessment+is+out+of+date',
+    );
+    expect(m.parsePersistedEligibility).not.toHaveBeenCalled();
+    expect(m.logInfo).not.toHaveBeenCalled();
+  });
+
+  it('does not accept an externally supplied return URL', async () => {
+    const profile = profileRow();
+    tables['job_matches'] = {
+      data: {
+        eligibility: { scoringMethod: 'central_ai_personal_v1' },
+        eligibility_origin: 'server',
+        profile_updated_at: profile.updated_at,
+        job_verified_at: '2026-12-22T09:00:00Z',
+        job_snapshot_hash: 'job-snapshot-current',
+      },
+      error: null,
+    };
+    tables['profiles'] = { data: { updated_at: profile.updated_at }, error: null };
+    tables['jobs'] = {
+      data: {
+        id: JOB_ID, description: 'AWS experience is required.', active: true,
+        last_verified_at: '2026-12-22T09:00:00Z', listing_snapshot_hash: 'job-snapshot-current',
+      },
+      error: null,
+    };
+    const form = new FormData();
+    form.set('job_id', JOB_ID);
+    form.set('feedback', 'inaccurate');
+    form.set('return_to', 'https://evil.example/collect');
+
+    await expect(recordOpportunityFeedback(form)).rejects.toThrow('/opportunities?feedback=recorded');
+  });
+
+  it('rejects malformed or unauthenticated feedback before database access', async () => {
+    const invalid = new FormData();
+    invalid.set('job_id', 'not-a-uuid');
+    invalid.set('feedback', 'accurate');
+    await expect(recordOpportunityFeedback(invalid)).rejects.toThrow('/opportunities?error=Invalid+match+feedback');
+    expect(m.from).not.toHaveBeenCalled();
+
+    vi.clearAllMocks();
+    m.requireUser.mockRejectedValue(new Error('UNAUTHENTICATED'));
+    const form = new FormData();
+    form.set('job_id', JOB_ID);
+    form.set('feedback', 'accurate');
+    await expect(recordOpportunityFeedback(form)).rejects.toThrow('UNAUTHENTICATED');
+    expect(m.from).not.toHaveBeenCalled();
+  });
 
 // ===========================================================================
 // 8. UI rendering — per-requirement status badges and labels.

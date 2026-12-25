@@ -11,6 +11,7 @@ Meridian records a small set of account-scoped activation events through the exi
 | `activation.cv` | `profile_extraction_ready` | A structured extraction proposal was saved for user review | Suggested-field count, career-entry count, rejected-evidence counts |
 | `activation.profile` | `profile_import_reviewed` | The user successfully applied selected profile suggestions | Selected-field and career-entry counts |
 | `activation.matching` | `personal_match_saved` | A personal eligibility assessment was persisted | Verdict, fit score, evidence confidence, requirement count |
+| `activation.matching` | `personal_match_feedback` | The user rated a current personal assessment | Feedback category, eligibility verdict, fit score, evidence confidence, requirement count |
 | `activation.application` | `application_saved` | A new opportunity was saved to the application workspace | Source category |
 | `activation.application` | `application_status_changed` | A valid application status transition was persisted | New status |
 | `activation.application` | `application_document_generated` | An AI-generated document version was saved | Document kind and character count |
