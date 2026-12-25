@@ -213,8 +213,8 @@ describe('JobStream ingestion worker', () => {
         webpage_url: 'https://example.com/jobs/snapshot-valid-before',
       }),
       JSON.stringify({
-        id: 'snapshot-invalid',
-        headline: '',
+        id: 'x'.repeat(4096),
+        headline: 'This listing has an overlong source identifier',
         employer: { name: 'Example AB' },
         description: { text: 'This listing has no valid title.' },
         webpage_url: 'https://example.com/jobs/snapshot-invalid',
@@ -247,7 +247,7 @@ describe('JobStream ingestion worker', () => {
     ]);
     expect(mock.deadLetters).toHaveLength(1);
     expect(mock.deadLetters[0].p_payload).toMatchObject({
-      source_job_id: 'all:snapshot-invalid',
+      source_job_id: `all:${'x'.repeat(4096)}`,
     });
     expect(mock.streamState).toMatchObject({
       status: 'error',
