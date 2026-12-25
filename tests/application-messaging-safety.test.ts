@@ -7,6 +7,7 @@ const migration=readFileSync(
 );
 const emailActions=readFileSync('src/app/applications/[id]/email-actions.ts','utf8');
 const refreshAction=emailActions.slice(emailActions.indexOf('export async function refreshApplicationEmailThread'));
+const emailSync=readFileSync('src/lib/integrations/application-email-sync.ts','utf8');
 
 describe('application messaging database security',()=>{
   it('keeps the SECURITY DEFINER implementation in the private schema',()=>{
@@ -74,5 +75,15 @@ describe('application conversation refresh safety',()=>{
     expect(refreshAction).toContain("status:'received'");
     expect(refreshAction).toContain("received_at:date");
     expect(refreshAction).not.toContain("status:direction==='inbound'?'received':'sent'");
+  });
+
+  it('recovers a missing Gmail thread ID only from the saved outbound message for that application thread',()=>{
+    expect(refreshAction).toContain('gmailMessageThreadId(token,lastSent.data.provider_message_id)');
+    expect(refreshAction).toContain(".eq('thread_id',thread.id).eq('user_id',user.id)");
+    expect(refreshAction).toContain(".eq('provider','gmail').eq('direction','outbound')");
+    expect(emailSync).toContain('gmailMessageThreadId(token,sent.data.provider_message_id)');
+    expect(emailSync).toContain(".eq('thread_id',thread.id).eq('user_id',thread.user_id)");
+    expect(emailSync).toContain(".eq('provider','gmail').eq('direction','outbound')");
+    expect(emailSync).not.toContain('gmailSearch');
   });
 });
