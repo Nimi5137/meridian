@@ -18,7 +18,7 @@ function makeDb(preferences: NotificationPreferences | null) {
     maybeSingle,
     upsert,
   };
-  const rpc = vi.fn().mockResolvedValue({ data: 'notification-id', error: null });
+  const rpc = vi.fn().mockResolvedValue({ data: [{ notification_id: 'notification-id', email_queued: false }], error: null });
   const db = {
     from: vi.fn(() => query),
     rpc,
@@ -34,6 +34,7 @@ describe('preference-aware idempotent notifications', () => {
       security_alerts: true,
       application_updates: true,
     });
+    mock.rpc.mockResolvedValue({data:[{notification_id:null,email_queued:false}],error:null});
     const result = await notifyUser(mock.db, {
       userId: '11111111-1111-4111-8111-111111111111',
       ...notificationTemplates.matchAlert('Engineer', 'Example Co'),
@@ -41,7 +42,7 @@ describe('preference-aware idempotent notifications', () => {
       respectPreferenceForInApp: true,
     });
     expect(result).toEqual({ inApp: false, email: false });
-    expect(mock.rpc).not.toHaveBeenCalled();
+    expect(mock.rpc).toHaveBeenCalledWith('notify_user_with_email_outbox', expect.objectContaining({p_respect_preference_for_in_app: true,p_dedup_key:'proactive-match:job:profile:snapshot'}));
   });
 
   it('passes the deduplication key to the notification RPC for opted-in users', async () => {
@@ -58,8 +59,9 @@ describe('preference-aware idempotent notifications', () => {
       respectPreferenceForInApp: true,
     });
     expect(result.inApp).toBe(true);
-    expect(mock.rpc).toHaveBeenCalledWith('notify_user', expect.objectContaining({
+    expect(mock.rpc).toHaveBeenCalledWith('notify_user_with_email_outbox', expect.objectContaining({
       p_dedup_key: 'proactive-match:job:profile:snapshot',
+      p_respect_preference_for_in_app: true,
     }));
   });
 

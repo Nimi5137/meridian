@@ -127,6 +127,7 @@ describe('document version approval validates claims', () => {
     // First from() call (select existing) returns existing; second (insert) returns inserted.
     const results = [{ data: existing, error: null }, { data: inserted, error: null }];
     let call = 0;
+    let insertedPayload: Record<string, unknown> | undefined;
     const from = vi.fn(() => {
       const r = results[call];
       call += 1;
@@ -138,7 +139,10 @@ describe('document version approval validates claims', () => {
       };
       const root = {
         select: vi.fn(() => tail),
-        insert: vi.fn(() => ({ select: vi.fn(() => ({ single: vi.fn().mockResolvedValue(r) })) })),
+        insert: vi.fn((payload: Record<string, unknown>) => {
+          insertedPayload = payload;
+          return { select: vi.fn(() => ({ single: vi.fn().mockResolvedValue(r) })) };
+        }),
       };
       return root;
     });
@@ -147,6 +151,7 @@ describe('document version approval validates claims', () => {
       userId: UID, applicationId: 'app-1', kind: 'cv', content: 'cv content', claims, provider: 'groq', model: 'm',
     });
     expect(result).toEqual({ documentId: 'doc-new', version: 3 });
+    expect(insertedPayload).not.toHaveProperty('usage_id');
   });
 });
 
@@ -179,7 +184,7 @@ describe('AI quota status', () => {
 
 describe('notifications', () => {
   it('notifies in-app via RPC and skips email without a provider', async () => {
-    const db = dbWithRpc({ notify_user: vi.fn().mockResolvedValue({ data: 'n1', error: null }) });
+    const db = dbWithRpc({ notify_user_with_email_outbox: vi.fn().mockResolvedValue({ data: [{ notification_id: 'n1', email_queued: false }], error: null }) });
     const result = await notifyUser(db, { userId: UID, type: 'match_alert', title: 'Match', message: 'Found a match' });
     expect(result.inApp).toBe(true);
     expect(result.email).toBe(false);

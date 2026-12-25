@@ -12,7 +12,7 @@ import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import { runMission12Ingestion } from '../src/lib/jobs/worker';
+import { runMission12Ingestion, resolveTaskSourceJobId } from '../src/lib/jobs/worker';
 import {
   InMemoryRecordStore,
   processListing,
@@ -158,6 +158,31 @@ const validPayload = {
   evidence: { skills: 'Python and AWS mentioned' },
 };
 
+describe('cross-board source identity', () => {
+  it('never falls back to a canonical identifier from another source or board', () => {
+    const record = flatJobToRecord({
+      source: 'jobtech_stream',
+      source_id: 'recent24h:31591820',
+      title: 'Starta din säljkarriär hos oss idag!',
+      company: 'Example Employer',
+      listing_url: 'https://arbetsformedlingen.se/platsbanken/annonser/31591820',
+    });
+
+    expect(resolveTaskSourceJobId(record, 'jobtech', 'all')).toBe('');
+    expect(resolveTaskSourceJobId(record, 'jobtech_stream', 'recent24h')).toBe('recent24h:31591820');
+
+    record.provenance = [{
+      source_id: 'jobtech',
+      source_job_id: 'all:31591828',
+      canonical_url: 'https://arbetsformedlingen.se/platsbanken/annonser/31591820',
+      original_url: 'https://arbetsformedlingen.se/platsbanken/annonser/31591828',
+      first_seen_at: NOW,
+      last_seen_at: NOW,
+    }];
+    expect(resolveTaskSourceJobId(record, 'jobtech', 'all')).toBe('all:31591828');
+  });
+});
+
 describe('runMission12Ingestion (durable worker)', () => {
   it('processes a task end-to-end: claim → fetch → pipeline → enrich → commit → complete', async () => {
     const store = new InMemoryRecordStore();
@@ -198,6 +223,54 @@ describe('runMission12Ingestion (durable worker)', () => {
     expect(jobs[0].company).toBe('Example Co');
     expect(jobs[0].listing_url).toBe('https://example.com/job/1');
     expect(jobs[0].active).toBe(true);
+  });
+
+  it('quarantines a missing-URL record and commits the valid records from the same ingestion task', async () => {
+    const store = new InMemoryRecordStore();
+    const fetchListings = vi.fn(async () => [
+      { ...rawListing('missing-url', 'Role without a listing link'), url: '' },
+      rawListing('valid-url', 'Valid Engineer'),
+    ]);
+    const task = {
+      task_id: 'abababab-abab-4bab-8bab-abababababab',
+      token: 'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd',
+      source: 'greenhouse', board: 'example', company: 'Example Co',
+    };
+    const committed: Record<string, unknown>[][] = [];
+    const deadLetters: Record<string, unknown>[] = [];
+    const events: Record<string, unknown>[] = [];
+    const db = mockDb({
+      enqueue_due_boards: async () => [],
+      claim_ingestion_task: claimOnce(task),
+      commit_ingestion_batch: async (args: unknown) => {
+        const jobs = (args as Record<string, unknown>).p_jobs as Record<string, unknown>[];
+        committed.push(jobs);
+        return jobs.length;
+      },
+      record_ingestion_dead_letter: async (args: unknown) => {
+        deadLetters.push(args as Record<string, unknown>);
+        return 'dead-letter-id';
+      },
+      record_source_ingestion_event: async (args: unknown) => {
+        events.push(args as Record<string, unknown>);
+        return 'event-id';
+      },
+      finish_ingestion_task: async () => true,
+    });
+    const result = await runMission12Ingestion(db, { store, fetchListings, now: () => NOW });
+    expect(result.failed).toBe(0);
+    expect(result.imported).toBe(1);
+    expect(result.rejected).toBe(1);
+    expect(committed.flat()).toHaveLength(1);
+    expect(committed.flat()[0].source_id).toBe('example:valid-url');
+    expect(deadLetters).toHaveLength(1);
+    expect(deadLetters[0].p_reason).toBe('Listing is missing a valid HTTPS URL');
+    expect(deadLetters[0].p_payload).toMatchObject({
+      source_job_id: 'example:missing-url',
+      title: 'Role without a listing link',
+    });
+    expect(events[0].p_event).toBe('crawl_partial');
+    expect(events[0].p_rejected).toBe(1);
   });
 
   it('records a source failure and marks the task failed (recovery path)', async () => {

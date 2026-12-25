@@ -138,4 +138,36 @@ describe('ingestion dead-letter queue', () => {
     expect(result.rejected).toBe(1);
     expect(result.processed).toBe(1);
   });
+  it('reports a null DLQ RPC result instead of treating it as persisted', async () => {
+    const store = new InMemoryRecordStore();
+    const fetchListings = vi.fn(async () => [invalidListing()]);
+    const task = {
+      task_id: '55555555-5555-4555-8555-555555555203',
+      token: '66666666-6666-4666-8666-666666666203',
+      source: 'greenhouse',
+      board: 'example',
+      company: 'Example Co',
+    };
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const db = mockDb({
+      enqueue_due_boards: async () => [],
+      claim_ingestion_task: claimOnce(task),
+      commit_ingestion_batch: async (args: unknown) => {
+        const jobs = (args as Record<string, unknown>).p_jobs as Record<string, unknown>[];
+        return jobs.length;
+      },
+      finish_ingestion_task: async () => true,
+      record_ingestion_dead_letter: async () => null,
+    });
+
+    try {
+      const result = await runMission12Ingestion(db, { store, fetchListings, now: () => NOW });
+      expect(result.failed).toBe(0);
+      expect(result.rejected).toBe(1);
+      expect(errorSpy).toHaveBeenCalledWith('Dead-letter entry could not be recorded; rejection lost');
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
 });

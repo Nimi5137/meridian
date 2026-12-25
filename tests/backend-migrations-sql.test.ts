@@ -71,7 +71,7 @@ create table public.applications (
 );
 create table public.application_documents (
   id uuid primary key, user_id uuid, application_id uuid, kind text,
-  content text, provider text, model text, usage_id text,
+  content text, provider text, model text,
   created_at timestamptz, updated_at timestamptz
 );
 create table public.ai_usage_observations (
@@ -103,6 +103,7 @@ const MIGRATIONS = [
   'supabase/migrations/20261212132850_expand_job_source_identifiers.sql',
   'supabase/migrations/20261212133755_persist_job_source_metadata.sql',
   'supabase/migrations/20261214180000_meridian_integrity_hardening.sql',
+  'supabase/migrations/20261225133604_fix_ingestion_dead_letter_service_role.sql',
 ];
 
 /** Split a SQL script into top-level statements (respecting $$ and quotes). */
@@ -325,6 +326,24 @@ describe('backend-sprint migration DDL executes cleanly', () => {
     expect(src).toMatch(/revoke all on function public\.record_ingestion_dead_letter/);
     expect(src).toMatch(/grant execute on function public\.record_ingestion_dead_letter/);
     expect(src).toMatch(/grant select on public\.ingestion_dead_letters to authenticated/);
+  });
+
+  it('ingestion DLQ RPC authenticates the backend service role without requiring a user id', () => {
+    const src = readFileSync(
+      'supabase/migrations/20261225133604_fix_ingestion_dead_letter_service_role.sql',
+      'utf8',
+    );
+    const fnStart = src.indexOf('function public.record_ingestion_dead_letter');
+    const fnEnd = src.indexOf('end ' + '$' + ';', fnStart);
+    const fnBody = src.slice(fnStart, fnEnd);
+    expect(fnBody).toMatch(/auth\.role\(\) is distinct from 'service_role'/i);
+    expect(fnBody).not.toMatch(/auth\.uid\s*\(/i);
+    expect(src).toContain(
+      'revoke all on function public.record_ingestion_dead_letter(uuid, text, text, text, text, jsonb) from public, anon, authenticated;',
+    );
+    expect(src).toContain(
+      'grant execute on function public.record_ingestion_dead_letter(uuid, text, text, text, text, jsonb) to service_role;',
+    );
   });
 
   it('career agent conversations are user-scoped and gated (Priority 5)', () => {

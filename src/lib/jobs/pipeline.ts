@@ -15,7 +15,7 @@
  */
 
 import type { NormalizedListing } from './normalize';
-import { normalizeListing, type RawListing, type NormalizeMeta } from './normalize';
+import { normalizeListing, validateNormalizedListingForIngestion, type RawListing, type NormalizeMeta } from './normalize';
 import {
   findDuplicate,
   mergeProvenance,
@@ -544,9 +544,13 @@ export async function processBatch(
     // Pass 1: normalize + dedupe + lifecycle, persist records.
     const storedRecords: JobRecord[] = [];
     for (const raw of chunk) {
+      let normalized: NormalizedListing | null = null;
       try {
-        const listing = normalizeListing(raw, ctx.meta);
-        const outcome = await processListing(listing, store, ctx);
+        normalized = normalizeListing(raw, ctx.meta);
+        const validationError = validateNormalizedListingForIngestion(normalized, ctx.meta);
+        if (validationError) throw new Error(validationError);
+
+        const outcome = await processListing(normalized, store, ctx);
         outcomes.push(outcome);
         if (outcome.action === 'created') created += 1;
         else if (outcome.action === 'updated') updated += 1;
@@ -554,18 +558,39 @@ export async function processBatch(
         if (outcome.record) storedRecords.push(outcome.record);
       } catch (error) {
         rejected += 1;
+        const rawRecord = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {};
         outcomes.push({
           action: 'rejected',
           record: null,
           reason: error instanceof Error ? error.message : 'Invalid listing',
-          sourceJobId: typeof raw.source_job_id === 'string' ? raw.source_job_id : undefined,
-          canonicalUrl: typeof raw.canonical_url === 'string' ? raw.canonical_url : undefined,
+          // Never trust a raw source_job_id on an invalid listing: it may be
+          // a stale identifier copied from another source board. Reconstruct
+          // the safe identifier only from the same raw ID fields used by
+          // normalizeListing, scoped to this task's board.
+          sourceJobId: normalized?.source_job_id ?? (() => {
+            const rawId = rawRecord.id ?? rawRecord.jobId ?? rawRecord.job_id ??
+              rawRecord.postingId ?? rawRecord.source_id;
+            const safeId = typeof rawId === 'string'
+              ? rawId.trim()
+              : typeof rawId === 'number' && Number.isSafeInteger(rawId) && rawId >= 0
+                ? String(rawId)
+                : '';
+            const board = ctx.meta.board.trim();
+            return safeId && safeId.length + board.length + 1 <= 4096
+              ? `${board}:${safeId}`
+              : undefined;
+          })(),
+          canonicalUrl:
+            normalized?.canonical_url ||
+            normalized?.original_url ||
+            (typeof rawRecord.canonical_url === 'string' ? rawRecord.canonical_url : undefined),
           title:
-            typeof raw.title_original === 'string'
-              ? raw.title_original
-              : typeof raw.title === 'string'
-                ? raw.title
-                : undefined,
+            normalized?.title_original ??
+            (typeof rawRecord.title_original === 'string'
+              ? rawRecord.title_original
+              : typeof rawRecord.title === 'string'
+                ? rawRecord.title
+                : undefined),
         });
       }
     }

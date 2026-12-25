@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { z } from 'zod';
 
 vi.mock('server-only', () => ({}));
 
@@ -7,6 +8,7 @@ import {
   providerChain,
   estimateCostUsd,
   generateWithFailover,
+  generateStructuredWithFailover,
 } from '../src/lib/ai/failover';
 
 // Mock the usage module so trackedAdapter returns a controllable adapter.
@@ -18,6 +20,7 @@ vi.mock('../src/lib/ai/usage', () => ({
 const generateMock = vi.fn();
 vi.mock('../src/lib/ai/service', () => {
   return {
+    toStructuredJsonSchema: vi.fn(() => ({ type: 'object' })),
     HttpAdapter: class {
       capabilities = { text: true, structured: true, streaming: false, tools: false, vision: false, embeddings: false };
       constructor(public config: { provider: string; model: string; key: string }) {}
@@ -141,6 +144,43 @@ describe('AI provider chain resolution', () => {
 
   it('throws via generateWithFailover when no provider is configured', async () => {
     await expect(generateWithFailover(dbWith(), 'user-1', 'matching', { system: 's', prompt: 'p' })).rejects.toThrow('No AI provider is configured');
+  });
+});
+
+describe('structured AI validation diagnostics', () => {
+  it('records schema paths and issue codes without including generated candidate text', async () => {
+    generateMock.mockReset().mockResolvedValue({
+      text: JSON.stringify({ paragraphs: [], privateText: 'never expose this content' }),
+      provider: 'anthropic',
+      model: 'claude-sonnet-4',
+      inputTokens: 10,
+      outputTokens: 20,
+    });
+    process.env.AI_DEFAULT_PROVIDER = 'anthropic';
+    process.env.AI_DEFAULT_MODEL = 'claude-sonnet-4';
+    process.env.AI_HIGH_TIER = 'anthropic';
+    process.env.ANTHROPIC_API_KEY = anthropicKey;
+    process.env.ANTHROPIC_MODEL = 'claude-sonnet-4';
+    delete process.env.AI_MID_TIER;
+    delete process.env.AI_BUDGET_TIER;
+    delete process.env.OPENAI_API_KEY;
+    delete process.env.GROQ_API_KEY;
+    trackedAdapterMock.mockImplementation(async (_userId: unknown, _task: unknown, config: unknown) => ({
+      capabilities: { text: true, structured: true, streaming: false, tools: false, vision: false, embeddings: false },
+      generate: async () => generateMock(config),
+    }));
+    const schema = z.object({ paragraphs: z.array(z.string()).min(3) });
+    let message = '';
+    try {
+      await generateStructuredWithFailover(
+        dbWith(), 'user-1', 'cover_letter', { system: 's', prompt: 'p' }, schema,
+        { attemptsPerProvider: 1, maxProviders: 1 },
+      );
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error);
+    }
+    expect(message).toContain('paragraphs:too_small');
+    expect(message).not.toContain('never expose this content');
   });
 });
 

@@ -33,6 +33,7 @@ export const documentClaimsSchema = z.object({
     level: z.string().min(1).max(20),
   })).max(20).default([]),
   licenses: z.array(z.string().min(1).max(120)).max(50).default([]),
+  certifications: z.array(z.string().min(1).max(160)).max(50).default([]),
   authorizations: z.array(z.string().min(2).max(60)).max(50).default([]),
   /** Explicit statements the candidate personally attested in a manual edit. */
   user_attested_claims: z.array(z.string().trim().min(12).max(800)).max(100).default([]),
@@ -48,6 +49,7 @@ export const EMPTY_CLAIMS: DocumentClaims = {
   education: [],
   languages: [],
   licenses: [],
+  certifications: [],
   authorizations: [],
   user_attested_claims: [],
 };
@@ -89,6 +91,7 @@ export function validateUserAttestedClaims(content: string, claims: DocumentClai
 export interface ProfileEvidence {
   skills: string[];
   licenses: string[];
+  certifications?: string[];
   languages: Array<{ code: string; level: string }>;
   workAuthorizations: string[];
   experience?: Array<{ title: string; company?: string; years?: number }>;
@@ -123,6 +126,10 @@ export function validateClaimsAgainstEvidence(claims: DocumentClaims, evidence: 
   const licenseSet = new Set((evidence.licenses ?? []).map(norm));
   for (const license of claims.licenses) {
     if (!licenseSet.has(norm(license))) violations.push(`License not in profile evidence: ${license}`);
+  }
+  const certificationSet = new Set((evidence.certifications ?? []).map(norm));
+  for (const certification of claims.certifications ?? []) {
+    if (!certificationSet.has(norm(certification))) violations.push(`Certification not in profile evidence: ${certification}`);
   }
 
   const languageLevels = new Map((evidence.languages ?? [])
@@ -210,11 +217,12 @@ export function careerEntryDurationYears(
  */
 export async function loadProfileEvidence(db: SupabaseClient, userId: string): Promise<ProfileEvidence> {
   const evidence: ProfileEvidence = {
-    skills: [], licenses: [], languages: [], workAuthorizations: [], experience: [], education: [],
+    skills: [], licenses: [], certifications: [], languages: [], workAuthorizations: [], experience: [], education: [],
   };
-  const [skills, licenses, languages, auths, entries, fieldSources] = await Promise.all([
+  const [skills, licenses, certifications, languages, auths, entries, fieldSources] = await Promise.all([
     db.from('profile_skills').select('skill').eq('user_id', userId),
     db.from('profile_licenses').select('name').eq('user_id', userId),
+    db.from('profile_certifications').select('name').eq('user_id', userId),
     db.from('profile_languages').select('language,cefr_level').eq('user_id', userId),
     db.from('profile_work_authorizations').select('country_code').eq('user_id', userId),
     db.from('career_entries').select('kind,title,organization,start_date,end_date,review_state,verification_level').eq('user_id', userId).limit(200),
@@ -232,6 +240,9 @@ export async function loadProfileEvidence(db: SupabaseClient, userId: string): P
   }
   if (!fieldSources.error && confirmed('licenses') && !licenses.error && Array.isArray(licenses.data)) {
     evidence.licenses = licenses.data.map((r: { name?: string }) => r.name ?? '');
+  }
+  if (!fieldSources.error && confirmed('certifications') && !certifications.error && Array.isArray(certifications.data)) {
+    evidence.certifications = certifications.data.map((r: { name?: string }) => r.name ?? '');
   }
   if (!fieldSources.error && confirmed('languages') && !languages.error && Array.isArray(languages.data)) {
     evidence.languages = languages.data.map((r: { language?: string; cefr_level?: string }) => ({
@@ -280,7 +291,6 @@ export async function createDocumentVersion(
     claims: DocumentClaims;
     provider: string;
     model: string;
-    usageId?: string;
   },
 ): Promise<{ documentId: string; version: number }> {
   const claims = parseDocumentClaims(input.claims);
@@ -304,7 +314,6 @@ export async function createDocumentVersion(
       content,
       provider: input.provider,
       model: input.model,
-      usage_id: input.usageId ?? null,
       version_number: nextVersion,
       claims_json: claims,
       approved_flag: false,

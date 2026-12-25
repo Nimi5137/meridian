@@ -67,6 +67,9 @@ const LOCAL_ONLY = [
   '20261212132850_expand_job_source_identifiers.sql',
   '20261212133755_persist_job_source_metadata.sql',
   '20261214180000_meridian_integrity_hardening.sql',
+  '20261225105637_fix_log_event_jsonb_path.sql',
+  '20261225191802_merge_active_duplicate_canonical_jobs.sql',
+  '20261225144613_prepare_jobtech_stream_snapshot_state.sql',
 ];
 
 function readMigration(name: string): string {
@@ -279,6 +282,77 @@ describe('final four local-only migrations security verification', () => {
     expect(src, 'notify_user must not be granted to anon').not.toMatch(
       /grant execute on function public\.notify_user\(uuid, text, text, text, text\) to anon/i,
     );
+  });
+});
+
+
+describe('JobTech JobStream bootstrap migration', () => {
+  it('creates service-role-only durable snapshot state and a bounded lease renewal RPC', () => {
+    const src = readMigration('20261225144613_prepare_jobtech_stream_snapshot_state.sql');
+    expect(src).toMatch(/create table if not exists public\.jobtech_stream_sync_state/i);
+    expect(src).toMatch(/enable row level security/i);
+    expect(src).toMatch(/revoke all on table public\.jobtech_stream_sync_state from public, anon, authenticated/i);
+    expect(src).toMatch(/grant select, insert, update, delete on table public\.jobtech_stream_sync_state to service_role/i);
+    expect(src).toMatch(/create or replace function public\.renew_ingestion_task_lease/i);
+    expect(src).toMatch(/lease_until > clock_timestamp\(\)/i);
+    expect(src).toMatch(/grant execute on function public\.renew_ingestion_task_lease\(uuid, uuid, integer\) to service_role/i);
+  });
+
+  it('keeps the future full snapshot board disabled until its worker handler is deployed', () => {
+    const src = readMigration('20261225144613_prepare_jobtech_stream_snapshot_state.sql');
+    expect(src).toMatch(/'jobtech_stream',[\s\S]*?'all',[\s\S]*?false/);
+    expect(src).toMatch(/where source = 'jobtech_stream'[\s\S]*?and board = 'recent24h'/i);
+  });
+});
+
+
+describe('canonical job provenance reconciliation migration', () => {
+  it('merges active canonical duplicates while preserving source links and newest enrichments', () => {
+    const src = readMigration('20261225191802_merge_active_duplicate_canonical_jobs.sql');
+    expect(src).toMatch(/partition by canonical_url/i);
+    expect(src).toMatch(/public\.job_source_links/i);
+    expect(src).toMatch(/public\.job_enrichments/i);
+    expect(src).toMatch(/on conflict \(job_id, content_hash\) do update/i);
+    expect(src).toMatch(/where excluded\.enriched_at >= job_enrichments\.enriched_at/i);
+    expect(src).toMatch(/public\.job_requirements/i);
+  });
+
+  it('locks every jobs reference table before auditing or deleting duplicates', () => {
+    const src = readMigration('20261225191802_merge_active_duplicate_canonical_jobs.sql');
+    const lockStart = src.toLowerCase().indexOf('lock table');
+    const mapStart = src.toLowerCase().indexOf('create temp table meridian_active_job_canonical_merge_map');
+    expect(lockStart).toBeGreaterThanOrEqual(0);
+    expect(mapStart).toBeGreaterThan(lockStart);
+    const lockSql = src.slice(lockStart, mapStart);
+    for (const table of [
+      'public.jobs',
+      'public.job_source_links',
+      'public.job_enrichments',
+      'public.job_requirements',
+      'public.applications',
+      'public.job_matches',
+    ]) {
+      expect(lockSql).toContain(table);
+    }
+    expect(lockSql).toMatch(/in share row exclusive mode/i);
+  });
+
+  it('deduplicates equivalent requirements moved onto a canonical job', () => {
+    const src = readMigration('20261225191802_merge_active_duplicate_canonical_jobs.sql');
+    const start = src.indexOf('WITH ranked_requirements AS');
+    const end = src.indexOf('DELETE FROM public.job_requirements requirement', start);
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(end).toBeGreaterThan(start);
+    const dedupeSql = src.slice(start, end);
+    expect(dedupeSql).toMatch(/partition by[\s\S]*?job_id,[\s\S]*?category,[\s\S]*?mandatory,[\s\S]*?min_years/i);
+    expect(dedupeSql).toMatch(/order by[\s\S]*?extraction_confidence desc[\s\S]*?extracted_at desc[\s\S]*?updated_at desc/i);
+    expect(src.slice(end)).toMatch(/ranked\.position > 1/i);
+  });
+
+  it('aborts rather than reassigning user-owned applications or matches', () => {
+    const src = readMigration('20261225191802_merge_active_duplicate_canonical_jobs.sql');
+    expect(src).toMatch(/public\.applications[\s\S]*?raise exception/i);
+    expect(src).toMatch(/public\.job_matches[\s\S]*?raise exception/i);
   });
 });
 
@@ -529,4 +603,20 @@ describe('application code table references', () => {
     const src = readMigration('20261121241000_job_match_eligibility.sql');
     expect(src).toMatch(/add column if not exists\s+eligibility\s+jsonb/i);
   });
+
+  it('fixes log_event JSONB paths and skips sensitive keys without dropping later safe keys', () => {
+    const src = readMigration('20261225105637_fix_log_event_jsonb_path.sql');
+    expect(src).toMatch(/create or replace function public\.log_event\s*\(/);
+    const start = src.indexOf('function public.log_event');
+    const end = src.indexOf('end $$;', start);
+    const fn = src.slice(start, end);
+    expect(fn).toMatch(/if key = any\(sensitive\) then\s*continue;\s*end if;/);
+    expect(fn).toMatch(/jsonb_set\(clean,\s*ARRAY\[key\],\s*p_detail -> key,\s*true\)/);
+    expect(fn).not.toMatch(/jsonb_set\(clean,\s*key,/);
+    expect(src).toMatch(/revoke all on function public\.log_event\(text, text, text, jsonb\) from public/);
+    expect(src).toMatch(/grant execute on function public\.log_event\(text, text, text, jsonb\) to authenticated/);
+    expect(src).toMatch(/grant execute on function public\.log_event\(text, text, text, jsonb\) to service_role/);
+  });
+
+
 });
