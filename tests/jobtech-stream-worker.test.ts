@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { runMission12Ingestion } from '../src/lib/jobs/worker';
+import { resolveJobtechSnapshotTimeoutMs, runMission12Ingestion } from '../src/lib/jobs/worker';
 import {
   buildRegistry,
   type SourceRegistration,
@@ -125,6 +125,22 @@ function makeDb(cursorCreatedAt: string, snapshotCompletedAt: string | null = cu
   });
   return { db: { rpc, from } as never, rpc, from, events, commits, commitBatchSizes, leaseRenewals, stateWrites, get streamState() { return streamState; } };
 }
+
+describe('JobStream snapshot timeout configuration', () => {
+  it('allows a long full-catalogue snapshot by default', () => {
+    expect(resolveJobtechSnapshotTimeoutMs(undefined)).toBe(12 * 60 * 60 * 1000);
+  });
+
+  it('accepts a bounded operator override and caps excessive values', () => {
+    expect(resolveJobtechSnapshotTimeoutMs('7200000')).toBe(2 * 60 * 60 * 1000);
+    expect(resolveJobtechSnapshotTimeoutMs('999999999')).toBe(12 * 60 * 60 * 1000);
+  });
+
+  it('falls back safely for invalid timeout configuration', () => {
+    expect(resolveJobtechSnapshotTimeoutMs('not-a-number')).toBe(12 * 60 * 60 * 1000);
+    expect(resolveJobtechSnapshotTimeoutMs('')).toBe(12 * 60 * 60 * 1000);
+  });
+});
 
 describe('JobStream ingestion worker', () => {
   it('bootstraps the full snapshot in lease-fenced batches before the change stream', async () => {

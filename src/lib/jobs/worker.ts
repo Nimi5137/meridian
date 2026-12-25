@@ -409,6 +409,10 @@ async function recordEvent(
 }
 
 
+export function resolveJobtechSnapshotTimeoutMs(value: string | undefined): number {
+  const maxMs = 12 * 60 * 60 * 1000;
+  return optionalBoundedInteger(value, maxMs, 60_000, maxMs);
+}
 function optionalBoundedInteger(value: string | undefined, fallback: number, min: number, max: number): number {
   if (value === undefined || value.trim() === '') return fallback;
   const parsed = Number(value);
@@ -517,7 +521,7 @@ async function runJobtechSnapshotBootstrap(
     if (apiKey) headers['api-key'] = apiKey;
     const response = await transport(
       JOBTECH_STREAM_BASE_URL + JOBTECH_SNAPSHOT_PATH,
-      { method: 'GET', headers, signal: AbortSignal.timeout(25 * 60 * 1000) },
+      { method: 'GET', headers, signal: AbortSignal.timeout(resolveJobtechSnapshotTimeoutMs(env.JOBTECH_SNAPSHOT_TIMEOUT_MS)) },
     );
 
     const pipelineContext: PipelineContext = {
