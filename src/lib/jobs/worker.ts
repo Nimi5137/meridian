@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { fetchBoard, type Source } from './connectors';
 import { processBatch, processSourceRemovals, CollectingRecordStore, type RecordStore, type PipelineContext, type JobRecord } from './pipeline';
-import { createJobtechStreamWindow } from './jobtech-stream';
+import { createJobtechStreamWindow, JOBTECH_STREAM_BASE_URL, JOBTECH_SNAPSHOT_PATH, streamJobtechSnapshotResponse } from './jobtech-stream';
 import { SourceRegistry, type SourceRegistration } from './source-registry';
 import type { FetchResult } from './sources';
 import type { RawListing } from './normalize';
@@ -177,6 +177,8 @@ export interface Mission12WorkerOptions {
   sourceEnv?: Record<string, string | undefined>;
   /** Replay window overlap for JobStream's event cursor (0–300 seconds). */
   jobtechStreamOverlapSeconds?: number;
+  /** Optional fetch transport for deterministic JobStream snapshot tests. */
+  jobtechSnapshotTransport?: typeof fetch;
 }
 
 export interface Mission12WorkerResult {
