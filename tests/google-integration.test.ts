@@ -53,7 +53,7 @@ describe('Google OAuth and application-scoped mail APIs',()=>{
   expect(mime).toContain('Content-Type: text/plain; charset=UTF-8');
   expect(mime).toContain('Content-Type: text/html; charset=UTF-8');
   expect(mime).toContain(Buffer.from('Thank you for your time.','utf8').toString('base64'));
-  expect(mime.replace(/\r\n/g,'').toContain(Buffer.from(renderApplicationEmailHtml('Thank you for your time.'),'utf8').toString('base64'));
+  expect(mime.replace(/\r\n/g,'')).toContain(Buffer.from(renderApplicationEmailHtml('Thank you for your time.'),'utf8').toString('base64'));
   expect(payload.threadId).toBeUndefined();
   expect(f.mock.calls[0][1]).toMatchObject({method:'POST',redirect:'error'});
  });
