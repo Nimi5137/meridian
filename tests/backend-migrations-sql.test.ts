@@ -103,7 +103,7 @@ const MIGRATIONS = [
   'supabase/migrations/20261212132850_expand_job_source_identifiers.sql',
   'supabase/migrations/20261212133755_persist_job_source_metadata.sql',
   'supabase/migrations/20261214180000_meridian_integrity_hardening.sql',
-  'supabase/migrations/20261225131500_fix_ingestion_dead_letter_service_role.sql',
+  'supabase/migrations/20261225133604_fix_ingestion_dead_letter_service_role.sql',
 ];
 
 /** Split a SQL script into top-level statements (respecting $$ and quotes). */
@@ -330,7 +330,7 @@ describe('backend-sprint migration DDL executes cleanly', () => {
 
   it('ingestion DLQ RPC authenticates the backend service role without requiring a user id', () => {
     const src = readFileSync(
-      'supabase/migrations/20261225131500_fix_ingestion_dead_letter_service_role.sql',
+      'supabase/migrations/20261225133604_fix_ingestion_dead_letter_service_role.sql',
       'utf8',
     );
     const fnStart = src.indexOf('function public.record_ingestion_dead_letter');
