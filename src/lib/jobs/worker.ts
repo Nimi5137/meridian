@@ -3,10 +3,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { fetchBoard, type Source } from './connectors';
 import { processBatch, processSourceRemovals, CollectingRecordStore, type RecordStore, type PipelineContext, type JobRecord } from './pipeline';
-import { createJobtechStreamWindow } from './jobtech-stream';
+import { createJobtechStreamWindow, JOBTECH_STREAM_BASE_URL, JOBTECH_SNAPSHOT_PATH, streamJobtechSnapshotResponse } from './jobtech-stream';
 import { SourceRegistry, type SourceRegistration } from './source-registry';
 import type { FetchResult } from './sources';
-import type { RawListing } from './normalize';
+import { normalizeListing, type RawListing } from './normalize';
 
 /** Lifecycle statuses that represent an inactive/closed job. */
 const INACTIVE_STATUSES: readonly JobRecord['status'][] = [
@@ -177,6 +177,8 @@ export interface Mission12WorkerOptions {
   sourceEnv?: Record<string, string | undefined>;
   /** Replay window overlap for JobStream's event cursor (0–300 seconds). */
   jobtechStreamOverlapSeconds?: number;
+  /** Optional fetch transport for deterministic JobStream snapshot tests. */
+  jobtechSnapshotTransport?: typeof fetch;
 }
 
 export interface Mission12WorkerResult {
@@ -406,6 +408,291 @@ async function recordEvent(
   }
 }
 
+
+function optionalBoundedInteger(value: string | undefined, fallback: number, min: number, max: number): number {
+  if (value === undefined || value.trim() === '') return fallback;
+  const parsed = Number(value);
+  return Number.isInteger(parsed) ? Math.min(max, Math.max(min, parsed)) : fallback;
+}
+
+async function renewJobtechIngestionLease(
+  db: SupabaseClient,
+  task: { task_id: string; token: string },
+): Promise<void> {
+  const renewal = await db.rpc('renew_ingestion_task_lease', {
+    p_id: task.task_id,
+    p_token: task.token,
+    p_lease_seconds: 900,
+  });
+  if (renewal.error || !renewal.data) {
+    throw new Error('JobStream snapshot lease renewal failed; snapshot will be replayed safely');
+  }
+}
+
+async function upsertJobtechStreamState(
+  db: SupabaseClient,
+  patch: Record<string, unknown>,
+): Promise<void> {
+  const { error } = await db.from('jobtech_stream_sync_state').upsert({
+    source: 'jobtech_stream',
+    board: 'all',
+    updated_at: new Date().toISOString(),
+    ...patch,
+  }, { onConflict: 'source,board' });
+  if (error) throw new Error('JobTech JobStream durable snapshot state could not be saved');
+}
+
+async function updateJobtechStreamState(
+  db: SupabaseClient,
+  patch: Record<string, unknown>,
+): Promise<void> {
+  const { error } = await db.from('jobtech_stream_sync_state')
+    .update({ updated_at: new Date().toISOString(), ...patch })
+    .eq('source', 'jobtech_stream')
+    .eq('board', 'all');
+  if (error) throw new Error('JobTech JobStream streaming cursor could not be saved');
+}
+
+interface JobtechSnapshotWorkerSummary {
+  complete: boolean;
+  reason: string | null;
+  recordsSeen: number;
+  responseBytes: number;
+  committed: number;
+  created: number;
+  updated: number;
+  merged: number;
+  rejected: number;
+  enriched: number;
+  enrichmentBlocked: number;
+}
+
+async function runJobtechSnapshotBootstrap(
+  db: SupabaseClient,
+  task: { task_id: string; token: string; source: string; board: string; company: string },
+  options: Mission12WorkerOptions,
+  ctxNow: string,
+): Promise<JobtechSnapshotWorkerSummary> {
+  const env = sourceEnvForWorker(options.sourceEnv);
+  const transport = options.jobtechSnapshotTransport ?? fetch;
+  const counters = {
+    committed: 0,
+    created: 0,
+    updated: 0,
+    merged: 0,
+    rejected: 0,
+    enriched: 0,
+    enrichmentBlocked: 0,
+  };
+  let heartbeatBusy = false;
+  let heartbeatFailure: Error | null = null;
+  const renew = async () => renewJobtechIngestionLease(db, task);
+  const heartbeat = setInterval(() => {
+    if (heartbeatBusy || heartbeatFailure) return;
+    heartbeatBusy = true;
+    void renew()
+      .catch((error: unknown) => {
+        heartbeatFailure = error instanceof Error ? error : new Error('JobStream snapshot lease renewal failed');
+      })
+      .finally(() => { heartbeatBusy = false; });
+  }, 5 * 60 * 1000);
+  const assertLease = () => {
+    if (heartbeatFailure) throw heartbeatFailure;
+  };
+
+  try {
+    await upsertJobtechStreamState(db, {
+      status: 'snapshot_running',
+      snapshot_started_at: ctxNow,
+      snapshot_completed_at: null,
+      stream_cursor: null,
+      last_snapshot_records: null,
+      last_snapshot_bytes: null,
+      last_error: null,
+    });
+    await renew();
+
+    const headers: Record<string, string> = { Accept: 'application/jsonl' };
+    const apiKey = env.JOBTECH_STREAM_API_KEY?.trim();
+    if (apiKey) headers['api-key'] = apiKey;
+    const response = await transport(
+      JOBTECH_STREAM_BASE_URL + JOBTECH_SNAPSHOT_PATH,
+      { method: 'GET', headers, signal: AbortSignal.timeout(25 * 60 * 1000) },
+    );
+
+    const pipelineContext: PipelineContext = {
+      meta: { source: task.source, board: task.board, company: task.company, now: ctxNow },
+      now: ctxNow,
+      enrichment: options.enrichment as PipelineContext['enrichment'],
+    };
+
+    const parserSummary = await streamJobtechSnapshotResponse(response, {
+      verifiedAt: ctxNow,
+      batchSize: Math.min(100, Math.max(1, options.batchSize ?? 100)),
+      maxRecords: optionalBoundedInteger(env.JOBTECH_SNAPSHOT_MAX_RECORDS, 200_000, 1, 250_000),
+      maxResponseBytes: optionalBoundedInteger(env.JOBTECH_SNAPSHOT_MAX_RESPONSE_BYTES, 384 * 1024 * 1024, 1024, 512 * 1024 * 1024),
+      maxLineBytes: optionalBoundedInteger(env.JOBTECH_SNAPSHOT_MAX_LINE_BYTES, 2 * 1024 * 1024, 1024, 4 * 1024 * 1024),
+      onBatch: async (listings) => {
+        assertLease();
+        const collecting = new CollectingRecordStore(options.store);
+        const processed = await processBatch(listings, collecting, pipelineContext, Math.min(100, listings.length));
+        const records = collecting.clear();
+        const recordsByDedupeKey = new Map(records.map((record) => [record.dedupe_key, record]));
+        // A snapshot can contain multiple distinct source ads that resolve to
+        // one canonical vacancy. Reconcile every accepted input identity onto
+        // that canonical record before the lease-fenced commit so no source
+        // representation is lost even if an intermediate buffer replacement
+        // retains only the canonical record's original provenance.
+        for (let index = 0; index < processed.outcomes.length; index += 1) {
+          const outcome = processed.outcomes[index];
+          if (!outcome.record || outcome.action === 'rejected') continue;
+          const normalized = normalizeListing(listings[index], pipelineContext.meta);
+          const target = recordsByDedupeKey.get(outcome.record.dedupe_key);
+          if (!target) throw new Error('JobStream snapshot canonical record is missing from its commit buffer');
+          const existingLink = target.provenance.find((link) =>
+            link.source_id === normalized.source_id
+            && link.source_job_id === normalized.source_job_id,
+          );
+          if (existingLink) {
+            existingLink.last_seen_at = ctxNow;
+          } else {
+            target.provenance.push({
+              source_id: normalized.source_id,
+              source_job_id: normalized.source_job_id,
+              canonical_url: normalized.canonical_url,
+              original_url: normalized.original_url,
+              first_seen_at: normalized.first_discovered_at,
+              last_seen_at: ctxNow,
+            });
+          }
+        }
+        const rejectedOutcomes: Array<{
+          reason: string; sourceJobId?: string; canonicalUrl?: string; title?: string;
+        }> = processed.outcomes
+          .filter((outcome) => outcome.action === 'rejected')
+          .map((outcome) => ({
+            reason: outcome.reason ?? 'Listing rejected by ingestion pipeline',
+            sourceJobId: outcome.sourceJobId,
+            canonicalUrl: outcome.canonicalUrl,
+            title: outcome.title,
+          }));
+        const committable: Record<string, unknown>[] = [];
+
+        for (const record of records) {
+          const flatJob = toFlatJob(record, task.source, task.board);
+          const validationError = validateFlatJobForIngestion(flatJob, task.source, task.board);
+          if (validationError) {
+            const listingUrl = typeof flatJob.listing_url === 'string' ? flatJob.listing_url : '';
+            let safeCanonicalUrl: string | undefined;
+            try {
+              const parsedUrl = new URL(listingUrl);
+              if (parsedUrl.protocol === 'https:' && parsedUrl.hostname && !parsedUrl.username && !parsedUrl.password) {
+                safeCanonicalUrl = parsedUrl.toString();
+              }
+            } catch {
+              // Invalid source URLs are omitted from the sanitized dead letter.
+            }
+            rejectedOutcomes.push({
+              reason: validationError,
+              sourceJobId: typeof flatJob.source_id === 'string' && flatJob.source_id.length > 0
+                ? flatJob.source_id
+                : undefined,
+              canonicalUrl: safeCanonicalUrl,
+              title: typeof flatJob.title === 'string' ? flatJob.title : undefined,
+            });
+            continue;
+          }
+          committable.push(flatJob);
+        }
+
+        let committedThisBatch = 0;
+        for (let offset = 0; offset < committable.length; offset += 100) {
+          const jobs = committable.slice(offset, offset + 100);
+          const commit = await db.rpc('commit_ingestion_batch', {
+            p_id: task.task_id,
+            p_token: task.token,
+            p_jobs: jobs,
+          });
+          if (commit.error || commit.data !== jobs.length) {
+            throw new Error('JobStream snapshot batch commit failed or lease was lost');
+          }
+          committedThisBatch += jobs.length;
+        }
+
+        if (rejectedOutcomes.length > 0) {
+          await recordDeadLetters(db, task.task_id, task.source, task.board, task.company, rejectedOutcomes);
+        }
+        const pipelineRejected = processed.outcomes.filter((outcome) => outcome.action === 'rejected').length;
+        counters.committed += committedThisBatch;
+        counters.created += processed.summary.created;
+        counters.updated += processed.summary.updated;
+        counters.merged += processed.summary.merged;
+        counters.rejected += processed.summary.rejected + Math.max(0, rejectedOutcomes.length - pipelineRejected);
+        counters.enriched += processed.summary.enriched;
+        counters.enrichmentBlocked += processed.summary.enrichment_blocked;
+        await renew();
+        assertLease();
+      },
+    });
+
+    assertLease();
+    await renew();
+    assertLease();
+    // The parser's imported count is raw source ads, while the pipeline
+    // deliberately collapses duplicate ads into canonical job rows. Every
+    // unique buffered row has already been lease-fenced and committed above;
+    // comparing those counts would incorrectly retry a complete snapshot
+    // whenever two source ads share one canonical URL.
+    const complete = parserSummary.complete
+      && parserSummary.recordsSeen > 0
+      && counters.rejected === 0;
+    const reason = complete
+      ? null
+      : parserSummary.reason
+        ?? (parserSummary.recordsSeen === 0
+          ? 'JobTech snapshot was empty; refusing to certify an empty bootstrap'
+          : counters.rejected > 0
+            ? 'JobTech snapshot had records rejected by the ingestion pipeline'
+            : 'JobTech snapshot was incomplete or contained skipped source records');
+    const finishedAt = new Date().toISOString();
+    await upsertJobtechStreamState(db, {
+      status: complete ? 'snapshot_complete' : 'error',
+      snapshot_started_at: ctxNow,
+      snapshot_completed_at: complete ? finishedAt : null,
+      stream_cursor: complete ? finishedAt : null,
+      last_snapshot_records: parserSummary.recordsSeen,
+      last_snapshot_bytes: parserSummary.responseBytes,
+      last_error: reason?.slice(0, 2000) ?? null,
+    });
+
+    return {
+      complete,
+      reason,
+      recordsSeen: parserSummary.recordsSeen,
+      responseBytes: parserSummary.responseBytes,
+      ...counters,
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'JobTech snapshot failed';
+    if (!message.toLowerCase().includes('lease renewal failed') && !message.toLowerCase().includes('lease was lost')) {
+      try {
+        await upsertJobtechStreamState(db, {
+          status: 'error',
+          snapshot_started_at: ctxNow,
+          snapshot_completed_at: null,
+          stream_cursor: null,
+          last_error: message.slice(0, 2000),
+        });
+      } catch {
+        console.error('JobStream snapshot error state could not be recorded');
+      }
+    }
+    throw error;
+  } finally {
+    clearInterval(heartbeat);
+  }
+}
+
 export async function runMission12Ingestion(
   db: SupabaseClient,
   options: Mission12WorkerOptions,
@@ -465,6 +752,59 @@ export async function runMission12Ingestion(
 
       const ctxNow = clock();
       const fetchEnv = { ...(sourceEnvForWorker(options.sourceEnv)) };
+      let jobtechStateCursor: string | null = null;
+      if (task.source === 'jobtech_stream') {
+        if (task.board !== 'all') {
+          throw new Error('JobTech JobStream currently supports only the full all-board snapshot');
+        }
+        const stateResult = await db.from('jobtech_stream_sync_state')
+          .select('snapshot_completed_at,stream_cursor')
+          .eq('source', task.source)
+          .eq('board', task.board)
+          .maybeSingle();
+        if (stateResult.error) throw new Error('JobStream snapshot state is unavailable; fetch stopped safely');
+        jobtechStateCursor = typeof stateResult.data?.stream_cursor === 'string'
+          ? stateResult.data.stream_cursor
+          : typeof stateResult.data?.snapshot_completed_at === 'string'
+            ? stateResult.data.snapshot_completed_at
+            : null;
+
+        if (typeof stateResult.data?.snapshot_completed_at !== 'string'
+          || !stateResult.data.snapshot_completed_at) {
+          const snapshot = await runJobtechSnapshotBootstrap(db, task, options, ctxNow);
+          await recordEvent(
+            db,
+            task.source,
+            task.board,
+            snapshot.complete ? 'crawl_complete' : 'crawl_partial',
+            snapshot.committed,
+            snapshot.created,
+            snapshot.merged,
+            snapshot.rejected,
+            snapshot.reason,
+          );
+          const finished = await db.rpc('finish_ingestion_task', {
+            p_id: task.task_id,
+            p_token: task.token,
+            p_success: true,
+            p_count: snapshot.committed,
+            p_error: null,
+          });
+          if (finished.error || finished.data !== true) {
+            throw new Error('JobStream snapshot task lease lost before completion');
+          }
+
+          result.imported += snapshot.committed;
+          result.created += snapshot.created;
+          result.updated += snapshot.updated;
+          result.merged += snapshot.merged;
+          result.rejected += snapshot.rejected;
+          result.enriched += snapshot.enriched;
+          result.enrichment_blocked += snapshot.enrichmentBlocked;
+          continue;
+        }
+      }
+
       if (task.source === 'jobtech_stream') {
         // source_ingestion_events is the existing durable success watermark;
         // it is written only after all listing and removal changes are committed.
@@ -481,8 +821,11 @@ export async function runMission12Ingestion(
           .maybeSingle();
         if (cursorResult.error) throw new Error('JobStream success cursor is unavailable; fetch stopped safely');
         const lookback = Number(fetchEnv.JOBTECH_STREAM_LOOKBACK_HOURS ?? 24);
+        const eventCursor = typeof cursorResult.data?.created_at === 'string'
+          ? cursorResult.data.created_at
+          : jobtechStateCursor;
         const window = createJobtechStreamWindow(
-          typeof cursorResult.data?.created_at === 'string' ? cursorResult.data.created_at : null,
+          eventCursor,
           new Date(ctxNow),
           options.jobtechStreamOverlapSeconds ?? 120,
           Number.isInteger(lookback) ? lookback : 24,
@@ -579,6 +922,13 @@ export async function runMission12Ingestion(
         complete ? 'crawl_complete' : 'crawl_partial',
         committed, summary.created, summary.merged, totalRejected, healthError,
       );
+      if (task.source === 'jobtech_stream' && complete) {
+        await updateJobtechStreamState(db, {
+          status: 'streaming',
+          stream_cursor: new Date().toISOString(),
+          last_error: null,
+        });
+      }
 
       const finished = await db.rpc('finish_ingestion_task', {
         p_id: task.task_id, p_token: task.token,
