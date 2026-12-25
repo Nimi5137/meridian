@@ -13,6 +13,8 @@ import { SourceRegistry, type SourceRegistration } from './source-registry';
 import type { FetchResult } from './sources';
 import { normalizeListing, type RawListing } from './normalize';
 
+const MAX_JOBTECH_SNAPSHOT_RESPONSE_BYTES = 512 * 1024 * 1024;
+
 /** Lifecycle statuses that represent an inactive/closed job. */
 const INACTIVE_STATUSES: readonly JobRecord['status'][] = [
   'CLOSED',
@@ -433,7 +435,7 @@ export async function spoolJobtechSnapshotResponse(
 ): Promise<SpooledJobtechSnapshot> {
   if (!response.ok) throw new Error(`JobStream snapshot returned HTTP ${response.status}`);
   if (!response.body) throw new Error('JobStream snapshot had no streaming response body');
-  if (!Number.isSafeInteger(maxResponseBytes) || maxResponseBytes < 1 || maxResponseBytes > 512 * 1024 * 1024) {
+  if (!Number.isSafeInteger(maxResponseBytes) || maxResponseBytes < 1 || maxResponseBytes > MAX_JOBTECH_SNAPSHOT_RESPONSE_BYTES) {
     throw new Error('Invalid JobStream snapshot spool byte limit');
   }
 
@@ -503,6 +505,15 @@ function optionalBoundedInteger(value: string | undefined, fallback: number, min
   if (value === undefined || value.trim() === '') return fallback;
   const parsed = Number(value);
   return Number.isInteger(parsed) ? Math.min(max, Math.max(min, parsed)) : fallback;
+}
+
+export function resolveJobtechSnapshotMaxResponseBytes(value: string | undefined): number {
+  return optionalBoundedInteger(
+    value,
+    MAX_JOBTECH_SNAPSHOT_RESPONSE_BYTES,
+    1024,
+    MAX_JOBTECH_SNAPSHOT_RESPONSE_BYTES,
+  );
 }
 
 async function renewJobtechIngestionLease(
@@ -616,7 +627,7 @@ async function runJobtechSnapshotBootstrap(
       enrichment: options.enrichment as PipelineContext['enrichment'],
     };
 
-    const maxResponseBytes = optionalBoundedInteger(env.JOBTECH_SNAPSHOT_MAX_RESPONSE_BYTES, 384 * 1024 * 1024, 1024, 512 * 1024 * 1024);
+    const maxResponseBytes = resolveJobtechSnapshotMaxResponseBytes(env.JOBTECH_SNAPSHOT_MAX_RESPONSE_BYTES);
     const spooled = await spoolJobtechSnapshotResponse(response, maxResponseBytes, assertLease);
     let parserSummary: Awaited<ReturnType<typeof streamJobtechSnapshotResponse>>;
     try {
