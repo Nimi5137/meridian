@@ -67,9 +67,9 @@ const LOCAL_ONLY = [
   '20261212132850_expand_job_source_identifiers.sql',
   '20261212133755_persist_job_source_metadata.sql',
   '20261214180000_meridian_integrity_hardening.sql',
-  '20261225120000_fix_log_event_jsonb_path.sql',
+  '20261225105637_fix_log_event_jsonb_path.sql',
   '20261225142000_merge_active_duplicate_canonical_jobs.sql',
-  '20261225142500_prepare_jobtech_stream_snapshot_state.sql',
+  '20261225144613_prepare_jobtech_stream_snapshot_state.sql',
 ];
 
 function readMigration(name: string): string {
@@ -288,7 +288,7 @@ describe('final four local-only migrations security verification', () => {
 
 describe('JobTech JobStream bootstrap migration', () => {
   it('creates service-role-only durable snapshot state and a bounded lease renewal RPC', () => {
-    const src = readMigration('20261225142500_prepare_jobtech_stream_snapshot_state.sql');
+    const src = readMigration('20261225144613_prepare_jobtech_stream_snapshot_state.sql');
     expect(src).toMatch(/create table if not exists public\.jobtech_stream_sync_state/i);
     expect(src).toMatch(/enable row level security/i);
     expect(src).toMatch(/revoke all on table public\.jobtech_stream_sync_state from public, anon, authenticated/i);
@@ -299,7 +299,7 @@ describe('JobTech JobStream bootstrap migration', () => {
   });
 
   it('keeps the future full snapshot board disabled until its worker handler is deployed', () => {
-    const src = readMigration('20261225142500_prepare_jobtech_stream_snapshot_state.sql');
+    const src = readMigration('20261225144613_prepare_jobtech_stream_snapshot_state.sql');
     expect(src).toMatch(/'jobtech_stream',[\s\S]*?'all',[\s\S]*?false/);
     expect(src).toMatch(/where source = 'jobtech_stream'[\s\S]*?and board = 'recent24h'/i);
   });
@@ -605,7 +605,7 @@ describe('application code table references', () => {
   });
 
   it('fixes log_event JSONB paths and skips sensitive keys without dropping later safe keys', () => {
-    const src = readMigration('20261225120000_fix_log_event_jsonb_path.sql');
+    const src = readMigration('20261225105637_fix_log_event_jsonb_path.sql');
     expect(src).toMatch(/create or replace function public\.log_event\s*\(/);
     const start = src.indexOf('function public.log_event');
     const end = src.indexOf('end $$;', start);
