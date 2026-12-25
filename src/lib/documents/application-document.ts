@@ -54,7 +54,7 @@ export const generatedCoverLetterDraftSchema = z.object({
   coverLetterParagraphs: z.array(z.object({
     text: z.string().trim().min(30).max(1200),
     evidence: z.array(evidenceLinkSchema).min(1).max(5),
-  })).min(3).max(4),
+  })).min(2).max(3),
   requirementAssessments: z.array(requirementAssessmentSchema).max(30),
 });
 export type GeneratedCoverLetterDraft = z.infer<typeof generatedCoverLetterDraftSchema>;

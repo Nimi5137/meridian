@@ -54,6 +54,7 @@ const cvDraft = {
   selectedSkills: [
     { name: 'Python', evidence: [{ source_ref: 'profile:skills', quote: 'Python' }] },
     { name: 'Reporting', evidence: [{ source_ref: 'profile:skills', quote: 'Reporting' }] },
+    { name: 'English C1', evidence: [{ source_ref: 'profile:languages', quote: 'English C1' }] },
   ],
   selectedCareerEntries: [{
     source_ref: 'career:' + CAREER_ID,
@@ -93,7 +94,7 @@ const structuredCv = {
 const coverLetterDraft = {
   coverLetterParagraphs: [
     {
-      text: 'I am applying for the Operations Analyst role at Example GmbH because the posting emphasizes operational reporting and reliable data handling.',
+      text: 'I am applying for the Operations Analyst role at Example GmbH because the posting emphasizes operational reporting and reliable data handling. The role’s combination of reporting, accurate data handling and stakeholder communication is a clear reason I want to explore the opportunity.',
       evidence: [
         { source_ref: 'job:title', quote: 'Operations Analyst' },
         { source_ref: 'job:company', quote: 'Example GmbH' },
@@ -101,25 +102,17 @@ const coverLetterDraft = {
       ],
     },
     {
-      text: 'In my Operations Assistant role, I prepared weekly operational reports and processed invoice data. That work gave me practical experience organizing information into regular reports, a foundation relevant to the operational reporting and accurate data handling described in the posting.',
+      text: 'In my Operations Assistant role, I prepared weekly operational reports and processed invoice data. That work gave me practical experience organizing information into regular reports, a foundation relevant to the operational reporting and accurate data handling described in the posting. The position also calls for accurate data handling, so the reporting and invoice work I have already completed is relevant to the practical duties described.',
       evidence: [
         { source_ref: 'career:' + CAREER_ID, quote: careerDescription },
         { source_ref: 'job:description', quote: 'accurate data handling' },
       ],
     },
     {
-      text: 'My confirmed profile also records Python alongside experience in reporting and process improvement. I would bring that combination to support careful information handling, clear updates for colleagues and continuous improvement in everyday reporting processes.',
+      text: 'My confirmed profile also records Python alongside experience in reporting and process improvement. I would bring that combination to support careful information handling, clear updates for colleagues and continuous improvement in everyday reporting processes. These are areas I can discuss with specific examples, and I would be glad to explain how the combination fits the needs of the position.',
       evidence: [
         { source_ref: 'profile:summary', quote: 'operational reporting and process improvement' },
         { source_ref: 'profile:skills', quote: 'Python' },
-      ],
-    },
-    {
-      text: 'I would welcome the opportunity to discuss how my experience with operational reporting and invoice data, together with the Python skill recorded in my profile, could support your team. Thank you for considering my application. I would value a conversation about the reporting and stakeholder communication needs of this role.',
-      evidence: [
-        { source_ref: 'career:' + CAREER_ID, quote: careerDescription },
-        { source_ref: 'profile:skills', quote: 'Python' },
-        { source_ref: 'job:description', quote: 'stakeholder communication' },
       ],
     },
   ],
@@ -152,7 +145,7 @@ function queryBuilder(table: string, inserted: Record<string, unknown>[]) {
         location: 'Berlin',
         summary,
         skills: 'Python, Reporting',
-        languages: [],
+        languages: [{ language: 'English', level: 'C1' }],
         certifications: [],
       };
     }
@@ -176,6 +169,7 @@ function queryBuilder(table: string, inserted: Record<string, unknown>[]) {
         { field: 'location', review_state: 'accepted', verification_level: 'user_confirmed' },
         { field: 'summary', review_state: 'accepted', verification_level: 'user_confirmed' },
         { field: 'skills', review_state: 'accepted', verification_level: 'user_confirmed' },
+        { field: 'languages', review_state: 'accepted', verification_level: 'user_confirmed' },
       ];
     }
     return [];
@@ -254,6 +248,7 @@ describe('structured CV generation', () => {
     if (!document || document.kind !== 'cv') throw new Error('Expected structured CV');
     expect(document.candidate.name).toBe('Jordan Example');
     expect(document.skills.map((skill) => skill.text)).toEqual(['Python', 'Reporting']);
+    expect(document.languages).toEqual([{ name: 'English', level: 'C1' }]);
     expect(document.licenses.map((item) => item.text)).toEqual(['CPA']);
     expect(document.certifications.map((item) => item.text)).toEqual(['Lean Six Sigma Yellow Belt']);
     expect(document.experience[0].bullets[0].text).toContain('operational reports');
@@ -275,6 +270,8 @@ describe('structured cover letter generation', () => {
     expect(document?.kind).toBe('cover_letter');
     if (!document || document.kind !== 'cover_letter') throw new Error('Expected structured cover letter');
     expect(document.paragraphs).toHaveLength(4);
+    expect(document.paragraphs[3].evidence).toEqual([]);
+    expect(document.paragraphs[3].text).toContain('Thank you for considering my application');
     expect(document.paragraphs[0].text).toContain('Operations Analyst');
     expect(document.paragraphs[0].text).toContain('Example GmbH');
     expect(document.paragraphs.slice(1).some((paragraph) => paragraph.evidence.some((item) => item.source_ref.startsWith('profile:') || item.source_ref.startsWith('career:')))).toBe(true);

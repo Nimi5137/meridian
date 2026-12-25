@@ -1,6 +1,7 @@
 import {describe,it,expect,vi,beforeEach,afterEach} from 'vitest';
 vi.mock('server-only',()=>({}));
 import {seal,unseal,integrationKeyConfigured} from '../src/lib/integrations/crypto';
+import {renderApplicationEmailHtml} from '../src/lib/integrations/email-format';
 import {authorizationUrl,exchangeCode,refreshTokens,googleAccount,calendarEvents,sendGmailMessage,gmailMessageThreadId,gmailThread} from '../src/lib/integrations/google';
 const key=Buffer.alloc(32,7).toString('base64');
 const gmailScope='https://www.googleapis.com/auth/gmail.readonly';
@@ -38,7 +39,7 @@ describe('Google OAuth and application-scoped mail APIs',()=>{
   const f=vi.fn().mockResolvedValue(new Response(JSON.stringify({access_token:'new',expires_in:3600,token_type:'Bearer'})));
   expect(await refreshTokens('original',f)).toMatchObject({accessToken:'new',refreshToken:'original'});
  });
- it('sends an approved plain-text message and encodes long MIME subjects safely',async()=>{
+ it('sends a readable multipart plain-text and HTML message and encodes long MIME subjects safely',async()=>{
   const f=vi.fn().mockResolvedValue(new Response(JSON.stringify({id:'msg-1',threadId:'thread-1'})));
   const subject='Long interview subject with international characters: interview and feedback';
   expect(await sendGmailMessage('token',{to:'hr@example.org',subject,body:'Thank you for your time.'},f)).toEqual({id:'msg-1',threadId:'thread-1'});
@@ -48,8 +49,11 @@ describe('Google OAuth and application-scoped mail APIs',()=>{
   expect(mime).toContain('To: hr@example.org');
   expect(mime).toContain('Subject: =?UTF-8?B?');
   for(const word of mime.match(/=\?UTF-8\?B\?[^?]+\?=/g)||[])expect(word.length).toBeLessThanOrEqual(75);
-  const body=mime.split('\r\n\r\n')[1];
-  expect(Buffer.from(body.replace(/\r\n/g,''),'base64').toString('utf8')).toBe('Thank you for your time.');
+  expect(mime).toContain('Content-Type: multipart/alternative; boundary="meridian-');
+  expect(mime).toContain('Content-Type: text/plain; charset=UTF-8');
+  expect(mime).toContain('Content-Type: text/html; charset=UTF-8');
+  expect(mime).toContain(Buffer.from('Thank you for your time.','utf8').toString('base64'));
+  expect(mime.replace(/\r\n/g,'').toContain(Buffer.from(renderApplicationEmailHtml('Thank you for your time.'),'utf8').toString('base64'));
   expect(payload.threadId).toBeUndefined();
   expect(f.mock.calls[0][1]).toMatchObject({method:'POST',redirect:'error'});
  });

@@ -510,3 +510,14 @@
 .email-composer .check-label{align-items:flex-start}
 .email-composer .check-label input{width:auto;margin-top:2px}
 @media(max-width:600px){.email-ai-draft-form{padding:12px}.email-composer>.stack-form{gap:14px}}
+
+
+/* Cheap, transparent profile-to-opportunity keyword relevance signal. */
+.keyword-relevance{display:grid;gap:8px;padding:12px 13px;border:1px solid #e6ece9;border-radius:10px;background:#fafcfb}
+.keyword-relevance-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.keyword-relevance-head strong{font-size:20px;letter-spacing:-.4px;color:#356f62}
+.keyword-relevance-head span{font-size:10px;font-weight:800;color:#526e66}
+.keyword-relevance-head small{margin-left:auto;color:#8a948f;font-size:9px}
+.keyword-relevance-tags{display:flex;flex-wrap:wrap;gap:5px}
+.keyword-relevance-tags span{padding:4px 7px;border-radius:20px;background:#edf4f0;color:#52756a;font-size:9px;font-weight:700}
+.keyword-relevance p{margin:0;color:#89928e;font-size:9px;line-height:1.55}
