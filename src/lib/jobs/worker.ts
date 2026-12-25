@@ -6,7 +6,7 @@ import { processBatch, processSourceRemovals, CollectingRecordStore, type Record
 import { createJobtechStreamWindow, JOBTECH_STREAM_BASE_URL, JOBTECH_SNAPSHOT_PATH, streamJobtechSnapshotResponse } from './jobtech-stream';
 import { SourceRegistry, type SourceRegistration } from './source-registry';
 import type { FetchResult } from './sources';
-import type { RawListing } from './normalize';
+import { normalizeListing, type RawListing } from './normalize';
 
 /** Lifecycle statuses that represent an inactive/closed job. */
 const INACTIVE_STATUSES: readonly JobRecord['status'][] = [
@@ -537,6 +537,35 @@ async function runJobtechSnapshotBootstrap(
         const collecting = new CollectingRecordStore(options.store);
         const processed = await processBatch(listings, collecting, pipelineContext, Math.min(100, listings.length));
         const records = collecting.clear();
+        const recordsByDedupeKey = new Map(records.map((record) => [record.dedupe_key, record]));
+        // A snapshot can contain multiple distinct source ads that resolve to
+        // one canonical vacancy. Reconcile every accepted input identity onto
+        // that canonical record before the lease-fenced commit so no source
+        // representation is lost even if an intermediate buffer replacement
+        // retains only the canonical record's original provenance.
+        for (let index = 0; index < processed.outcomes.length; index += 1) {
+          const outcome = processed.outcomes[index];
+          if (!outcome.record || outcome.action === 'rejected') continue;
+          const normalized = normalizeListing(listings[index], pipelineContext.meta);
+          const target = recordsByDedupeKey.get(outcome.record.dedupe_key);
+          if (!target) throw new Error('JobStream snapshot canonical record is missing from its commit buffer');
+          const existingLink = target.provenance.find((link) =>
+            link.source_id === normalized.source_id
+            && link.source_job_id === normalized.source_job_id,
+          );
+          if (existingLink) {
+            existingLink.last_seen_at = ctxNow;
+          } else {
+            target.provenance.push({
+              source_id: normalized.source_id,
+              source_job_id: normalized.source_job_id,
+              canonical_url: normalized.canonical_url,
+              original_url: normalized.original_url,
+              first_seen_at: normalized.first_discovered_at,
+              last_seen_at: ctxNow,
+            });
+          }
+        }
         const rejectedOutcomes: Array<{
           reason: string; sourceJobId?: string; canonicalUrl?: string; title?: string;
         }> = processed.outcomes
