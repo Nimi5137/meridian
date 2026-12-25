@@ -50,6 +50,7 @@ function makeDb(cursorCreatedAt: string, snapshotCompletedAt: string | null = cu
     source: 'jobtech_stream', board: 'all', event: 'crawl_complete', created_at: cursorCreatedAt,
   }];
   const commits: Array<Record<string, unknown>> = [];
+  const commitBatchSizes: number[] = [];
   const leaseRenewals: Array<Record<string, unknown>> = [];
   const stateWrites: Array<Record<string, unknown>> = [];
   let streamState: Record<string, unknown> = {
@@ -65,8 +66,10 @@ function makeDb(cursorCreatedAt: string, snapshotCompletedAt: string | null = cu
       return { data: claimCount === 1 ? [TASK] : [], error: null };
     }
     if (name === 'commit_ingestion_batch') {
-      commits.push(...((args?.p_jobs as Array<Record<string, unknown>>) ?? []));
-      return { data: (args?.p_jobs as unknown[] ?? []).length, error: null };
+      const jobs = (args?.p_jobs as Array<Record<string, unknown>>) ?? [];
+      commitBatchSizes.push(jobs.length);
+      commits.push(...jobs);
+      return { data: jobs.length, error: null };
     }
     if (name === 'renew_ingestion_task_lease') {
       leaseRenewals.push(args ?? {});
@@ -120,7 +123,7 @@ function makeDb(cursorCreatedAt: string, snapshotCompletedAt: string | null = cu
     };
     return query;
   });
-  return { db: { rpc, from } as never, rpc, from, events, commits, leaseRenewals, stateWrites, get streamState() { return streamState; } };
+  return { db: { rpc, from } as never, rpc, from, events, commits, commitBatchSizes, leaseRenewals, stateWrites, get streamState() { return streamState; } };
 }
 
 describe('JobStream ingestion worker', () => {
@@ -174,6 +177,36 @@ describe('JobStream ingestion worker', () => {
     expect(mock.events.at(-1)?.event).toBe('crawl_complete');
     expect(mock.stateWrites.map((entry) => entry.status)).toContain('snapshot_running');
     expect(mock.stateWrites.at(-1)?.status).toBe('snapshot_complete');
+  });
+
+  it('uses small default snapshot batches to keep the streaming response active during serial DB work', async () => {
+    const { registry } = buildRegistry([registration]);
+    const mock = makeDb(NOW, null);
+    const lines = Array.from({ length: 25 }, (_, index) => JSON.stringify({
+      id: `snapshot-batch-${index}`,
+      headline: `Engineer ${index}`,
+      employer: { name: 'Example AB' },
+      description: { text: 'Build and maintain data platforms with Python and SQL.' },
+      webpage_url: `https://example.com/jobs/snapshot-batch-${index}`,
+    })).join('\n') + '\n';
+
+    const result = await runMission12Ingestion(mock.db, {
+      store: new InMemoryRecordStore(),
+      registry,
+      sourceEnv: {},
+      now: () => NOW,
+      jobtechSnapshotTransport: async () => new Response(lines, {
+        status: 200,
+        headers: { 'content-type': 'application/jsonl' },
+      }),
+      resolveFetch: () => async () => {
+        throw new Error('Delta endpoint must not run before snapshot completion');
+      },
+    });
+
+    expect(result).toMatchObject({ processed: 1, failed: 0, imported: 25, rejected: 0 });
+    expect(mock.commitBatchSizes).toEqual([10, 10, 5]);
+    expect(mock.streamState).toMatchObject({ status: 'snapshot_complete' });
   });
 
   it('certifies a complete snapshot when multiple source ads deduplicate to one canonical job', async () => {
