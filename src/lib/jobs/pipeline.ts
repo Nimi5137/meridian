@@ -563,9 +563,23 @@ export async function processBatch(
           action: 'rejected',
           record: null,
           reason: error instanceof Error ? error.message : 'Invalid listing',
-          sourceJobId:
-            normalized?.source_job_id ??
-            (typeof rawRecord.source_job_id === 'string' ? rawRecord.source_job_id : undefined),
+          // Never trust a raw source_job_id on an invalid listing: it may be
+          // a stale identifier copied from another source board. Reconstruct
+          // the safe identifier only from the same raw ID fields used by
+          // normalizeListing, scoped to this task's board.
+          sourceJobId: normalized?.source_job_id ?? (() => {
+            const rawId = rawRecord.id ?? rawRecord.jobId ?? rawRecord.job_id ??
+              rawRecord.postingId ?? rawRecord.source_id;
+            const safeId = typeof rawId === 'string'
+              ? rawId.trim()
+              : typeof rawId === 'number' && Number.isSafeInteger(rawId) && rawId >= 0
+                ? String(rawId)
+                : '';
+            const board = ctx.meta.board.trim();
+            return safeId && safeId.length + board.length + 1 <= 4096
+              ? `${board}:${safeId}`
+              : undefined;
+          })(),
           canonicalUrl:
             normalized?.canonical_url ||
             normalized?.original_url ||

@@ -212,17 +212,27 @@ export interface Mission12WorkerResult {
  * The source field must match the board's source; source_id must be the
  * board-prefixed job identifier.
  */
+/** Resolve the identifier for the claimed source+board without falling
+ * back to a different source's canonical identifier. An absent current link
+ * is a quarantine condition, not permission to reuse a cross-board ID.
+ */
+export function resolveTaskSourceJobId(record: JobRecord, source: string, board: string): string {
+  const prefix = `${board}:`;
+  const currentLink = record.provenance.find((link) =>
+    link.source_id === source && link.source_job_id.startsWith(prefix),
+  );
+  if (currentLink) return currentLink.source_job_id;
+  if (record.source_id === source && record.source_job_id.startsWith(prefix)) {
+    return record.source_job_id;
+  }
+  return '';
+}
+
 function toFlatJob(record: JobRecord, source: string, board: string): Record<string, unknown> {
   const discovered = record.first_discovered_at;
-  // When a canonical job has been merged from multiple sources, the record's
-  // `source_job_id` is the canonical source's job id. The RPC upserts on
-  // (source, source_id), so we must use the CURRENT source's job id from the
-  // provenance links — otherwise a cross-source merge would create a new row
-  // with a mismatched key instead of updating the existing canonical row.
-  const currentLink = record.provenance.find((l) =>
-    l.source_id === source && l.source_job_id.startsWith(`${board}:`),
-  );
-  const currentSourceJobId = currentLink?.source_job_id ?? record.source_job_id;
+  // The RPC upserts on (source, source_id). A canonical record from another
+  // source/board must never lend its identifier to this task.
+  const currentSourceJobId = resolveTaskSourceJobId(record, source, board);
   return {
     source,
     source_id: currentSourceJobId,
@@ -527,7 +537,9 @@ export async function runMission12Ingestion(
           }
           commitRejectedOutcomes.push({
             reason: validationError,
-            sourceJobId: typeof flatJob.source_id === 'string' ? flatJob.source_id : undefined,
+            sourceJobId: typeof flatJob.source_id === 'string' && flatJob.source_id.length > 0
+              ? flatJob.source_id
+              : undefined,
             canonicalUrl: safeCanonicalUrl,
             title: typeof flatJob.title === 'string' ? flatJob.title : undefined,
           });
