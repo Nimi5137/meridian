@@ -1,7 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
-import { spoolJobtechSnapshotResponse } from '../src/lib/jobs/worker';
+import { resolveJobtechSnapshotMaxResponseBytes, spoolJobtechSnapshotResponse } from '../src/lib/jobs/worker';
 
 describe('JobTech snapshot response spooling', () => {
+  it('defaults the full snapshot cap to 512 MiB and clamps operator overrides', () => {
+    const hardLimit = 512 * 1024 * 1024;
+    expect(resolveJobtechSnapshotMaxResponseBytes(undefined)).toBe(hardLimit);
+    expect(resolveJobtechSnapshotMaxResponseBytes('268435456')).toBe(256 * 1024 * 1024);
+    expect(resolveJobtechSnapshotMaxResponseBytes(String(hardLimit + 1))).toBe(hardLimit);
+    expect(resolveJobtechSnapshotMaxResponseBytes('not-a-number')).toBe(hardLimit);
+  });
+
   it('drains the response into an ephemeral file and replays identical bytes', async () => {
     const encoder = new TextEncoder();
     const newline = String.fromCharCode(10);

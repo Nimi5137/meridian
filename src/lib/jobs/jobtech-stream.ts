@@ -24,7 +24,7 @@ const DEFAULT_SNAPSHOT_BATCH_SIZE = 100;
 const HARD_SNAPSHOT_BATCH_SIZE = 100;
 const DEFAULT_SNAPSHOT_MAX_RECORDS = 200_000;
 const HARD_SNAPSHOT_MAX_RECORDS = 250_000;
-const DEFAULT_SNAPSHOT_MAX_RESPONSE_BYTES = 384 * 1024 * 1024;
+const DEFAULT_SNAPSHOT_MAX_RESPONSE_BYTES = 512 * 1024 * 1024;
 const HARD_SNAPSHOT_MAX_RESPONSE_BYTES = 512 * 1024 * 1024;
 const DEFAULT_SNAPSHOT_MAX_LINE_BYTES = 2 * 1024 * 1024;
 const HARD_SNAPSHOT_MAX_LINE_BYTES = 4 * 1024 * 1024;
@@ -57,8 +57,8 @@ export interface JobtechSnapshotSummary {
 /**
  * Stream the official JobStream v2 snapshot as JSON Lines.
  *
- * The snapshot is a bulk bootstrap input (around 300 MB according to the
- * provider's published guide), so this function deliberately never calls
+ * The full global snapshot can exceed 384 MiB as the dataset grows, so callers
+ * must apply a bounded response-byte ceiling. This function deliberately never calls
  * response.text(), JSON.parse() on the entire body, or accumulates all jobs.
  * At most one bounded text line and one database-sized batch are retained.
  *
