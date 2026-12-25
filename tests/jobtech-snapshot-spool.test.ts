@@ -28,6 +28,16 @@ describe('JobTech snapshot response spooling', () => {
     await expect(spooled.cleanup()).resolves.toBeUndefined();
   });
 
+  it('rejects a declared Content-Length above the configured limit before reading the body', async () => {
+    const cancel = vi.fn();
+    const response = new Response(new ReadableStream<Uint8Array>({ cancel }), {
+      headers: { 'content-length': '9' },
+    });
+
+    await expect(spoolJobtechSnapshotResponse(response, 8)).rejects.toThrow(/byte limit/);
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
   it('fails closed when the streamed response exceeds the spool byte limit', async () => {
     const body = new ReadableStream<Uint8Array>({
       start(controller) {
