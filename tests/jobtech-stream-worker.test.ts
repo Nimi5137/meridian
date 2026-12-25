@@ -225,7 +225,7 @@ describe('JobStream ingestion worker', () => {
         description: { text: 'Operate cloud platforms.' },
         webpage_url: 'https://example.com/jobs/snapshot-valid-after',
       }),
-    ].join('\\n') + '\\n';
+    ].join('\n') + '\n';
 
     const result = await runMission12Ingestion(mock.db, {
       store: new InMemoryRecordStore(),
