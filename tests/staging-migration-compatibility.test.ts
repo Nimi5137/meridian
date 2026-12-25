@@ -68,6 +68,8 @@ const LOCAL_ONLY = [
   '20261212133755_persist_job_source_metadata.sql',
   '20261214180000_meridian_integrity_hardening.sql',
   '20261225120000_fix_log_event_jsonb_path.sql',
+  '20261225120000_fix_log_event_jsonb_path.sql',
+  '20261225142000_merge_active_duplicate_canonical_jobs.sql',
   '20261225142500_prepare_jobtech_stream_snapshot_state.sql',
 ];
 
@@ -301,6 +303,24 @@ describe('JobTech JobStream bootstrap migration', () => {
     const src = readMigration('20261225142500_prepare_jobtech_stream_snapshot_state.sql');
     expect(src).toMatch(/'jobtech_stream',[\s\S]*?'all',[\s\S]*?false/);
     expect(src).toMatch(/where source = 'jobtech_stream'[\s\S]*?and board = 'recent24h'/i);
+  });
+});
+
+
+describe('canonical job provenance reconciliation migration', () => {
+  it('merges active canonical duplicates while preserving source links and newest enrichments', () => {
+    const src = readMigration('20261225142000_merge_active_duplicate_canonical_jobs.sql');
+    expect(src).toMatch(/partition by canonical_url/i);
+    expect(src).toMatch(/public\\.job_source_links/i);
+    expect(src).toMatch(/public\\.job_enrichments/i);
+    expect(src).toMatch(/on conflict \\(job_id, content_hash\\) do update/i);
+    expect(src).toMatch(/public\\.job_requirements/i);
+  });
+
+  it('aborts rather than reassigning user-owned applications or matches', () => {
+    const src = readMigration('20261225142000_merge_active_duplicate_canonical_jobs.sql');
+    expect(src).toMatch(/public\\.applications[\\s\\S]*?raise exception/i);
+    expect(src).toMatch(/public\\.job_matches[\\s\\S]*?raise exception/i);
   });
 });
 
