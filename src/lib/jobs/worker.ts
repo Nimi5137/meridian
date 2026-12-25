@@ -719,16 +719,22 @@ export async function runMission12Ingestion(
 
       const ctxNow = clock();
       const fetchEnv = { ...(sourceEnvForWorker(options.sourceEnv)) };
+      let jobtechStateCursor: string | null = null;
       if (task.source === 'jobtech_stream') {
         if (task.board !== 'all') {
           throw new Error('JobTech JobStream currently supports only the full all-board snapshot');
         }
         const stateResult = await db.from('jobtech_stream_sync_state')
-          .select('snapshot_completed_at')
+          .select('snapshot_completed_at,stream_cursor')
           .eq('source', task.source)
           .eq('board', task.board)
           .maybeSingle();
         if (stateResult.error) throw new Error('JobStream snapshot state is unavailable; fetch stopped safely');
+        jobtechStateCursor = typeof stateResult.data?.stream_cursor === 'string'
+          ? stateResult.data.stream_cursor
+          : typeof stateResult.data?.snapshot_completed_at === 'string'
+            ? stateResult.data.snapshot_completed_at
+            : null;
 
         if (typeof stateResult.data?.snapshot_completed_at !== 'string'
           || !stateResult.data.snapshot_completed_at) {
@@ -782,8 +788,11 @@ export async function runMission12Ingestion(
           .maybeSingle();
         if (cursorResult.error) throw new Error('JobStream success cursor is unavailable; fetch stopped safely');
         const lookback = Number(fetchEnv.JOBTECH_STREAM_LOOKBACK_HOURS ?? 24);
+        const eventCursor = typeof cursorResult.data?.created_at === 'string'
+          ? cursorResult.data.created_at
+          : jobtechStateCursor;
         const window = createJobtechStreamWindow(
-          typeof cursorResult.data?.created_at === 'string' ? cursorResult.data.created_at : null,
+          eventCursor,
           new Date(ctxNow),
           options.jobtechStreamOverlapSeconds ?? 120,
           Number.isInteger(lookback) ? lookback : 24,
