@@ -75,7 +75,9 @@ describe('Google OAuth and application-scoped mail APIs',()=>{
   await expect(gmailMessageThreadId('token','sent-message-1',request)).resolves.toBe('known-thread-1');
   const url=new URL(String(request.mock.calls[0][0]));
   expect(url.pathname).toContain('/messages/sent-message-1');
-  expect(url.searchParams.get('format')).toBe('minimal');
+  expect(url.searchParams.get('format')).toBe('full');
+  expect(url.searchParams.get('fields')).toBe('id,threadId');
+  expect(url.searchParams.get('fields')).not.toContain('payload');
   expect(request.mock.calls[0][1]).toMatchObject({redirect:'error',cache:'no-store'});
   const invalid=vi.fn();
   await expect(gmailMessageThreadId('token','invalid/id',invalid)).rejects.toThrow();
