@@ -311,16 +311,16 @@ describe('canonical job provenance reconciliation migration', () => {
   it('merges active canonical duplicates while preserving source links and newest enrichments', () => {
     const src = readMigration('20261225142000_merge_active_duplicate_canonical_jobs.sql');
     expect(src).toMatch(/partition by canonical_url/i);
-    expect(src).toMatch(/public\\.job_source_links/i);
-    expect(src).toMatch(/public\\.job_enrichments/i);
-    expect(src).toMatch(/on conflict \\(job_id, content_hash\\) do update/i);
-    expect(src).toMatch(/public\\.job_requirements/i);
+    expect(src).toMatch(/public\.job_source_links/i);
+    expect(src).toMatch(/public\.job_enrichments/i);
+    expect(src).toMatch(/on conflict \(job_id, content_hash\) do update/i);
+    expect(src).toMatch(/public\.job_requirements/i);
   });
 
   it('aborts rather than reassigning user-owned applications or matches', () => {
     const src = readMigration('20261225142000_merge_active_duplicate_canonical_jobs.sql');
-    expect(src).toMatch(/public\\.applications[\\s\\S]*?raise exception/i);
-    expect(src).toMatch(/public\\.job_matches[\\s\\S]*?raise exception/i);
+    expect(src).toMatch(/public\.applications[\s\S]*?raise exception/i);
+    expect(src).toMatch(/public\.job_matches[\s\S]*?raise exception/i);
   });
 });
 
