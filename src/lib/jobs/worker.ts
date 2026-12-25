@@ -292,6 +292,41 @@ function toFlatJob(record: JobRecord, source: string, board: string): Record<str
 }
 
 /**
+ * Last-line validation for the exact flat payload sent to the database RPC.
+ * Pipeline validation prevents most bad records earlier; this also protects
+ * against malformed records returned by a store or source merge.
+ */
+function validateFlatJobForIngestion(job: Record<string, unknown>, source: string, board: string): string | null {
+  if (job.source !== source) return 'Listing source does not match the ingestion task';
+  const sourceId = typeof job.source_id === 'string' ? job.source_id : '';
+  if (!sourceId.startsWith(board + ':') || sourceId.length > 4096 || sourceId.length <= board.length + 1) {
+    return 'Invalid source job identifier';
+  }
+  const title = typeof job.title === 'string' ? job.title : '';
+  if (title.length < 1 || title.length > 500) return 'Listing title is outside the database limit';
+  const company = typeof job.company === 'string' ? job.company : '';
+  if (company.length < 1 || company.length > 200) return 'Listing company is outside the database limit';
+  const location = typeof job.location === 'string' ? job.location : '';
+  if (location.length > 1000) return 'Listing location is outside the database limit';
+  const description = typeof job.description === 'string' ? job.description : '';
+  if (description.length > 1_000_000) return 'Listing description is outside the database limit';
+  const listingUrl = typeof job.listing_url === 'string' ? job.listing_url : '';
+  try {
+    const parsedUrl = new URL(listingUrl);
+    if (parsedUrl.protocol !== 'https:' || !parsedUrl.hostname || parsedUrl.username || parsedUrl.password) {
+      return 'Listing is missing a valid HTTPS URL';
+    }
+  } catch {
+    return 'Listing is missing a valid HTTPS URL';
+  }
+  const sourceMeta = job.source_meta;
+  if (sourceMeta !== undefined && (sourceMeta === null || typeof sourceMeta !== 'object' || Array.isArray(sourceMeta))) {
+    return 'Listing source metadata must be an object';
+  }
+  return null;
+}
+
+/**
  * Record rejected listings to the ingestion dead-letter queue. Best-effort:
  * a DLQ persistence failure must never abort the ingestion of valid records.
  * The payload is sanitized to source_job_id / canonical_url / title only —
@@ -470,53 +505,67 @@ export async function runMission12Ingestion(
 
       const records = collecting.clear();
 
-      // Item 6: commit in bounded batches of at most 100 records. Every batch
-      // uses the SAME task id and lease token (lease-fenced) via the
-      // `commit_ingestion_batch` RPC. A failed batch stops further commits
-      // and fails the task; previously committed batches remain safe under
-      // retry through idempotent upserts. The final task completion happens
-      // only after every batch succeeds. Empty batches are handled naturally
-      // (the loop simply does not run).
+      // Validate the final database payload one record at a time so one bad
+      // row cannot roll back a batch of otherwise valid listings.
+      const commitRejectedOutcomes: Array<{
+        reason: string; sourceJobId?: string; canonicalUrl?: string; title?: string;
+      }> = [];
+      const committableJobs: Record<string, unknown>[] = [];
+      for (const record of records) {
+        const flatJob = toFlatJob(record, task.source, task.board);
+        const validationError = validateFlatJobForIngestion(flatJob, task.source, task.board);
+        if (validationError) {
+          const listingUrl = typeof flatJob.listing_url === 'string' ? flatJob.listing_url : '';
+          let safeCanonicalUrl: string | undefined;
+          try {
+            const parsedUrl = new URL(listingUrl);
+            if (parsedUrl.protocol === 'https:' && parsedUrl.hostname && !parsedUrl.username && !parsedUrl.password) {
+              safeCanonicalUrl = parsedUrl.toString();
+            }
+          } catch {
+            // Invalid or absent source URL is intentionally omitted from the DLQ.
+          }
+          commitRejectedOutcomes.push({
+            reason: validationError,
+            sourceJobId: typeof flatJob.source_id === 'string' ? flatJob.source_id : undefined,
+            canonicalUrl: safeCanonicalUrl,
+            title: typeof flatJob.title === 'string' ? flatJob.title : undefined,
+          });
+          continue;
+        }
+        committableJobs.push(flatJob);
+      }
+
+      // Keep every write lease-fenced and commit only validated entries.
       const COMMIT_BATCH = 100;
       let committed = 0;
-      for (let offset = 0; offset < records.length; offset += COMMIT_BATCH) {
-        const batch = records.slice(offset, offset + COMMIT_BATCH);
-        const flatJobs = batch.map((record) => toFlatJob(record, task.source, task.board));
+      for (let offset = 0; offset < committableJobs.length; offset += COMMIT_BATCH) {
+        const flatJobs = committableJobs.slice(offset, offset + COMMIT_BATCH);
         const commit = await db.rpc('commit_ingestion_batch', {
-          p_id: task.task_id,
-          p_token: task.token,
-          p_jobs: flatJobs,
+          p_id: task.task_id, p_token: task.token, p_jobs: flatJobs,
         });
-        if (commit.error || commit.data !== batch.length) {
+        if (commit.error || commit.data !== flatJobs.length) {
           throw new Error('Batch commit failed or lease lost');
         }
-        committed += batch.length;
+        committed += flatJobs.length;
       }
 
-      // Persist rejected records to the dead-letter queue. This runs AFTER
-      // the commit succeeds so that a failed task (lease lost, commit error)
-      // does not produce duplicate DLQ entries on retry — the retry will
-      // re-process the same listings and record the rejections once when
-      // the commit succeeds. Best-effort: a DLQ failure is logged but never
-      // aborts ingestion of valid records.
-      const rejectedOutcomes = outcomes.filter((o) => o.action === 'rejected');
+      // DLQ writes happen only after all valid batches commit and contain
+      // source id / canonical URL / title only — never listing descriptions.
+      const rejectedOutcomes = [
+        ...outcomes.filter((o) => o.action === 'rejected'),
+        ...commitRejectedOutcomes,
+      ];
       if (rejectedOutcomes.length > 0) {
-        await recordDeadLetters(
-          db, task.task_id, task.source, task.board, task.company,
-          rejectedOutcomes,
-        );
+        await recordDeadLetters(db, task.task_id, task.source, task.board, task.company, rejectedOutcomes);
       }
-
-      // Source health: a fully successful crawl (all records committed, no
-      // rejections, and the fetch covered the full provider result set) is a
-      // COMPLETE crawl; anything short is PARTIAL. The counts reflect ACTUAL
-      // committed records, not merely fetched records.
-      const complete = summary.rejected === 0 && committed === records.length && !fetchResult.partial;
+      const totalRejected = summary.rejected + commitRejectedOutcomes.length;
+      const complete = totalRejected === 0 && committed === committableJobs.length && !fetchResult.partial;
       const healthError = fetchResult.partial ? (fetchResult.reason ?? 'Incomplete fetch') : null;
       await recordEvent(
         db, task.source, task.board,
         complete ? 'crawl_complete' : 'crawl_partial',
-        committed, summary.created, summary.merged, summary.rejected, healthError,
+        committed, summary.created, summary.merged, totalRejected, healthError,
       );
 
       const finished = await db.rpc('finish_ingestion_task', {
@@ -531,7 +580,7 @@ export async function runMission12Ingestion(
       result.created += summary.created;
       result.updated += summary.updated;
       result.merged += summary.merged;
-      result.rejected += summary.rejected;
+      result.rejected += totalRejected;
       result.enriched += summary.enriched;
       result.enrichment_blocked += summary.enrichment_blocked;
       result.removed += removalSummary.processed;
