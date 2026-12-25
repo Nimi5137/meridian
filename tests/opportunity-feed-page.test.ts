@@ -32,6 +32,10 @@ describe('personalized opportunity feed page', () => {
     expect(page).toContain('recordOpportunityFeedback');
   });
 
+  it('renders exactly one feedback confirmation after a rating is recorded', () => {
+    expect(page.match(/Thanks — your feedback was recorded\\./g)).toHaveLength(1);
+  });
+
   it('preserves active filters and displays source-backed listing status', () => {
     expect(page).toContain('feedHref({ ...currentHrefOptions, category: key })');
     expect(page).toContain('feedHref({ ...currentHrefOptions, category, page: page + 1 })');
