@@ -609,10 +609,14 @@ async function runJobtechSnapshotBootstrap(
     assertLease();
     await renew();
     assertLease();
+    // The parser's imported count is raw source ads, while the pipeline
+    // deliberately collapses duplicate ads into canonical job rows. Every
+    // unique buffered row has already been lease-fenced and committed above;
+    // comparing those counts would incorrectly retry a complete snapshot
+    // whenever two source ads share one canonical URL.
     const complete = parserSummary.complete
       && parserSummary.recordsSeen > 0
-      && counters.rejected === 0
-      && counters.committed === parserSummary.imported;
+      && counters.rejected === 0;
     const reason = complete
       ? null
       : parserSummary.reason
@@ -620,7 +624,7 @@ async function runJobtechSnapshotBootstrap(
           ? 'JobTech snapshot was empty; refusing to certify an empty bootstrap'
           : counters.rejected > 0
             ? 'JobTech snapshot had records rejected by the ingestion pipeline'
-            : 'JobTech snapshot imported count did not match committed records');
+            : 'JobTech snapshot was incomplete or contained skipped source records');
     const finishedAt = new Date().toISOString();
     await upsertJobtechStreamState(db, {
       status: complete ? 'snapshot_complete' : 'error',
