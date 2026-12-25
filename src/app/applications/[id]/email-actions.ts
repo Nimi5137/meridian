@@ -7,7 +7,7 @@ import {requireUser} from '@/lib/auth';
 import {adminClient} from '@/lib/supabase/admin';
 import {googleAccessToken} from '@/lib/integrations/google-store';
 import {microsoftAccessToken} from '@/lib/integrations/microsoft-store';
-import {sendGmailMessage,gmailThread} from '@/lib/integrations/google';
+import {sendGmailMessage,gmailMessageThreadId,gmailThread} from '@/lib/integrations/google';
 import {sendOutlookMessage,findOutlookSentMessage,outlookConversation,outlookMessageConversationId} from '@/lib/integrations/microsoft';
 import {runAiStructuredTask,AiSpendCapError} from '@/lib/ai/task-runner';
 import {wrapAsData} from '@/lib/security/prompt-injection';
@@ -306,8 +306,26 @@ export async function refreshApplicationEmailThread(_previous:EmailActionState,f
   try {
     let incoming:Array<{id:string;from:string;to:string;subject:string;date:string;text:string;rfcMessageId?:string}>=[];
     if(thread.provider==='gmail') {
-      if(!thread.provider_thread_id)return initialError('The mailbox has not returned a Gmail thread ID yet.');
-      const messages=await gmailThread(await googleAccessToken(user.id,'gmail'),thread.provider_thread_id);
+      const token=await googleAccessToken(user.id,'gmail');
+      let providerThreadId=thread.provider_thread_id;
+      if(!providerThreadId) {
+        // Recover only from the provider message ID saved for this exact
+        // application thread. Do not search Sent Items or unrelated mail.
+        const lastSent=await db.from('application_email_messages')
+          .select('id,provider_message_id')
+          .eq('thread_id',thread.id).eq('user_id',user.id)
+          .eq('provider','gmail').eq('direction','outbound')
+          .order('created_at',{ascending:false}).limit(1).maybeSingle();
+        if(lastSent.error||!lastSent.data?.provider_message_id) {
+          return initialError('The mailbox has not returned a Gmail thread ID yet. Try refreshing again.');
+        }
+        providerThreadId=await gmailMessageThreadId(token,lastSent.data.provider_message_id);
+        const saved=await adminClient().from('application_email_threads')
+          .update({provider_thread_id:providerThreadId,updated_at:new Date().toISOString()})
+          .eq('id',thread.id).eq('user_id',user.id);
+        if(saved.error)return initialError('Could not save the Gmail conversation reference. Refresh again later.');
+      }
+      const messages=await gmailThread(token,providerThreadId);
       incoming=messages.map(message=>({id:message.id,from:gmailAddress(message.from),to:message.to,
         subject:message.subject,date:message.date,text:message.text,rfcMessageId:message.messageId||undefined}));
     } else {
