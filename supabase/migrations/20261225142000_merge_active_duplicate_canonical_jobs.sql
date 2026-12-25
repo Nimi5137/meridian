@@ -155,7 +155,7 @@ SET
   quality_ok = EXCLUDED.quality_ok,
   payload = EXCLUDED.payload,
   enriched_at = EXCLUDED.enriched_at
-WHERE EXCLUDED.enriched_at > job_enrichments.enriched_at;
+WHERE EXCLUDED.enriched_at >= job_enrichments.enriched_at;
 
 DELETE FROM public.job_enrichments e
 USING meridian_active_job_canonical_merge_map m
