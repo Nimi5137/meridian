@@ -592,7 +592,6 @@ export default async function Opportunities({
 
       {typeof p.error === 'string' && <div className="alert error">{p.error}</div>}
       {p.feedback === 'recorded' && <div className="alert">Thanks — your feedback was recorded.</div>}
-      {p.feedback === 'recorded' && <div className="alert">Thanks — your feedback was recorded.</div>}
 
       <nav className="feed-categories" aria-label="Opportunity categories">
         {categoryCounts.map(([key, count]) => (
