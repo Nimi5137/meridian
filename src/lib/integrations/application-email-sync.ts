@@ -2,7 +2,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {z} from 'zod';
 import {seal,unseal} from './crypto-core';
-import {gmailThread,refreshTokens as refreshGoogleTokens} from './google-core';
+import {gmailMessageThreadId,gmailThread,refreshTokens as refreshGoogleTokens} from './google-core';
 import {outlookConversation,outlookMessageConversationId,findOutlookSentMessage,refreshMicrosoftTokens} from './microsoft-core';
 
 type Provider='gmail'|'outlook';
@@ -103,8 +103,21 @@ export async function syncApplicationEmailThreads(db:SupabaseClient,limit=30):Pr
    let incoming:IncomingMessage[]=[];
    const updates:Record<string,string>={};
    if(thread.provider==='gmail') {
-    if(!thread.provider_thread_id)throw new Error('Gmail thread is not yet linked');
-    const messages=await gmailThread(token,thread.provider_thread_id);
+    let providerThreadId=thread.provider_thread_id;
+    if(!providerThreadId) {
+     // A provider send can succeed while the following thread-row update fails.
+     // Recover only from the already-saved outbound message ID; never search Sent
+     // Items or the mailbox for a possible match.
+     const sent=await db.from('application_email_messages')
+      .select('provider_message_id')
+      .eq('thread_id',thread.id).eq('user_id',thread.user_id)
+      .eq('provider','gmail').eq('direction','outbound')
+      .order('created_at',{ascending:false}).limit(1).maybeSingle();
+     if(sent.error||!sent.data?.provider_message_id)throw new Error('Gmail thread is not yet linked');
+     providerThreadId=await gmailMessageThreadId(token,sent.data.provider_message_id);
+     updates.provider_thread_id=providerThreadId;
+    }
+    const messages=await gmailThread(token,providerThreadId);
     incoming=messages.map(message=>({
      id:message.id,from:normalizeAddress(message.from),to:message.to,
      subject:message.subject,date:message.date,text:message.text,rfcMessageId:message.messageId||undefined,
