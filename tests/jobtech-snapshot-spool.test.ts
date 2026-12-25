@@ -4,7 +4,10 @@ import { spoolJobtechSnapshotResponse } from '../src/lib/jobs/worker';
 describe('JobTech snapshot response spooling', () => {
   it('drains the response into an ephemeral file and replays identical bytes', async () => {
     const encoder = new TextEncoder();
-    const chunks = ['{\"id\":\"one\"}\\n', '{\"id\":\"two\"}\\n'].map((value) => encoder.encode(value));
+    const newline = String.fromCharCode(10);
+    const expected = `{"id":"one"}${newline}{"id":"two"}${newline}`;
+    const chunks = [expected.slice(0, expected.indexOf(newline) + 1), expected.slice(expected.indexOf(newline) + 1)]
+      .map((value) => encoder.encode(value));
     const body = new ReadableStream<Uint8Array>({
       start(controller) {
         for (const chunk of chunks) controller.enqueue(chunk);
@@ -18,8 +21,8 @@ describe('JobTech snapshot response spooling', () => {
       onChunk,
     );
 
-    await expect(spooled.response.text()).resolves.toBe('{\"id\":\"one\"}\\n{\"id\":\"two\"}\\n');
-    expect(spooled.responseBytes).toBe(encoder.encode('{\"id\":\"one\"}\\n{\"id\":\"two\"}\\n').byteLength);
+    await expect(spooled.response.text()).resolves.toBe(expected);
+    expect(spooled.responseBytes).toBe(encoder.encode(expected).byteLength);
     expect(onChunk).toHaveBeenCalledTimes(2);
     await expect(spooled.cleanup()).resolves.toBeUndefined();
     await expect(spooled.cleanup()).resolves.toBeUndefined();
