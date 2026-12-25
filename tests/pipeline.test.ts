@@ -77,6 +77,23 @@ describe('processBatch ingestion', () => {
     expect(summary.created).toBe(2);
   });
 
+  it('does not copy a stale source_job_id from a different board into the DLQ', async () => {
+    const store = new InMemoryRecordStore();
+    const jobtechCtx: PipelineContext = {
+      now,
+      meta: { source: 'jobtech', board: 'all', company: 'Swedish Public Employment Service', now },
+    };
+    const malformed = {
+      source_job_id: 'recent24h:31591820',
+      title: 'Role with a stale cross-board identifier',
+      url: 'https://arbetsformedlingen.se/platsbanken/annonser/31591820',
+    };
+    const { outcomes, summary } = await processBatch([malformed], store, jobtechCtx);
+    expect(summary.rejected).toBe(1);
+    expect(outcomes[0].action).toBe('rejected');
+    expect(outcomes[0].sourceJobId).toBeUndefined();
+  });
+
   it('quarantines listings without a valid HTTPS URL without aborting the rest of the batch', async () => {
     const store = new InMemoryRecordStore();
     const missingUrl = raw({ id: 'missing-url', url: '', title: 'Role without a listing link' });
