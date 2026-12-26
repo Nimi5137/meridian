@@ -54,7 +54,7 @@ function encodeMimeSubject(value:string):string {
     else current+=character;
   }
   if(current)chunks.push(current);
-  return chunks.map(chunk=>`=?UTF-8?B?${Buffer.from(chunk,'utf8').toString('base64')}?=`).join('\\r\\n ');
+  return chunks.map(chunk=>`=?UTF-8?B?${Buffer.from(chunk,'utf8').toString('base64')}?=`).join('\r\n ');
 }
 function gmailHeader(headers:Array<{name:string;value:string}>,name:string):string {
   return headers.find(header=>header.name.toLowerCase()===name.toLowerCase())?.value||'';
@@ -94,7 +94,7 @@ export async function sendGmailMessage(
   }
 
   const encodedSubject=encodeMimeSubject(subject);
-  const encodeBase64=(value:Buffer)=>value.toString('base64').match(/.{1,76}/g)?.join('\\r\\n')||'';
+  const encodeBase64=(value:Buffer)=>value.toString('base64').match(/.{1,76}/g)?.join('\r\n')||'';
   const alternativeBoundary='meridian-alt-'+randomBytes(18).toString('hex');
   const alternative=[
     '--'+alternativeBoundary,
@@ -109,7 +109,7 @@ export async function sendGmailMessage(
     encodeBase64(Buffer.from(renderApplicationEmailHtml(body),'utf8')),
     '--'+alternativeBoundary+'--',
     '',
-  ].join('\\r\\n');
+  ].join('\r\n');
   const mixedBoundary='meridian-mixed-'+randomBytes(18).toString('hex');
   const mime=[
     'To: '+to,
@@ -134,8 +134,8 @@ export async function sendGmailMessage(
       encodeBase64(attachment.bytes),
       '--'+mixedBoundary+'--',
       '',
-    ]:alternative.split('\\r\\n')),
-  ].join('\\r\\n');
+    ]:alternative.split('\r\n')),
+  ].join('\r\n');
   const raw=Buffer.from(mime,'utf8').toString('base64url');
   const response=await transport('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{
     method:'POST',headers:{authorization:`Bearer ${token}`,'content-type':'application/json'},
