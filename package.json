@@ -12,7 +12,8 @@
     "import-jobs": "tsx scripts/import-jobs.ts",
     "worker:once": "tsx scripts/ingestion-worker.ts",
     "add-board": "tsx scripts/add-board.ts",
-    "reconcile-deletion": "tsx scripts/reconcile-deletion.ts"
+    "reconcile-deletion": "tsx scripts/reconcile-deletion.ts",
+    "test:pdf-render": "tsx scripts/pdf-render-smoke.ts"
   },
   "dependencies": {
     "@js-temporal/polyfill": "^0.5.1",
