@@ -72,18 +72,24 @@ export async function generateDocument(form:FormData) {
 }
 export async function saveDocumentVersion(form:FormData) { const {db,user}=await requireUser(); const id=z.string().uuid().safeParse(value(form,'application_id')); const kind=z.enum(['cv','cover_letter']).safeParse(value(form,'kind')); const content=value(form,'content'); if(!id.success||!kind.success||!content||content.length>30000) redirect('/applications?error=Invalid%20document'); const back=`/applications/${id.data}`; let result; try { result=await createDocumentVersion(db,{userId:user.id,applicationId:id.data,kind:kind.data,content,claims:EMPTY_CLAIMS,provider:'manual',model:'manual'}); } catch { redirect(`${back}?error=Could%20not%20save%20document`); } revalidatePath(back); redirect(`${back}?saved=1&v=${result.version}&doc=${result.documentId}`); }
 
-async function persistMasterCv(db:Awaited<ReturnType<typeof requireUser>>['db'],userId:string,content:string){
- const [profile,entries]=await Promise.all([
-  db.from('profiles').select('updated_at').eq('user_id',userId).maybeSingle(),
-  db.from('career_entries').select('id').eq('user_id',userId).limit(51),
- ]);
- if(profile.error||entries.error||(entries.data?.length||0)>50)throw new Error('Could not load the current profile or career entries.');
+async function persistMasterCv(db:Awaited<ReturnType<typeof requireUser>>['db'],userId:string,content:string,source?:{profileUpdatedAt:string|null;entryCount:number}){
+ let profileUpdatedAt=source?.profileUpdatedAt??null;
+ let entryCount=source?.entryCount??0;
+ if(!source){
+  const [profile,entries]=await Promise.all([
+   db.from('profiles').select('updated_at').eq('user_id',userId).maybeSingle(),
+   db.from('career_entries').select('id').eq('user_id',userId).limit(51),
+  ]);
+  if(profile.error||entries.error||(entries.data?.length||0)>50)throw new Error('Could not load the current profile or career entries.');
+  profileUpdatedAt=profile.data?.updated_at||null;
+  entryCount=entries.data?.length||0;
+ }
  const hash=createHash('sha256').update(content,'utf8').digest('hex');
  const {data,error}=await db.rpc('create_master_cv_version',{
   p_content:content,
   p_content_sha256:hash,
-  p_source_profile_updated_at:profile.data?.updated_at||null,
-  p_source_entry_count:entries.data?.length||0,
+  p_source_profile_updated_at:profileUpdatedAt,
+  p_source_entry_count:entryCount,
  });
  const row=Array.isArray(data)?data[0]:data;
  if(error||!row?.id||!Number.isInteger(row.version_number))throw new Error('Could not save the master CV version.');
@@ -106,7 +112,10 @@ export async function saveMasterCvDraft(form:FormData){
  const {db,user}=await requireUser();
  const content=String(form.get('content')||'').trim();
  if(!content||content.length>30000)redirect('/profile?error=Master%20CV%20must%20contain%20between%201%20and%2030,000%20characters');
- try{await persistMasterCv(db,user.id,content);}catch{redirect('/profile?error=Could%20not%20save%20the%20master%20CV%20version');}
+ const latest=await db.from('master_cv_versions').select('source_profile_updated_at,source_entry_count').eq('user_id',user.id).order('version_number',{ascending:false}).limit(1).maybeSingle();
+ if(latest.error)redirect('/profile?error=Could%20not%20load%20the%20master%20CV%20source%20version');
+ const source=latest.data?{profileUpdatedAt:latest.data.source_profile_updated_at,entryCount:latest.data.source_entry_count}:undefined;
+ try{await persistMasterCv(db,user.id,content,source);}catch{redirect('/profile?error=Could%20not%20save%20the%20master%20CV%20version');}
  revalidatePath('/profile');
  redirect('/profile?master_cv=draft_saved');
 }
