@@ -194,10 +194,14 @@ describe('notifications', () => {
 
 describe('GDPR export/delete', () => {
   it('exports user data via RPC', async () => {
-    const db = dbWithRpc({ gdpr_export_user: vi.fn().mockResolvedValue({ data: { exported_at: 'x', applications: [] }, error: null }) });
+    const db = dbWithRpc({
+      gdpr_export_user: vi.fn().mockResolvedValue({ data: { exported_at: 'x', applications: [] }, error: null }),
+      gdpr_export_master_cv_versions: vi.fn().mockResolvedValue({ data: [{ id: 'master-cv-1', version_number: 1 }], error: null }),
+    });
     const data = await exportUserData(db, UID);
     expect(data).not.toBeNull();
     expect(data).toHaveProperty('applications');
+    expect(data?.master_cv_versions).toEqual([{ id: 'master-cv-1', version_number: 1 }]);
   });
   it('deletes user data and returns removed count', async () => {
     const db = dbWithRpc({ gdpr_delete_user: vi.fn().mockResolvedValue({ data: 5, error: null }) });
