@@ -164,9 +164,6 @@ export async function makePdf(content: string, photo?: ProfilePhotoAsset): Promi
       color: options.color,
     };
     page.drawText(text, drawOptions);
-    // A second fractional-offset pass gives the regular embedded font a
-    // restrained semibold appearance without changing the supported glyph set.
-    if (options.bold) page.drawText(text, { ...drawOptions, x: x + 0.22 });
     y -= lineHeight;
   };
 
