@@ -97,6 +97,8 @@ describe('approvePreparation — document claim validation', () => {
     await expect(approvePreparation(approvalForm())).rejects.toThrow('REDIRECT');
     // Both documents validated before the RPC call.
     expect(m.approveDocumentVersion).toHaveBeenCalledTimes(2);
+    expect(m.approveDocumentVersion).toHaveBeenNthCalledWith(1, expect.anything(), USER_ID, CV_ID, undefined, expect.anything(), true);
+    expect(m.approveDocumentVersion).toHaveBeenNthCalledWith(2, expect.anything(), USER_ID, COVER_ID, undefined, expect.anything(), true);
     expect(db.rpc).toHaveBeenCalledWith(
       'approve_application',
       expect.objectContaining({
