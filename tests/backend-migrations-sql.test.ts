@@ -67,7 +67,8 @@ create table public.job_boards (
 create table public.applications (
   id uuid primary key, user_id uuid, job_id uuid, status text,
   current_title text, company text, form_data jsonb, job_description text,
-  external_ref text, updated_at timestamptz, created_at timestamptz
+  external_ref text, updated_at timestamptz, created_at timestamptz,
+  unique (id, user_id)
 );
 create table public.application_documents (
   id uuid primary key, user_id uuid, application_id uuid, kind text,
@@ -168,7 +169,7 @@ function ddlStatements(src: string): string[] {
       .replace(/\w*email\s*~\*\s*'[^']*'/i, 'true'))
     .filter((s) => {
     const lower = s.toLowerCase();
-    if (/^create table public\\.notifications\\b/i.test(s)) return false; // supplied by the minimal fixture
+    if (lower.startsWith('create table public.notifications')) return false; // supplied by the minimal fixture
     if (lower.startsWith('create or replace function')) return false;
     if (lower.startsWith('create function')) return false;
     if (lower.startsWith('revoke')) return false;
