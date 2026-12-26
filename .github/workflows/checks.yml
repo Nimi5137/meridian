@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: checks-${{ github.workflow }}-${{ github.ref }}
+  group: checks-\${{ github.workflow }}-\${{ github.ref }}
   cancel-in-progress: true
 jobs:
   checks:
@@ -24,6 +24,12 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
+      - name: Install PDF rendering and OCR tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils tesseract-ocr
+      - name: Verify generated PDF as a rendered page
+        run: npm run test:pdf-render
       - run: npm run build
       - run: npm run typecheck
       - run: npm audit --audit-level=high
