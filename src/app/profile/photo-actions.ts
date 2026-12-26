@@ -4,6 +4,8 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { PDFDocument } from 'pdf-lib';
 import { requireUser } from '@/lib/auth';
+import { adminClient } from '@/lib/supabase/admin';
+import { scanCv } from '@/lib/cv/malware-scan';
 import { sanitizeProfilePhoto } from '@/lib/documents/profile-photo';
 
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
@@ -20,6 +22,14 @@ export async function uploadProfilePhoto(form: FormData) {
     redirect('/profile?error=The%20photo%20must%20be%20a%20valid%20JPG%20or%20PNG%20image%20with%20dimensions%20under%204096%20pixels');
   }
 
+  const scan = await scanCv(photo.bytes);
+  if (scan === 'infected') {
+    redirect('/profile?error=The%20photo%20was%20rejected%20by%20the%20malware%20scanner');
+  }
+  if (scan !== 'clean') {
+    redirect('/profile?error=Photo%20scanning%20is%20unavailable.%20Upload%20is%20disabled');
+  }
+
   // Decode before accepting it, so a valid-looking header with corrupt image data is rejected.
   try {
     const validator = await PDFDocument.create();
@@ -30,7 +40,9 @@ export async function uploadProfilePhoto(form: FormData) {
   }
 
   const path = user.id + '/profile-photos/' + crypto.randomUUID() + '.' + photo.extension;
-  const storage = db.storage.from('career-documents');
+  // Authenticated Storage writes are deliberately disabled for this bucket.
+  // Upload only after the malware scan, through the server-only service client.
+  const storage = adminClient().storage.from('career-documents');
   const { error: uploadError } = await storage.upload(path, photo.bytes, {
     contentType: photo.mimeType,
     upsert: false,

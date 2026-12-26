@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { sanitizeProfilePhoto } from '../src/lib/documents/profile-photo';
 import { getApplicationDocumentPhotoPath, parseApplicationDocumentContent } from '../src/lib/documents/application-document';
@@ -79,5 +81,16 @@ describe('CV photo inclusion policy', () => {
       expect(parsed.candidate.photo_path).toBeNull();
       expect(parsed.candidate.include_photo).toBe(false);
     }
+  });
+});
+
+describe('profile photo upload security boundary', () => {
+  it('scans uploaded photos before writing through the server-only Storage client', () => {
+    const action = readFileSync(join(process.cwd(), 'src/app/profile/photo-actions.ts'), 'utf8');
+    expect(action).toContain("import { adminClient } from '@/lib/supabase/admin'");
+    expect(action).toContain("import { scanCv } from '@/lib/cv/malware-scan'");
+    expect(action).toContain('const scan = await scanCv(photo.bytes)');
+    expect(action).toContain("if (scan !== 'clean')");
+    expect(action).toContain("adminClient().storage.from('career-documents')");
   });
 });
