@@ -85,9 +85,9 @@ export default async function Profile({
             <form action={uploadProfilePhoto} className="upload-form">
               <label>
                 {profilePhotoPath ? 'Replace photo' : 'Choose a photo'}
-                <input type="file" name="photo" accept="image/jpeg,image/png,.jpg,.jpeg,.png" required />
+                <input type="file" name="photo" accept="image/jpeg,image/png,image/heic,image/heif,image/webp,image/avif,image/gif,image/tiff,.jpg,.jpeg,.png,.heic,.heif,.webp,.avif,.gif,.tif,.tiff" required />
               </label>
-              <small>JPG or PNG · up to 4 MiB. Use a clear, recent image.</small>
+              <small>JPEG, PNG, HEIC/HEIF, WebP, AVIF, GIF or TIFF · up to 10 MiB. Meridian converts it automatically.</small>
               <button className="button button-dark">Upload photo</button>
             </form>
             {profilePhotoPath && (
