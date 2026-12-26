@@ -82,7 +82,7 @@ create table public.ai_usage_observations (
 );
 create table public.profiles (user_id uuid primary key, full_name text);
 create table public.profile_field_sources (user_id uuid, field text, source text);
-create table public.notifications (notif_id uuid primary key, user_id uuid);
+create table public.notifications (notif_id uuid primary key, user_id uuid, created_at timestamptz);
 `;
 
 const MIGRATIONS = [
@@ -166,7 +166,8 @@ function ddlStatements(src: string): string[] {
   return splitStatements(src)
     .map((statement) => statement
       .replace(/content_sha256\s*~\s*'\^\[0-9a-f\]\{64\}\$'/i, 'length(content_sha256) = 64')
-      .replace(/\w*email\s*~\*\s*'[^']*'/i, 'true'))
+      .replace(/\w*email\s*~\*\s*'[^']*'/i, 'true')
+      .replace(/\w*sha256\s*~\s*'[^']*'/i, 'true'))
     .filter((s) => {
     const lower = s.toLowerCase();
     if (lower.startsWith('create table public.notifications')) return false; // supplied by the minimal fixture
