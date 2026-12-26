@@ -50,8 +50,9 @@ describe('account export',()=>{
   expect(response.status).toBe(200);
   expect(result.data.ai_rate_windows).toHaveLength(1);
   expect(authenticated.calls.some(c=>c.table==='ai_rate_windows')).toBe(false);
-  expect(privileged.calls).toEqual([{table:'ai_rate_windows',owner:uid,cursor:undefined,limit:50}]);
-  expect(m.adminClient).toHaveBeenCalledTimes(1);
+  expect(privileged.calls.filter(call=>call.table==='ai_rate_windows')).toEqual([{table:'ai_rate_windows',owner:uid,cursor:undefined,limit:50}]);
+  expect(privileged.calls.some(call=>call.table==='affiliates'&&call.owner===uid)).toBe(true);
+  expect(m.adminClient).toHaveBeenCalledTimes(2);
  });
  it('fails without returning a partial export on a query error',async()=>{const {db}=database({},'interviews');m.requireUser.mockResolvedValue({db,user:{id:uid}});const response=await GET();expect(response.status).toBe(500);expect(await response.text()).not.toContain('database error');});
  it('rejects exports over the byte limit even if row counts are small',async()=>{const {db}=database({profiles:[{user_id:uid,summary:'é'.repeat(4*1024*1024+1)}]});m.requireUser.mockResolvedValue({db,user:{id:uid}});const response=await GET();expect(response.status).toBe(413);expect(response.headers.get('cache-control')).toBe('private, no-store');});
