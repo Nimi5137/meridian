@@ -71,23 +71,30 @@ beforeEach(() => {
 });
 
 describe('approvePreparation — document claim validation', () => {
-  it('rejects approval when the CV claims cannot be verified', async () => {
+  it('lets explicit candidate sign-off proceed when automated claim matching reports a mismatch', async () => {
     const db = mockDb('approved');
     m.requireUser.mockResolvedValue({ db, user: { id: USER_ID } });
-    m.approveDocumentVersion.mockResolvedValue('claims_mismatch');
+    m.approveDocumentVersion.mockImplementation(async (...args: unknown[]) =>
+      args[5] === true ? 'approved' : 'claims_mismatch',
+    );
     await expect(approvePreparation(approvalForm())).rejects.toThrow('REDIRECT');
     expect(m.approveDocumentVersion).toHaveBeenCalledWith(
       expect.anything(), USER_ID, CV_ID, undefined, expect.anything(), true,
     );
-    // The RPC must NOT be called when claim validation fails.
-    expect(db.rpc).not.toHaveBeenCalled();
+    expect(db.rpc).toHaveBeenCalledWith(
+      'approve_application',
+      expect.objectContaining({ p_id: APP_ID, p_cv: CV_ID, p_cover: COVER_ID }),
+    );
   });
 
-  it('rejects approval when the cover letter claims cannot be verified', async () => {
+  it('still blocks a missing document even after candidate sign-off', async () => {
+    const db = mockDb('approved');
+    m.requireUser.mockResolvedValue({ db, user: { id: USER_ID } });
     m.approveDocumentVersion
       .mockResolvedValueOnce('approved') // CV passes
-      .mockResolvedValueOnce('claims_mismatch'); // cover fails
+      .mockResolvedValueOnce('not_found'); // cover letter is missing
     await expect(approvePreparation(approvalForm())).rejects.toThrow('REDIRECT');
+    expect(db.rpc).not.toHaveBeenCalled();
   });
 
   it('proceeds to approve_application when both documents pass validation', async () => {
