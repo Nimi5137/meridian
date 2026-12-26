@@ -6,15 +6,16 @@ import { PDFDocument } from 'pdf-lib';
 import { requireUser } from '@/lib/auth';
 import { adminClient } from '@/lib/supabase/admin';
 import { scanCv } from '@/lib/cv/malware-scan';
-import { sanitizeProfilePhoto } from '@/lib/documents/profile-photo';
-
-const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
+import { MAX_PROFILE_PHOTO_BYTES, sanitizeProfilePhoto } from '@/lib/documents/profile-photo';
 
 export async function uploadProfilePhoto(form: FormData) {
   const { db, user } = await requireUser();
   const file = form.get('photo');
-  if (!(file instanceof File) || file.size < 1 || file.size > MAX_PHOTO_BYTES) {
-    redirect('/profile?error=Choose%20a%20JPG%20or%20PNG%20photo%20under%202%20MiB');
+  if (!(file instanceof File) || file.size < 1) {
+    redirect('/profile?error=Choose%20a%20JPG%20or%20PNG%20photo');
+  }
+  if (file.size > MAX_PROFILE_PHOTO_BYTES) {
+    redirect('/profile?error=Photo%20is%20too%20large.%20Choose%20a%20JPG%20or%20PNG%20under%204%20MiB');
   }
 
   const photo = sanitizeProfilePhoto(new Uint8Array(await file.arrayBuffer()));
