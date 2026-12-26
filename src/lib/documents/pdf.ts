@@ -8,23 +8,25 @@ import {PDFDocument, type PDFFont} from 'pdf-lib';
 export class UnsupportedPdfText extends Error {}
 const FONT_PATH=join(process.cwd(),'src/assets/fonts/NotoSans-Regular.ttf');
 const PAGE_WIDTH=595.28, PAGE_HEIGHT=841.89, MARGIN=54, FONT_SIZE=11, LEADING=16, MAX_PAGES=100;
-const supportedLetter=/[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}]/u;
-const isLetter=/\p{Letter}/u;
-const unsafeControl=/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u;
+const supportedLetter=/[\\p{Script=Latin}\\p{Script=Greek}\\p{Script=Cyrillic}]/u;
+const isLetter=/\\p{Letter}/u;
+const unsafeControl=/[\\p{Cc}\\p{Cf}\\p{Cs}\\p{Zl}\\p{Zp}]/u;
 
 function validate(content:string, font:PDFFont){
  if(content.length>30000||!content.isWellFormed())throw new UnsupportedPdfText('Document is too long or contains invalid Unicode');
  const available=new Set(font.getCharacterSet());
  for(const char of content){
-  if(char==='\n'||char==='\r')continue;
+  if(char==='\\n'||char==='\\r')continue;
   if(unsafeControl.test(char)||(isLetter.test(char)&&!supportedLetter.test(char))||!available.has(char.codePointAt(0)!))throw new UnsupportedPdfText('Document contains characters unsupported by PDF export');
  }
 }
-/** Produce plain-text A4 pages. Never silently omit unsupported glyphs or exceed the page cap. */
+/** Produce plain-text A4 pages. Embed the complete font to avoid broken subset glyph mappings in PDF viewers. */
 export async function makePdf(content:string):Promise<Uint8Array>{
  const pdf=await PDFDocument.create({updateMetadata:false});
  pdf.registerFontkit(fontkit);
- const font=await pdf.embedFont(await readFile(FONT_PATH),{subset:true});
+ // Full embedding is intentionally preferred over subset embedding here. Some PDF
+ // viewers render subsetted font programs incorrectly even when text extraction passes.
+ const font=await pdf.embedFont(await readFile(FONT_PATH),{subset:false});
  validate(content,font);
  const width=PAGE_WIDTH-2*MARGIN;
  const segmenter=new Intl.Segmenter(undefined,{granularity:'grapheme'});
@@ -33,7 +35,7 @@ export async function makePdf(content:string):Promise<Uint8Array>{
   if(y<MARGIN){if(++pages>MAX_PAGES)throw new UnsupportedPdfText('Document has too many pages');page=pdf.addPage([PAGE_WIDTH,PAGE_HEIGHT]);y=PAGE_HEIGHT-MARGIN-FONT_SIZE;}
   if(line)page.drawText(line,{x:MARGIN,y,size:FONT_SIZE,font});y-=LEADING;
  };
- for(const paragraph of content.replace(/\r\n?/g,'\n').split('\n')){
+ for(const paragraph of content.replace(/\\r\\n?/g,'\\n').split('\\n')){
   const graphemes=Array.from(segmenter.segment(paragraph),item=>item.segment);
   if(graphemes.some(g=>g.length>100))throw new UnsupportedPdfText('Text contains an oversized grapheme');
   if(!graphemes.length){write('');continue;}
