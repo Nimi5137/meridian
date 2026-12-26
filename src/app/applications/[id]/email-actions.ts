@@ -236,7 +236,7 @@ const applicationEmailDraftSchema=z.object({
     const subject=thread?thread.subject:draft.subject;
     const body=draft.body.trim();
     if(/[\r\n\x00]/.test(subject)||body.length<35||/\[[^\]]+\]/.test(subject+'\n'+body)
-      ||/\b(?:attached|enclosed)\b/i.test(body)) {
+      ||(!includeCv&&/\b(?:attached|enclosed)\b/i.test(body))) {
       return fail('Meridian could not produce a complete, send-ready draft without placeholders or unsupported attachment claims. Add a little more context and try again.');
     }
     return {
@@ -279,7 +279,7 @@ export async function sendApplicationEmail(_previous:EmailActionState,form:FormD
       ?'This exact send request was already recorded. Meridian did not send it again.'
       :'This exact send request was already attempted. Check your Sent folder before taking any further action.',
   };
-  if(!includeCv&&/\\b(?:attached|enclosed)\\b/i.test(body.data))return initialError('The message says a file is attached, but no CV is selected. Select the approved CV or remove that statement.');
+  if(!includeCv&&/\b(?:attached|enclosed)\b/i.test(body.data))return initialError('The message says a file is attached, but no CV is selected. Select the approved CV or remove that statement.');
   const application=await db.from('applications')
     .select('id,questions_version,jobs(title,company)')
     .eq('id',appId.data).eq('user_id',user.id).maybeSingle();
