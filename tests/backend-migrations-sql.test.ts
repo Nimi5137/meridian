@@ -175,6 +175,8 @@ function ddlStatements(src: string): string[] {
       // skipped for the DDL-execution test. The content-assertion tests still
       // verify the statement is present in the migration SQL.
       if (/alter table\s+(if exists\s+)?[\w.]+\s+add column/i.test(s)) return false;
+      // pg-mem does not implement the regex operator used by the source identifier constraint.
+      if (/check\s*\(\s*source\s*~/i.test(s)) return false;
       // pg-mem does not reliably execute partial indexes (CREATE INDEX ... WHERE);
       // they do not create tables, so they are skipped here. Content-assertion
       // tests verify the index definition is present in the migration SQL.
