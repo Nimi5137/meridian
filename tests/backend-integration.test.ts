@@ -120,6 +120,27 @@ describe('document version approval validates claims', () => {
     expect(rpc).toHaveBeenCalledWith('approve_document_version', { p_id: 'doc-1', p_expected_version: 2 });
   });
 
+  it('allows explicit candidate approval when profile evidence cannot match a claim, without editing the saved document', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: 'approved', error: null });
+    const db = dbWithRpc(
+      { approve_document_version: rpc },
+      { data: { claims_json: { skills: ['Kubernetes'] }, content: 'CV text exactly as reviewed', provider: 'groq', model: 'test', version_number: 4 }, error: null },
+    );
+    const result = await approveDocumentVersion(db, UID, 'doc-1', 4, evidence, true);
+    expect(result).toBe('approved');
+    expect(rpc).toHaveBeenCalledWith('approve_document_version', { p_id: 'doc-1', p_expected_version: 4 });
+  });
+
+  it('does not let candidate approval bypass stale-version protection', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: 'stale_version', error: null });
+    const db = dbWithRpc(
+      { approve_document_version: rpc },
+      { data: { claims_json: { skills: ['Kubernetes'] }, content: 'CV text', provider: 'groq', model: 'test', version_number: 4 }, error: null },
+    );
+    const result = await approveDocumentVersion(db, UID, 'doc-1', 3, evidence, true);
+    expect(result).toBe('stale_version');
+  });
+
   it('createDocumentVersion increments the version number', async () => {
     const claims = parseDocumentClaims({ skills: ['React'] });
     const existing = [{ version_number: 2 }];
