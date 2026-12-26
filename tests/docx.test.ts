@@ -32,6 +32,12 @@ const structuredCv=JSON.stringify({
       {text:'Completed BSc Business Information Systems',evidence:[]},
       {text:'Graduated with distinction after a final-year research project.',evidence:[]},
     ],
+  },{
+    source_ref:'education-2',title:'General Arts and Science Diploma, with an area of emphasis in Human Services',
+    organization:'Humber Institute',start_date:'2013',end_date:'2014',
+    bullets:[
+      {text:'Earned General Arts and Science Diploma with emphasis in Human Services',evidence:[]},
+    ],
   }],
   projects:[{
     source_ref:'project-1',title:'Reporting Automation',organization:'Personal project',
@@ -66,6 +72,8 @@ describe('DOCX output',()=>{
   expect(parsed).toContain('Built operational dashboards');
   expect(parsed).toContain('Graduated with distinction');
   expect(parsed).not.toContain('Completed BSc Business Information Systems');
+  expect(parsed).toContain('General Arts and Science Diploma, with an area of emphasis in Human Services');
+  expect(parsed).not.toContain('Earned General Arts and Science Diploma with emphasis in Human Services');
   expect(parsed).toMatch(/Data Analyst[\s\S]{0,100}North Star Ltd/);
  });
  it('rejects XML-invalid input without silently dropping it',async()=>{
