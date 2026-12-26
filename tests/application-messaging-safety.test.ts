@@ -6,6 +6,7 @@ const migration=readFileSync(
   'utf8',
 );
 const emailActions=readFileSync('src/app/applications/[id]/email-actions.ts','utf8');
+const attachmentMigration=readFileSync('supabase/migrations/20261226123000_application_email_attachment_metadata.sql','utf8');
 const refreshAction=emailActions.slice(emailActions.indexOf('export async function refreshApplicationEmailThread'));
 const emailSync=readFileSync('src/lib/integrations/application-email-sync.ts','utf8');
 
