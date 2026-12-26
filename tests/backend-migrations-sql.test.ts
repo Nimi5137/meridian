@@ -156,37 +156,37 @@ function splitStatements(src: string): string[] {
 
 /** Keep only DDL statements that pg-mem can execute (skip functions/grants/policies/RLS). */
 function ddlStatements(src: string): string[] {
-  return splitStatements(src).map((s) => s.replace(/content_sha256\\s*~\\s*'\\^\\[0-9a-f\\]\\{64\\}\\
-    const lower = s.toLowerCase();
-    if (lower.startsWith('create or replace function')) return false;
-    if (lower.startsWith('create function')) return false;
-    if (lower.startsWith('revoke')) return false;
-    if (lower.startsWith('grant')) return false;
-    if (lower.startsWith('create policy')) return false;
-    if (lower.startsWith('insert')) return false;
-    // pg-mem does not parse ENABLE ROW LEVEL SECURITY (valid SQL; skipped here).
-    if (lower.includes('enable row level security')) return false;
-    // pg-mem hits a "Corrupted alias" bug altering tables created with
-    // gen_random_uuid() defaults; ADD COLUMN does not create tables, so it is
-    // skipped for the DDL-execution test. The content-assertion tests still
-    // verify the statement is present in the migration SQL.
-    if (/alter table\s+(if exists\s+)?[\w.]+\s+add column/i.test(s)) return false;
-    // pg-mem does not implement PostgreSQL's regex-match operator (~).
-    // The master-CV hash CHECK is normalized to an equivalent length check for this DDL-only parser.
-    // pg-mem does not reliably execute partial indexes (CREATE INDEX ... WHERE);
-    // they do not create tables, so they are skipped here. Content-assertion
-    // tests verify the index definition is present in the migration SQL.
-    if (/create (unique )?index\s[\s\S]*\bwhere\b/i.test(s)) return false;
-    return (
-      lower.startsWith('create table') ||
-      lower.startsWith('create index') ||
-      lower.startsWith('create unique index') ||
-      lower.startsWith('create view') ||
-      lower.startsWith('create or replace view') ||
-      lower.startsWith('alter table') ||
-      lower.startsWith('drop constraint')
-    );
-  });
+  return splitStatements(src)
+    .map((s) => s.replace(/content_sha256\s*~\s*'\^\[0-9a-f\]\{64\}\$'/i, 'length(content_sha256) = 64'))
+    .filter((s) => {
+      const lower = s.toLowerCase();
+      if (lower.startsWith('create or replace function')) return false;
+      if (lower.startsWith('create function')) return false;
+      if (lower.startsWith('revoke')) return false;
+      if (lower.startsWith('grant')) return false;
+      if (lower.startsWith('create policy')) return false;
+      if (lower.startsWith('insert')) return false;
+      // pg-mem does not parse ENABLE ROW LEVEL SECURITY (valid SQL; skipped here).
+      if (lower.includes('enable row level security')) return false;
+      // pg-mem hits a "Corrupted alias" bug altering tables created with
+      // gen_random_uuid() defaults; ADD COLUMN does not create tables, so it is
+      // skipped for the DDL-execution test. The content-assertion tests still
+      // verify the statement is present in the migration SQL.
+      if (/alter table\s+(if exists\s+)?[\w.]+\s+add column/i.test(s)) return false;
+      // pg-mem does not reliably execute partial indexes (CREATE INDEX ... WHERE);
+      // they do not create tables, so they are skipped here. Content-assertion
+      // tests verify the index definition is present in the migration SQL.
+      if (/create (unique )?index\s[\s\S]*\bwhere\b/i.test(s)) return false;
+      return (
+        lower.startsWith('create table') ||
+        lower.startsWith('create index') ||
+        lower.startsWith('create unique index') ||
+        lower.startsWith('create view') ||
+        lower.startsWith('create or replace view') ||
+        lower.startsWith('alter table') ||
+        lower.startsWith('drop constraint')
+      );
+    });
 }
 
 describe('backend-sprint migration DDL executes cleanly', () => {
