@@ -1,0 +1,6 @@
+import {NextResponse} from 'next/server';
+import {requireUser} from '@/lib/auth';
+import {adminClient} from '@/lib/supabase/admin';
+import {isMeridianAdmin,programmeSchema} from '@/lib/affiliates/config';
+export async function GET(){try{const {user}=await requireUser();if(!isMeridianAdmin(user.id))return NextResponse.json({error:'Forbidden'},{status:403});const db=adminClient();const {data,error}=await db.from('affiliate_program_settings').select('*').order('version',{ascending:false}).limit(20);if(error)throw error;return NextResponse.json({settings:data});}catch{return NextResponse.json({error:'Could not load programme settings.'},{status:500});}}
+export async function PATCH(request:Request){try{const {user}=await requireUser();if(!isMeridianAdmin(user.id))return NextResponse.json({error:'Forbidden'},{status:403});const parsed=programmeSchema.safeParse(await request.json());if(!parsed.success)return NextResponse.json({error:'Invalid programme settings.',issues:parsed.error.flatten()},{status:400});const db=adminClient();const result=await db.rpc('activate_affiliate_program_settings',{p_actor:user.id,p_settings:parsed.data});if(result.error)throw result.error;return NextResponse.json({version:result.data});}catch{return NextResponse.json({error:'Could not activate programme settings.'},{status:500});}}
