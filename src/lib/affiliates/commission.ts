@@ -5,8 +5,8 @@ import {stripeClient} from '@/lib/billing/config';
 
 export async function processAffiliateInvoice(invoice:Stripe.Invoice){
  if(invoice.status!=='paid'||invoice.amount_paid<=0||!invoice.id||!invoice.customer||!invoice.currency)return {recorded:false,reason:'not_paid'};
- const hasRecurringLine=invoice.lines.data.some(line=>Boolean(line.price?.recurring));
- if(!hasRecurringLine)return {recorded:false,reason:'not_recurring'};
+ const isSubscriptionInvoice=invoice.billing_reason?.startsWith('subscription_')===true;
+ if(!isSubscriptionInvoice)return {recorded:false,reason:'not_recurring'};
  const customerId=typeof invoice.customer==='string'?invoice.customer:invoice.customer.id;
  const db=adminClient();const owner=await db.from('billing_customers').select('user_id').eq('stripe_customer_id',customerId).maybeSingle();
  if(owner.error||!owner.data)return {recorded:false,reason:'unknown_customer'};
