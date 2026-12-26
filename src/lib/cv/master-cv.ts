@@ -4,9 +4,9 @@ export interface MasterCvProfile {
   location?: string | null;
   summary?: string | null;
   skills?: string | null;
-  languages?: string | null;
-  licenses?: string | null;
-  certifications?: string | null;
+  languages?: unknown;
+  licenses?: unknown;
+  certifications?: unknown;
 }
 export interface MasterCvEntry {
   kind: string;
@@ -24,6 +24,21 @@ function dateRange(start?:string|null,end?:string|null):string {
   if(!from&&!to)return '';
   if(from&&to)return format(from)+' – '+format(to);
   return from?format(from):'Until '+format(to);
+}
+function structuredItems(value:unknown,labelKey:'language'|'name'):string[]{
+  if(typeof value==='string')return unique(value.split(/[,;\n]/));
+  if(!Array.isArray(value))return [];
+  return unique(value.map(item=>{
+    if(typeof item==='string')return item;
+    if(!item||typeof item!=='object')return '';
+    const record=item as Record<string,unknown>;
+    const label=clean(typeof record[labelKey]==='string'?record[labelKey] as string:typeof record.name==='string'?record.name:typeof record.language==='string'?record.language:'');
+    if(!label)return '';
+    const level=clean(typeof record.level==='string'?record.level:'');
+    const expires=clean(typeof record.expires_at==='string'?record.expires_at:'');
+    const expiry=expires?' (expires '+dateRange(expires,null)+')':'';
+    return label+(level?' ('+level+')':'')+expiry;
+  }));
 }
 function section(lines:string[],title:string,body:string[]):void {
   const items=body.map(v=>v.trim()).filter(Boolean);
@@ -65,10 +80,10 @@ export function buildMasterCv(profile:MasterCvProfile,entries:MasterCvEntry[]):s
     }
     section(lines,heading,body);
   }
-  const languages=unique(clean(profile.languages).split(/[,;\n]/));
+  const languages=structuredItems(profile.languages,'language');
   section(lines,'Languages',languages);
-  const licenses=unique([clean(profile.licenses),clean(profile.certifications)].flatMap(v=>v.split(/[,;\n]/)));
-  section(lines,'Licenses and credentials',licenses);
+  const credentials=unique([...structuredItems(profile.licenses,'name'),...structuredItems(profile.certifications,'name')]);
+  section(lines,'Licenses and credentials',credentials);
   const output=lines.join('\n').replace(/\n{3,}/g,'\n\n').trim();
   if(!output)throw new Error('Add profile details or career entries before creating a master CV.');
   if(output.length>30000)throw new Error('Master CV exceeds the 30,000 character limit. Shorten your profile or entries.');
