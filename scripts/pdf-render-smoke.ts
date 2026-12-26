@@ -17,8 +17,9 @@ const fixture=[
  'Led strategic planning sessions for Psychology Society initiatives',
 ].join('\n');
 
-const dir=await mkdtemp(join(tmpdir(),'meridian-pdf-render-'));
-try{
+async function main(){
+ const dir=await mkdtemp(join(tmpdir(),'meridian-pdf-render-'));
+ try{
  const pdfPath=join(dir,'cv.pdf');
  await writeFile(pdfPath,await makePdf(fixture));
  const rendered=spawnSync('pdftoppm',['-f','1','-l','1','-r','180','-png',pdfPath,join(dir,'page')],{encoding:'utf8'});
@@ -33,6 +34,9 @@ try{
   if(!normalized.includes(expected))throw new Error('Rendered PDF did not visibly preserve expected text: '+expected+'\nOCR output:\n'+ocr.stdout);
  }
  console.log('PDF render/OCR smoke test passed.');
-}finally{
- await rm(dir,{recursive:true,force:true});
+ }finally{
+  await rm(dir,{recursive:true,force:true});
+ }
 }
+
+main().catch(error=>{console.error(error);process.exitCode=1;});
