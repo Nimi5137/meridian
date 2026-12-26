@@ -101,7 +101,7 @@ function headerContent(document: ApplicationDocument, photo?: ProfilePhotoAsset)
   const noBorder = { style: BorderStyle.NIL, size: 0, color: 'FFFFFF' };
   const headerTable = new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
-    columnWidths: [7600, 1426],
+    columnWidths: [8426, 1680],
     rows: [
       new TableRow({
         cantSplit: true,
