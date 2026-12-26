@@ -165,7 +165,7 @@ function ddlStatements(src: string): string[] {
   return splitStatements(src)
     .map((statement) => statement
       .replace(/content_sha256\s*~\s*'\^\[0-9a-f\]\{64\}\$'/i, 'length(content_sha256) = 64')
-      .replace(/recipient_email\s*~\*\s*'[^']*'/i, 'true'))
+      .replace(/\w*email\s*~\*\s*'[^']*'/i, 'true'))
     .filter((s) => {
     const lower = s.toLowerCase();
     if (/^create table public\\.notifications\\b/i.test(s)) return false; // supplied by the minimal fixture
