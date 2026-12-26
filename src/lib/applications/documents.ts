@@ -2,11 +2,12 @@
  * Meridian application document claims and submission state machine.
  *
  * Server-only. Each generated document carries a structured `claims_json` of
- * the qualifications it asserts. Before a document version can be approved,
- * its claims are validated against the user's profile evidence — a document
- * must not assert a qualification the candidate does not actually claim. The
- * submission workflow follows the deterministic status transition table in
- * the database (`transition_application_status`).
+ * the qualifications it asserts. Before final approval, its claims are
+ * checked against the user's confirmed profile evidence and any gaps are
+ * surfaced for review. The candidate retains the final decision for the exact
+ * saved version; Meridian never silently rewrites it. The submission workflow
+ * follows the deterministic status transition table in the database
+ * (`transition_application_status`).
  */
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -103,9 +104,10 @@ export interface ProfileEvidence {
  * claim violations. An empty array means the document is consistent with the
  * profile and may be approved.
  *
- * A violation is a claim the document makes that is not present in the
- * profile's evidence. This is deliberately strict: a document must not assert
- * a qualification the candidate has not claimed elsewhere.
+ * A violation is a claim the document makes that is absent from, or cannot
+ * be matched to, the currently confirmed profile evidence. This is a review
+ * signal, not proof that the claim is false and not a substitute for the
+ * candidate's explicit approval of the unchanged document.
  */
 export function validateClaimsAgainstEvidence(claims: DocumentClaims, evidence: ProfileEvidence): string[] {
   const violations: string[] = [];
@@ -325,9 +327,9 @@ export async function createDocumentVersion(
 }
 
 /**
- * Approve a document version. Validates the claims against the profile
- * evidence first, then marks the exact version approved via the RPC. Returns
- * 'approved' | the violation message | 'stale_version' | 'not_found'.
+ * Approve a document version. Checks claims against profile evidence and
+ * requires explicit user confirmation before a mismatch may be overridden.
+ * The RPC marks only the exact saved version approved; content is not changed.
  */
 export async function approveDocumentVersion(
   db: SupabaseClient,
