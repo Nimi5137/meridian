@@ -7,7 +7,9 @@ describe('deterministic master CV builder',()=>{
    full_name:'Jane Doe',headline:'Research Assistant',location:'Budapest',
    summary:'Researcher with laboratory experience.',
    skills:'Research, Data analysis; Communication',
-   languages:'English C1, German A2',
+   languages:[{language:'English',level:'C1'},{language:'German',level:'A2'}],
+   licenses:[{name:'Registered Psychologist'}],
+   certifications:[{name:'First Aid'}],
   },[
    {kind:'experience',title:'Research Assistant',organization:'University of Guelph - Humber',start_date:'2012-09-01',end_date:'2013-04-01',description:'Conducted laboratory experiments\nPrepared research reports'},
    {kind:'education',title:'Bachelor of Psychology',organization:'University of Guelph - Humber',start_date:'2009-09-01',end_date:'2012-04-01'},
@@ -19,7 +21,10 @@ describe('deterministic master CV builder',()=>{
   expect(result).toContain('University of Guelph - Humber | Sep 2012 – Apr 2013');
   expect(result).toContain('• Conducted laboratory experiments');
   expect(result).toContain('Bachelor of Psychology');
-  expect(result).toContain('English C1');
+  expect(result).toContain('English (C1)');
+  expect(result).toContain('German (A2)');
+  expect(result).toContain('Registered Psychologist');
+  expect(result).toContain('First Aid');
  });
  it('does not invent missing facts and rejects an empty profile',()=>{
   expect(()=>buildMasterCv({},[])).toThrow('Add profile details or career entries');
