@@ -236,7 +236,7 @@ export async function makePdf(content: string, photo?: ProfilePhotoAsset): Promi
   });
   y -= 13;
 
-  const startIndex = title?.type === 'title' ? (contact ? 3 : subtitle ? 2 : 1) : 0;
+  const startIndex = title?.type === 'title' ? (contact ? (subtitle ? 3 : 2) : subtitle ? 2 : 1) : 0;
   for (let index = startIndex; index < blocks.length; index++) {
     const block = blocks[index];
     switch (block.type) {
