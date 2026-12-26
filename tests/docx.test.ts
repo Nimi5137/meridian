@@ -27,7 +27,11 @@ const structuredCv=JSON.stringify({
   }],
   education:[{
     source_ref:'education-1',title:'BSc Business Information Systems',
-    organization:'Budapest University',start_date:'2018',end_date:'2022',bullets:[],
+    organization:'Budapest University',start_date:'2018',end_date:'2022',
+    bullets:[
+      {text:'Completed BSc Business Information Systems',evidence:[]},
+      {text:'Graduated with distinction after a final-year research project.',evidence:[]},
+    ],
   }],
   projects:[{
     source_ref:'project-1',title:'Reporting Automation',organization:'Personal project',
@@ -60,6 +64,9 @@ describe('DOCX output',()=>{
    expect(parsed).toContain(section);
   }
   expect(parsed).toContain('Built operational dashboards');
+  expect(parsed).toContain('Graduated with distinction');
+  expect(parsed).not.toContain('Completed BSc Business Information Systems');
+  expect(parsed).toMatch(/Data Analyst[\\s\\S]{0,100}North Star Ltd/);
  });
  it('rejects XML-invalid input without silently dropping it',async()=>{
   await expect(makeDocx('test\u0000content')).rejects.toThrow();
