@@ -22,6 +22,7 @@
     "@supabase/ssr": "^0.6.1",
     "@supabase/supabase-js": "^2.49.4",
     "docx": "^9.16.0",
+    "libheif-js": "1.23.7",
     "lucide-react": "^0.468.0",
     "next": "^15.2.4",
     "nodemailer": "^10.6.6",
@@ -31,6 +32,7 @@
     "react-dom": "^19.0.0",
     "saxes": "^6.0.0",
     "server-only": "^0.0.1",
+    "sharp": "0.35.5",
     "stripe": "^23.2.0",
     "yauzl": "^3.4.0",
     "zod": "^4.6.7"
