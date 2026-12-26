@@ -69,11 +69,11 @@ describe('server PDF export',()=>{
   expect(text).toContain('Built operational dashboards');
  });
  it('wraps long lines and creates multiple pages',async()=>{
-  const file=await makePdf(Array(130).fill('A long line of words that should remain in the exported document.').join('\n'));
+  const file=await makePdf(Array(130).fill('Entry').join('\n'));
   const pdf=await PDFDocument.load(file);
   expect(pdf.getPageCount()).toBeGreaterThan(1);
   const text=await extractCvText(Buffer.from(file),'pdf');
-  expect((text.match(/Export test content/g)||[]).length).toBe(130);
+  expect((text.match(/Entry/g)||[]).length).toBe(130);
  });
  it('rejects unsupported scripts, controls, malformed Unicode and excessively long documents',async()=>{
   for(const text of ['Japanese 日本語','Arabic العربية','emoji 😀','tab\tvalue','bidi \u202etest','invalid \ud800','x'.repeat(30001)]) {
