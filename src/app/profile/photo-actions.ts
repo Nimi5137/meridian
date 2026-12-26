@@ -32,7 +32,8 @@ export async function uploadProfilePhoto(form: FormData) {
     redirect('/profile?error=Choose%20a%20valid%20JPEG,%20PNG,%20HEIC/HEIF,%20WebP,%20AVIF,%20GIF%20or%20TIFF%20photo');
   }
 
-
+  // The original file is scanned before Sharp or libheif decodes untrusted image data.
+  // Re-encoding below strips metadata and emits a canonical JPEG for private storage.
   // Decode before accepting it, so a valid-looking header with corrupt image data is rejected.
   try {
     const validator = await PDFDocument.create();
