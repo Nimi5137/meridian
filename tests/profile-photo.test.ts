@@ -97,7 +97,7 @@ describe('profile photo upload validation and normalization', () => {
     expect(await sanitizeProfilePhoto(new Uint8Array([0x3c, 0x73, 0x76, 0x67]))).toBeNull();
     expect(await sanitizeProfilePhoto(transparentPng.slice(0, 24))).toBeNull();
     expect(MAX_PROFILE_PHOTO_BYTES).toBe(4 * 1024 * 1024);
-    expect(MAX_PROFILE_PHOTO_UPLOAD_BYTES).toBe(10 * 1024 * 1024);
+    expect(MAX_PROFILE_PHOTO_UPLOAD_BYTES).toBe(4 * 1024 * 1024);
     expect(await sanitizeProfilePhoto(new Uint8Array(MAX_PROFILE_PHOTO_UPLOAD_BYTES + 1))).toBeNull();
   });
 });
@@ -130,7 +130,10 @@ describe('profile photo upload security boundary', () => {
     expect(action).toContain("import { adminClient } from '@/lib/supabase/admin'");
     expect(action).toContain("import { scanCv } from '@/lib/cv/malware-scan'");
     expect(action).toContain('const photo = await sanitizeProfilePhoto(');
-    expect(action).toContain('const scan = await scanCv(photo.bytes)');
+    expect(action).toContain('const inputBytes = new Uint8Array(await file.arrayBuffer())');
+    expect(action).toContain('const scan = await scanCv(inputBytes)');
+    expect(action).toContain('const photo = await sanitizeProfilePhoto(inputBytes)');
+    expect(action.indexOf('const scan = await scanCv(inputBytes)')).toBeLessThan(action.indexOf('const photo = await sanitizeProfilePhoto(inputBytes)'));
     expect(action).toContain("if (scan !== 'clean')");
     expect(action).toContain("adminClient().storage.from('career-documents')");
   });
