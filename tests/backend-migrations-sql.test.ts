@@ -81,6 +81,7 @@ create table public.ai_usage_observations (
 );
 create table public.profiles (user_id uuid primary key, full_name text);
 create table public.profile_field_sources (user_id uuid, field text, source text);
+create table public.notifications (notif_id uuid primary key, user_id uuid);
 `;
 
 const MIGRATIONS = [
@@ -162,7 +163,9 @@ function splitStatements(src: string): string[] {
 /** Keep only DDL statements that pg-mem can execute (skip functions/grants/policies/RLS). */
 function ddlStatements(src: string): string[] {
   return splitStatements(src)
-    .map((statement) => statement.replace(/content_sha256\s*~\s*'\^\[0-9a-f\]\{64\}\$'/i, 'length(content_sha256) = 64'))
+    .map((statement) => statement
+      .replace(/content_sha256\s*~\s*'\^\[0-9a-f\]\{64\}\$'/i, 'length(content_sha256) = 64')
+      .replace(/recipient_email\s*~\*\s*'[^']*'/i, 'true'))
     .filter((s) => {
     const lower = s.toLowerCase();
     if (lower.startsWith('create or replace function')) return false;
