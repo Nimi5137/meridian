@@ -15,7 +15,7 @@ import {applyProfileFieldProvenance,confirmedProfileFacts} from '@/lib/profile/p
 import {makePdf} from '@/lib/documents/pdf';
 import {getApplicationDocumentPhotoPath,parseApplicationDocumentContent} from '@/lib/documents/application-document';
 import {sanitizeProfilePhoto} from '@/lib/documents/profile-photo';
-import {getCvAttachmentStatus,getCvAttachmentStatusMessage,type CvAttachmentStatus} from '@/lib/applications/cv-attachment-status';
+import {getCvAttachmentStatus,getCvAttachmentStatusMessage} from '@/lib/applications/cv-attachment-status';
 
 export type EmailActionState={kind:'idle'|'error'|'success'|'unknown';message:string};
 const initialError=(message:string):EmailActionState=>({kind:'error',message});
