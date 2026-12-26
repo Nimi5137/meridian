@@ -147,7 +147,7 @@ create or replace function public.record_affiliate_paid_invoice(
  p_invoice_id text,p_user_id uuid,p_paid_at timestamptz,p_currency text,p_eligible_revenue_minor bigint
 ) returns jsonb language plpgsql security definer set search_path='' as $$
 declare a public.affiliate_attributions%rowtype; s public.affiliate_program_settings%rowtype;
-declare payment_no integer; commission_amount bigint; expiry timestamptz; hold_until timestamptz;
+payment_no integer; commission_amount bigint; expiry timestamptz; hold_until timestamptz;
 begin
  if p_invoice_id is null or length(p_invoice_id)>255 or p_eligible_revenue_minor<0 or p_currency !~ '^[a-z]{3}$' then raise exception 'Invalid invoice data'; end if;
  select * into a from public.affiliate_attributions where referred_user_id=p_user_id for update;
