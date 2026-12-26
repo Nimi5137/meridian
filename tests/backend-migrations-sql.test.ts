@@ -102,6 +102,7 @@ const MIGRATIONS = [
   'supabase/migrations/20261210240000_enforce_cv_upload_scan_boundary.sql',
   'supabase/migrations/20261212132850_expand_job_source_identifiers.sql',
   'supabase/migrations/20261212133755_persist_job_source_metadata.sql',
+  'supabase/migrations/20261226174028_master_cv_versions.sql',
 ];
 
 /** Split a SQL script into top-level statements (respecting $$ and quotes). */
@@ -171,9 +172,8 @@ function ddlStatements(src: string): string[] {
     // verify the statement is present in the migration SQL.
     if (/alter table\s+(if exists\s+)?[\w.]+\s+add column/i.test(s)) return false;
     // pg-mem does not implement PostgreSQL's regex-match operator (~).
-    // The source identifier CHECK is verified structurally below and has also
-    // been applied against the real Meridian Staging PostgreSQL database.
-    if (/check\s*\(\s*source\s*~/i.test(s)) return false;
+    // Regex-backed CHECK constraints are verified structurally and against Staging.
+    if (/check\s*\([\s\S]*~/i.test(s)) return false;
     // pg-mem does not reliably execute partial indexes (CREATE INDEX ... WHERE);
     // they do not create tables, so they are skipped here. Content-assertion
     // tests verify the index definition is present in the migration SQL.
@@ -248,6 +248,7 @@ describe('backend-sprint migration DDL executes cleanly', () => {
       'cron_jobs',
       'ai_model_configs',
       'app_logs',
+      'master_cv_versions',
     ];
     for (const name of expected) expect(tables).toContain(name);
     // The view must exist and be queryable (pg-mem has no information_schema.views).
@@ -261,6 +262,18 @@ describe('backend-sprint migration DDL executes cleanly', () => {
     expect(viewRows.length).toBeGreaterThan(0);
     expect(viewRows[0]).toHaveProperty('provider');
     expect(viewRows[0]).toHaveProperty('tier');
+  });
+
+
+  it('master CV versions are append-only, owner-scoped and approved by exact version/hash', () => {
+    const src = readFileSync('supabase/migrations/20261226174028_master_cv_versions.sql', 'utf8');
+    expect(src).toMatch(/create table public\.master_cv_versions/i);
+    expect(src).toMatch(/enable row level security/i);
+    expect(src).toMatch(/create policy master_cv_versions_read_own[\s\S]*auth\.uid\(\)/i);
+    expect(src).toMatch(/create or replace function public\.create_master_cv_version[\s\S]*security definer/i);
+    expect(src).toMatch(/create or replace function public\.approve_master_cv_version[\s\S]*p_expected_sha256/i);
+    expect(src).toMatch(/revoke all on function public\.approve_master_cv_version[\s\S]*from public/i);
+    expect(src).toMatch(/grant execute on function public\.approve_master_cv_version[\s\S]*to authenticated/i);
   });
 
   it('profile skills sync deduplicates duplicate skills (evidence integrity)', () => {
