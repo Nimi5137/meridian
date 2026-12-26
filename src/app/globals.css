@@ -531,3 +531,7 @@
 .keyword-relevance-tags{display:flex;flex-wrap:wrap;gap:5px}
 .keyword-relevance-tags span{padding:4px 7px;border-radius:20px;background:#edf4f0;color:#52756a;font-size:9px;font-weight:700}
 .keyword-relevance p{margin:0;color:#89928e;font-size:9px;line-height:1.55}
+
+.email-attachment-choice{padding:10px 12px;border:1px solid #dce8e2;border-radius:8px;background:#f7faf7}
+.email-attachment-note{margin:8px 0 0;padding:7px 9px;border-left:2px solid #477f72;background:#f7faf7;color:#526b61;font-size:11px}
+.email-attachment-choice input{width:auto;margin-top:2px}
