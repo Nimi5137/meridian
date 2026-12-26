@@ -11,7 +11,7 @@ export async function POST(request:Request){
   const {user}=await requireUser();const settings=await activeProgramme();if(!settings.recruitment_open)return NextResponse.json({error:'Affiliate registration is currently closed.'},{status:403});
   const db=adminClient();const existing=await db.from('affiliates').select('id').eq('user_id',user.id).maybeSingle();if(existing.data)return NextResponse.json({error:'An affiliate account already exists.'},{status:409});
   let code=newReferralCode();for(let attempt=0;attempt<5;attempt++){const taken=await db.from('affiliates').select('id').eq('referral_code',code).maybeSingle();if(!taken.data)break;code=newReferralCode();}
-  const inserted=await db.from('affiliates').insert({user_id:user.id,referral_code:code,status:'pending',display_name:parsed.data.displayName,country_code:parsed.data.countryCode,terms_version:'affiliate-terms-v1'}).select('id,referral_code,status').single();
+  const inserted=await db.from('affiliates').insert({user_id:user.id,referral_code:code,status:'pending',display_name:parsed.data.displayName,country_code:parsed.data.countryCode,terms_version:'affiliate-terms-v1',terms_settings_version:settings.version}).select('id,referral_code,status').single();
   if(inserted.error||!inserted.data)throw new Error('Affiliate registration failed');
   return NextResponse.json({affiliate:inserted.data},{status:201});
  }catch{return NextResponse.json({error:'Could not complete affiliate registration.'},{status:500});}
