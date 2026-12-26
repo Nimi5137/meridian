@@ -17,9 +17,9 @@ const MARGIN_BOTTOM = 48;
 const MAX_PAGES = 30;
 const HEADER_PHOTO_WIDTH = 76;
 const HEADER_PHOTO_HEIGHT = 94;
-const supportedLetter = /[\\p{Script=Latin}\\p{Script=Greek}\\p{Script=Cyrillic}]/u;
-const isLetter = /\\p{Letter}/u;
-const unsafeControl = /[\\p{Cc}\\p{Cf}\\p{Cs}\\p{Zl}\\p{Zp}]/u;
+const supportedLetter = /[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}]/u;
+const isLetter = /\p{Letter}/u;
+const unsafeControl = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u;
 
 function validateBlocks(blocks: DocumentBlock[], font: PDFFont) {
   const available = new Set(font.getCharacterSet());
