@@ -17,4 +17,3 @@ create unique index affiliate_one_active_pricing_scenario on public.affiliate_pr
 insert into public.affiliate_pricing_scenarios(version,active) values(1,true);
 alter table public.affiliate_pricing_scenarios enable row level security;
 grant select,insert,update on public.affiliate_pricing_scenarios to service_role;
-grant usage,select on sequence public.affiliate_pricing_scenarios_id_seq to service_role;
