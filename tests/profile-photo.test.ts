@@ -62,6 +62,14 @@ const cv = {
 };
 
 describe('profile photo upload validation and normalization', () => {
+  it('loads the pinned HEIC decoder bundle and exposes its decoder API', async () => {
+    // The package provides a CommonJS bundle without TypeScript declarations.
+    // @ts-expect-error libheif-js intentionally has no TypeScript declaration file.
+    const loaded = await import('libheif-js/wasm-bundle');
+    const api = (loaded as { default?: unknown }).default ?? loaded;
+    expect(typeof (api as { HeifDecoder?: unknown }).HeifDecoder).toBe('function');
+  });
+
   it('normalizes PNG input to a metadata-free JPEG with bounded dimensions', async () => {
     const transparentPng = await createTransparentPng();
     const photo = await sanitizeProfilePhoto(transparentPng);
