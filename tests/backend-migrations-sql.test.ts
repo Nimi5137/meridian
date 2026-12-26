@@ -67,7 +67,8 @@ create table public.job_boards (
 create table public.applications (
   id uuid primary key, user_id uuid, job_id uuid, status text,
   current_title text, company text, form_data jsonb, job_description text,
-  external_ref text, updated_at timestamptz, created_at timestamptz
+  external_ref text, updated_at timestamptz, created_at timestamptz,
+  unique (id, user_id)
 );
 create table public.application_documents (
   id uuid primary key, user_id uuid, application_id uuid, kind text,
@@ -81,6 +82,7 @@ create table public.ai_usage_observations (
 );
 create table public.profiles (user_id uuid primary key, full_name text);
 create table public.profile_field_sources (user_id uuid, field text, source text);
+create table public.notifications (notif_id uuid primary key, user_id uuid, created_at timestamptz);
 `;
 
 const MIGRATIONS = [
@@ -104,6 +106,10 @@ const MIGRATIONS = [
   'supabase/migrations/20261212133755_persist_job_source_metadata.sql',
   'supabase/migrations/20261214180000_meridian_integrity_hardening.sql',
   'supabase/migrations/20261225133604_fix_ingestion_dead_letter_service_role.sql',
+  'supabase/migrations/20261222230000_application_messaging_and_email_outbox.sql',
+  'supabase/migrations/20261226174028_master_cv_versions.sql',
+  'supabase/migrations/20261226174259_master_cv_gdpr_export.sql',
+  'supabase/migrations/20261226174336_master_cv_gdpr_delete_count.sql',
 ];
 
 /** Split a SQL script into top-level statements (respecting $$ and quotes). */
@@ -157,8 +163,14 @@ function splitStatements(src: string): string[] {
 
 /** Keep only DDL statements that pg-mem can execute (skip functions/grants/policies/RLS). */
 function ddlStatements(src: string): string[] {
-  return splitStatements(src).filter((s) => {
+  return splitStatements(src)
+    .map((statement) => statement
+      .replace(/content_sha256\s*~\s*'\^\[0-9a-f\]\{64\}\$'/i, 'length(content_sha256) = 64')
+      .replace(/\w*email\s*~\*\s*'[^']*'/i, 'true')
+      .replace(/\w*sha256\s*~\s*'[^']*'/i, 'true'))
+    .filter((s) => {
     const lower = s.toLowerCase();
+    if (lower.startsWith('create table public.notifications')) return false; // supplied by the minimal fixture
     if (lower.startsWith('create or replace function')) return false;
     if (lower.startsWith('create function')) return false;
     if (lower.startsWith('revoke')) return false;
@@ -269,6 +281,34 @@ describe('backend-sprint migration DDL executes cleanly', () => {
     expect(viewRows.length).toBeGreaterThan(0);
     expect(viewRows[0]).toHaveProperty('provider');
     expect(viewRows[0]).toHaveProperty('tier');
+  });
+
+  it('master CV versions are append-only, owner-scoped and approved by exact version/hash', () => {
+    const src = readFileSync('supabase/migrations/20261226174028_master_cv_versions.sql', 'utf8');
+    expect(src).toMatch(/create table public\.master_cv_versions/i);
+    expect(src).toMatch(/enable row level security/i);
+    expect(src).toMatch(/create policy master_cv_versions_read_own[\s\S]*auth\.uid\(\)/i);
+    expect(src).toMatch(/create or replace function public\.create_master_cv_version[\s\S]*security definer/i);
+    expect(src).toMatch(/create or replace function public\.approve_master_cv_version[\s\S]*p_expected_sha256/i);
+    expect(src).toMatch(/revoke all on function public\.approve_master_cv_version[\s\S]*from public/i);
+    expect(src).toMatch(/grant execute on function public\.approve_master_cv_version[\s\S]*to authenticated/i);
+  });
+
+  it('master CV GDPR export is restricted to the service role', () => {
+    const src = readFileSync('supabase/migrations/20261226174259_master_cv_gdpr_export.sql', 'utf8');
+    expect(src).toMatch(/gdpr_export_master_cv_versions/);
+    expect(src).toMatch(/security invoker/i);
+    expect(src).toMatch(/where r\.user_id = p_user_id/i);
+    expect(src).toMatch(/revoke all on function[\s\S]*from public/i);
+    expect(src).toMatch(/grant execute on function[\s\S]*to service_role/i);
+  });
+
+  it('master CV rows are included in account deletion bookkeeping', () => {
+    const src = readFileSync('supabase/migrations/20261226174336_master_cv_gdpr_delete_count.sql', 'utf8');
+    expect(src).toMatch(/gdpr_delete_user/);
+    expect(src).toMatch(/from public\.master_cv_versions where user_id = p_user_id/i);
+    expect(src).toMatch(/delete from auth\.users/i);
+    expect(src).toMatch(/grant execute on function[\s\S]*to service_role/i);
   });
 
   it('profile skills sync deduplicates duplicate skills (evidence integrity)', () => {

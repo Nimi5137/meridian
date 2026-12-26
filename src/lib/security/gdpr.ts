@@ -27,6 +27,7 @@ export interface GdprExport {
   notifications: unknown[];
   aiUsage: unknown[];
   aiTasks: unknown[];
+  master_cv_versions: unknown[];
 }
 
 /**
@@ -34,9 +35,15 @@ export interface GdprExport {
  * does not exist or the export fails.
  */
 export async function exportUserData(db: SupabaseClient, userId: string): Promise<GdprExport | null> {
-  const { data, error } = await db.rpc('gdpr_export_user', { p_user_id: userId });
-  if (error || !data || typeof data !== 'object') return null;
-  return data as unknown as GdprExport;
+  const [base, masterCvs] = await Promise.all([
+    db.rpc('gdpr_export_user', { p_user_id: userId }),
+    db.rpc('gdpr_export_master_cv_versions', { p_user_id: userId }),
+  ]);
+  if (base.error || !base.data || typeof base.data !== 'object' || masterCvs.error) return null;
+  return {
+    ...(base.data as Record<string, unknown>),
+    master_cv_versions: Array.isArray(masterCvs.data) ? masterCvs.data : [],
+  } as unknown as GdprExport;
 }
 
 /**
