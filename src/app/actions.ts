@@ -14,6 +14,8 @@ import {scanCv} from '@/lib/cv/malware-scan';
 import {runAiTask,AiSpendCapError} from '@/lib/ai/task-runner';
 import {createDocumentVersion,loadProfileEvidence,parseDocumentClaims,EMPTY_CLAIMS,type DocumentClaims} from '@/lib/applications/documents';
 import {wrapAsData,sanitizeForPrompt} from '@/lib/security/prompt-injection';
+import {createHash} from 'node:crypto';
+import {buildMasterCv} from '@/lib/cv/master-cv';
 const value = (f:FormData,k:string) => String(f.get(k) || '').trim();
 export async function authAction(form:FormData) {
  const mode=value(form,'mode'),email=value(form,'email');
@@ -69,11 +71,102 @@ export async function generateDocument(form:FormData) {
  revalidatePath(back); redirect(`${back}?saved=1&v=${result.version}&doc=${result.documentId}`);
 }
 export async function saveDocumentVersion(form:FormData) { const {db,user}=await requireUser(); const id=z.string().uuid().safeParse(value(form,'application_id')); const kind=z.enum(['cv','cover_letter']).safeParse(value(form,'kind')); const content=value(form,'content'); if(!id.success||!kind.success||!content||content.length>30000) redirect('/applications?error=Invalid%20document'); const back=`/applications/${id.data}`; let result; try { result=await createDocumentVersion(db,{userId:user.id,applicationId:id.data,kind:kind.data,content,claims:EMPTY_CLAIMS,provider:'manual',model:'manual'}); } catch { redirect(`${back}?error=Could%20not%20save%20document`); } revalidatePath(back); redirect(`${back}?saved=1&v=${result.version}&doc=${result.documentId}`); }
+
+function isSha256(value:string):boolean{return value.length===64&&Array.from(value).every(char=>(char>='0'&&char<='9')||(char>='a'&&char<='f'));}
+async function persistMasterCv(db:Awaited<ReturnType<typeof requireUser>>['db'],userId:string,content:string,source?:{profileUpdatedAt:string|null;entryCount:number}){
+ let profileUpdatedAt=source?.profileUpdatedAt??null;
+ let entryCount=source?.entryCount??0;
+ if(!source){
+  const [profile,entries]=await Promise.all([
+   db.from('profiles').select('updated_at').eq('user_id',userId).maybeSingle(),
+   db.from('career_entries').select('id,updated_at').eq('user_id',userId).limit(51),
+  ]);
+  if(profile.error||entries.error||(entries.data?.length||0)>50)throw new Error('Could not load the current profile or career entries.');
+  const timestamps=[profile.data?.updated_at,...(entries.data||[]).map(entry=>entry.updated_at)].filter((value):value is string=>typeof value==='string').sort();
+  profileUpdatedAt=timestamps[timestamps.length-1]||null;
+  entryCount=entries.data?.length||0;
+ }
+ const hash=createHash('sha256').update(content,'utf8').digest('hex');
+ const {data,error}=await db.rpc('create_master_cv_version',{
+  p_content:content,
+  p_content_sha256:hash,
+  p_source_profile_updated_at:profileUpdatedAt,
+  p_source_entry_count:entryCount,
+ });
+ const row=Array.isArray(data)?data[0]:data;
+ if(error||!row?.id||!Number.isInteger(row.version_number))throw new Error('Could not save the master CV version.');
+ return {id:row.id as string,version:row.version_number as number,hash};
+}
+export async function createMasterCvDraft(){
+ const {db,user}=await requireUser();
+ const [profile,entries]=await Promise.all([
+  db.from('profiles').select('full_name,headline,location,summary,skills,languages,licenses,certifications').eq('user_id',user.id).maybeSingle(),
+  db.from('career_entries').select('kind,title,organization,start_date,end_date,description').eq('user_id',user.id).order('start_date',{ascending:false,nullsFirst:false}).limit(51),
+ ]);
+ if(profile.error||entries.error||(entries.data?.length||0)>50)redirect('/profile?error=Could%20not%20load%20your%20profile%20for%20the%20master%20CV');
+ let content:string;
+ try{content=buildMasterCv(profile.data||{},entries.data||[]);}catch(e){redirect('/profile?error='+encodeURIComponent(e instanceof Error?e.message:'Could not build the master CV'));}
+ try{await persistMasterCv(db,user.id,content);}catch{redirect('/profile?error=Could%20not%20save%20the%20master%20CV');}
+ revalidatePath('/profile');
+ redirect('/profile?master_cv=draft_created');
+}
+export async function saveMasterCvDraft(form:FormData){
+ const {db,user}=await requireUser();
+ const content=String(form.get('content')||'').trim();
+ if(!content||content.length>30000)redirect('/profile?error=Master%20CV%20must%20contain%20between%201%20and%2030,000%20characters');
+ const latest=await db.from('master_cv_versions').select('source_profile_updated_at,source_entry_count').eq('user_id',user.id).order('version_number',{ascending:false}).limit(1).maybeSingle();
+ if(latest.error)redirect('/profile?error=Could%20not%20load%20the%20master%20CV%20source%20version');
+ const source=latest.data?{profileUpdatedAt:latest.data.source_profile_updated_at,entryCount:latest.data.source_entry_count}:undefined;
+ try{await persistMasterCv(db,user.id,content,source);}catch{redirect('/profile?error=Could%20not%20save%20the%20master%20CV%20version');}
+ revalidatePath('/profile');
+ redirect('/profile?master_cv=draft_saved');
+}
+export async function approveMasterCvVersion(form:FormData){
+ const {db,user}=await requireUser();
+ const id=z.string().uuid().safeParse(form.get('id'));
+ const version=Number(form.get('version'));
+ const hash=String(form.get('sha256')||'');
+ if(!id.success||!Number.isInteger(version)||version<1|| !isSha256(hash)||form.get('reviewed')!=='yes')redirect('/profile?error=Review%20and%20confirm%20the%20exact%20master%20CV%20version');
+ const {data,error}=await db.rpc('approve_master_cv_version',{p_id:id.data,p_expected_version:version,p_expected_sha256:hash});
+ if(error||data!=='approved')redirect('/profile?error=The%20master%20CV%20changed%20or%20could%20not%20be%20approved.%20Review%20the%20latest%20version.');
+ revalidatePath('/profile');
+ redirect('/profile?master_cv=approved');
+}
+export async function reuseMasterCvForApplication(form:FormData){
+ const {db,user}=await requireUser();
+ const applicationId=z.string().uuid().safeParse(form.get('application_id'));
+ const masterId=z.string().uuid().safeParse(form.get('master_cv_id'));
+ const version=Number(form.get('version'));
+ const hash=String(form.get('sha256')||'');
+ if(!applicationId.success||!masterId.success||!Number.isInteger(version)||version<1|| !isSha256(hash))redirect('/applications?error=Invalid%20master%20CV%20selection');
+ const back='/applications/'+applicationId.data;
+ const [app,master,entries]=await Promise.all([
+  db.from('applications').select('id').eq('id',applicationId.data).eq('user_id',user.id).maybeSingle(),
+  db.from('master_cv_versions').select('id,version_number,content,content_sha256,approved_at').eq('id',masterId.data).eq('user_id',user.id).not('approved_at','is',null).maybeSingle(),
+  db.from('career_entries').select('kind,title,organization').eq('user_id',user.id).limit(51),
+ ]);
+ if(app.error||!app.data||master.error||!master.data||master.data.version_number!==version||master.data.content_sha256!==hash||!master.data.approved_at||entries.error||(entries.data?.length||0)>50)redirect(back+'?error=The%20approved%20master%20CV%20is%20unavailable.%20Review%20your%20master%20CV%20in%20your%20profile.');
+ if(createHash('sha256').update(master.data.content,'utf8').digest('hex')!==hash)redirect(back+'?error=The%20master%20CV%20failed%20its%20integrity%20check');
+ const evidence=await loadProfileEvidence(db,user.id);
+ const claims:DocumentClaims=parseDocumentClaims({
+  skills:evidence.skills,licenses:evidence.licenses,
+  languages:evidence.languages.map(code=>({code,level:'unknown'})),
+  authorizations:evidence.workAuthorizations,
+  experience:(entries.data||[]).filter(e=>e.kind==='experience').slice(0,30).map(e=>({title:e.title,company:e.organization||undefined})),
+  education:(entries.data||[]).filter(e=>e.kind==='education').slice(0,20).map(e=>({degree:e.title,institution:e.organization||undefined})),
+ });
+ let result;
+ try{result=await createDocumentVersion(db,{userId:user.id,applicationId:applicationId.data,kind:'cv',content:master.data.content,claims,provider:'master_cv',model:'reused_master_cv_v'+version});}
+ catch{redirect(back+'?error=Could%20not%20reuse%20the%20approved%20master%20CV');}
+ revalidatePath(back);
+ redirect(back+'?saved=1&v='+result.version+'&doc='+result.documentId+'&reused_master_cv=1');
+}
+
 export async function uploadOriginal(form:FormData) {
  const {db,user}=await requireUser(); const file=form.get('cv'); if(!(file instanceof File)||file.size===0||file.size>4*1024*1024) redirect('/profile?error=Choose%20a%20PDF%20or%20DOCX%20file%20under%204%20MiB');
  const bytes=new Uint8Array(await file.arrayBuffer()); const pdf=bytes.length>=5 && new TextDecoder().decode(bytes.slice(0,5))==='%PDF-'; const docx=bytes.length>=4 && bytes[0]===0x50 && bytes[1]===0x4b && bytes[2]===0x03 && bytes[3]===0x04; const ext=file.name.toLowerCase().split('.').pop();
  if(!((ext==='pdf'&&pdf)||(ext==='docx'&&docx))) redirect('/profile?error=File%20contents%20do%20not%20match%20a%20PDF%20or%20DOCX');
  const scan=await scanCv(bytes);if(scan==='infected')redirect('/profile?error=The%20file%20was%20rejected%20by%20the%20malware%20scanner');if(scan!=='clean')redirect('/profile?error=Document%20scanning%20is%20unavailable.%20Upload%20is%20disabled');
  const mime=pdf?'application/pdf':'application/vnd.openxmlformats-officedocument.wordprocessingml.document'; const path=`${user.id}/${crypto.randomUUID()}.${ext}`; const storage=adminClient().storage; const {error}=await storage.from('career-documents').upload(path,bytes,{contentType:mime,upsert:false}); if(error) redirect('/profile?error=Upload%20failed');
- const filename=file.name.replace(/[\x00-\x1f\x7f/\\]/g,'_').slice(0,200); const {error:recordError}=await db.from('original_cvs').insert({user_id:user.id,storage_path:path,filename,size_bytes:file.size}); if(recordError) {await storage.from('career-documents').remove([path]); redirect('/profile?error=Could%20not%20save%20the%20upload%20record');} revalidatePath('/profile'); redirect('/profile?uploaded=1');
+ const filename=Array.from(file.name,(char)=>{const code=char.charCodeAt(0);return code<=31||code===127||char==='/'||char==='\\'?'_':char;}).join('').slice(0,200); const {error:recordError}=await db.from('original_cvs').insert({user_id:user.id,storage_path:path,filename,size_bytes:file.size}); if(recordError) {await storage.from('career-documents').remove([path]); redirect('/profile?error=Could%20not%20save%20the%20upload%20record');} revalidatePath('/profile'); redirect('/profile?uploaded=1');
 }
