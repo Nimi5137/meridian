@@ -85,7 +85,7 @@ async function prepareApprovedCvAttachment(
   const parsed=parseApplicationDocumentContent(document.content);
   if(!parsed||parsed.kind!=='cv')throw new Error('The approved CV could not be read.');
 
-  let photo:Awaited<ReturnType<typeof sanitizeProfilePhoto>>|undefined;
+  let photo:NonNullable<Awaited<ReturnType<typeof sanitizeProfilePhoto>>>|undefined;
   if(parsed.candidate.include_photo) {
     const path=getApplicationDocumentPhotoPath(document.content,userId);
     if(!path)throw new Error('The approved CV photo could not be verified.');
