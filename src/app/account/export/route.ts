@@ -25,6 +25,7 @@ const TABLES = [
  {name:'profile_licenses',key:'name'},
  {name:'profile_preferences',key:'user_id'},
  {name:'career_entries',key:'id'},
+ {name:'master_cv_versions',key:'id'},
  {name:'original_cvs',key:'id'},
  {name:'profile_imports',key:'id'},
  {name:'job_matches',key:'id'},
