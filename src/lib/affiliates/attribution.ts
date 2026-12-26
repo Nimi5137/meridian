@@ -1,7 +1,6 @@
 import 'server-only';
 import {createHash,randomBytes} from 'node:crypto';
 import {adminClient} from '@/lib/supabase/admin';
-import {activeProgramme} from './config';
 
 export function hashReferralToken(token:string){return createHash('sha256').update(token).digest('hex');}
 export function newReferralCode(){return randomBytes(6).toString('hex').toUpperCase();}
