@@ -1,4 +1,5 @@
 import {createHash,randomBytes} from 'node:crypto';
+import {renderApplicationEmailHtml} from './email-format';
 import {z} from 'zod';
 import {integrationKeyConfigured} from './crypto-core';
 function integrationAppOrigin():string {const raw=process.env.NEXT_PUBLIC_APP_URL;if(!raw)throw new Error('Application URL not configured');const url=new URL(raw);if(url.protocol!=='https:'&&!(url.protocol==='http:'&&['localhost','127.0.0.1'].includes(url.hostname)))throw new Error('Application URL must use HTTPS');return url.origin;}
@@ -72,17 +73,32 @@ export async function sendGmailMessage(
   const inReplyTo=input.inReplyTo===undefined?undefined:safeMessageIdSchema.parse(input.inReplyTo);
   const references=input.references===undefined?undefined:safeMessageIdSchema.parse(input.references);
   const encodedSubject=encodeMimeSubject(subject);
-  const encodedBody=Buffer.from(body,'utf8').toString('base64').match(/.{1,76}/g)?.join('\r\n')||'';
-  const headers=[
-    `To: ${to}`,
-    `Subject: ${encodedSubject}`,
+  const encodeMimeBody=(value:string)=>Buffer.from(value,'utf8').toString('base64').match(/.{1,76}/g)?.join('\r\n')||'';
+  const boundary='meridian-'+randomBytes(18).toString('hex');
+  const encodedText=encodeMimeBody(body);
+  const encodedHtml=encodeMimeBody(renderApplicationEmailHtml(body));
+  const mime=[
+    'To: '+to,
+    'Subject: '+encodedSubject,
     'MIME-Version: 1.0',
+    'Content-Type: multipart/alternative; boundary="'+boundary+'"',
+    ...(inReplyTo?['In-Reply-To: '+inReplyTo]:[]),
+    ...(references?['References: '+references]:[]),
+    '',
+    '--'+boundary,
     'Content-Type: text/plain; charset=UTF-8',
     'Content-Transfer-Encoding: base64',
-    ...(inReplyTo?[`In-Reply-To: ${inReplyTo}`]:[]),
-    ...(references?[`References: ${references}`]:[]),
-  ];
-  const raw=Buffer.from(headers.join('\r\n') + '\r\n\r\n' + encodedBody,'utf8').toString('base64url');
+    '',
+    encodedText,
+    '--'+boundary,
+    'Content-Type: text/html; charset=UTF-8',
+    'Content-Transfer-Encoding: base64',
+    '',
+    encodedHtml,
+    '--'+boundary+'--',
+    '',
+  ].join('\r\n');
+  const raw=Buffer.from(mime,'utf8').toString('base64url');
   const response=await transport('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{
     method:'POST',headers:{authorization:`Bearer ${token}`,'content-type':'application/json'},
     body:JSON.stringify({raw,...(threadId?{threadId}:{})}),

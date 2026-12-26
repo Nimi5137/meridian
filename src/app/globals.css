@@ -414,6 +414,16 @@
   overflow-wrap:anywhere;
 }
 .document-header{margin-bottom:20px}
+.document-header-photo{display:flex;align-items:flex-start;justify-content:space-between;gap:20px}
+.document-header-copy{min-width:0;flex:1}
+.document-profile-photo{width:88px;height:110px;flex:0 0 auto;object-fit:cover;object-position:center;border-radius:7px;border:1px solid #dce8e2}
+.profile-photo-controls{display:flex;align-items:flex-start;gap:20px;flex-wrap:wrap}
+.profile-photo-preview{width:96px;height:120px;object-fit:cover;border-radius:8px;border:1px solid #dce8e2}
+.profile-photo-placeholder{width:96px;height:120px;display:grid;place-items:center;text-align:center;padding:10px;border:1px dashed #b9c9c1;border-radius:8px;color:#687873;font-size:12px}
+.profile-photo-actions{display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap}
+.profile-photo-actions .upload-form{display:grid;gap:8px;max-width:420px}
+.profile-photo-actions .upload-form small{color:#687873;font-size:12px}
+@media(max-width:560px){.document-header-photo{gap:12px}.document-profile-photo{width:68px;height:86px}.profile-photo-controls{gap:12px}}
 .document-header h1{font-family:Arial,Helvetica,sans-serif;font-size:30px;line-height:1.12;letter-spacing:-.7px;font-weight:750;color:#173a45;margin:0 0 5px}
 .document-header .document-headline{font-size:13px;line-height:1.45;font-weight:650;color:#477f72;margin:0 0 7px}
 .document-contact{font-size:10px;line-height:1.5;color:#687873;overflow-wrap:anywhere}
@@ -510,3 +520,14 @@
 .email-composer .check-label{align-items:flex-start}
 .email-composer .check-label input{width:auto;margin-top:2px}
 @media(max-width:600px){.email-ai-draft-form{padding:12px}.email-composer>.stack-form{gap:14px}}
+
+
+/* Cheap, transparent profile-to-opportunity keyword relevance signal. */
+.keyword-relevance{display:grid;gap:8px;padding:12px 13px;border:1px solid #e6ece9;border-radius:10px;background:#fafcfb}
+.keyword-relevance-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.keyword-relevance-head strong{font-size:20px;letter-spacing:-.4px;color:#356f62}
+.keyword-relevance-head span{font-size:10px;font-weight:800;color:#526e66}
+.keyword-relevance-head small{margin-left:auto;color:#8a948f;font-size:9px}
+.keyword-relevance-tags{display:flex;flex-wrap:wrap;gap:5px}
+.keyword-relevance-tags span{padding:4px 7px;border-radius:20px;background:#edf4f0;color:#52756a;font-size:9px;font-weight:700}
+.keyword-relevance p{margin:0;color:#89928e;font-size:9px;line-height:1.55}

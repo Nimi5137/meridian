@@ -2,7 +2,8 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import fontkit from '@pdf-lib/fontkit';
 import { PDFDocument, type PDFFont, rgb } from 'pdf-lib';
-import { applicationDocumentToBlocks, type DocumentBlock } from './application-document';
+import { applicationDocumentToBlocks, parseApplicationDocumentContent, type DocumentBlock } from './application-document';
+import type { ProfilePhotoAsset } from './profile-photo';
 
 // This embedded Noto Sans font supports Latin, Greek and Cyrillic. Complex/bidirectional
 // scripts require a shaping/layout engine and are rejected rather than exported incorrectly.
@@ -83,17 +84,34 @@ function wrapText(text: string, font: PDFFont, size: number, maxWidth: number): 
 }
 
 /** Produce a typographic A4 PDF from the same semantic blocks as the live preview and DOCX. */
-export async function makePdf(content: string): Promise<Uint8Array> {
+export async function makePdf(content: string, photo?: ProfilePhotoAsset): Promise<Uint8Array> {
   if (content.length > 30000 || !content.isWellFormed()) {
     throw new UnsupportedPdfText('Document is too long or contains invalid Unicode');
   }
   const blocks = applicationDocumentToBlocks(content);
+  const structured = parseApplicationDocumentContent(content);
+  const includePhoto = structured?.kind === 'cv' && structured.candidate.include_photo && !!photo;
   const pdf = await PDFDocument.create({ updateMetadata: false });
   pdf.registerFontkit(fontkit);
   const font = await pdf.embedFont(await readFile(FONT_PATH), { subset: true });
   validateBlocks(blocks, font);
   const width = PAGE_WIDTH - MARGIN_X * 2;
+  let embeddedPhoto = null;
+  if (includePhoto && photo) {
+    embeddedPhoto = photo.mimeType === 'image/jpeg'
+      ? await pdf.embedJpg(photo.bytes)
+      : await pdf.embedPng(photo.bytes);
+  }
   let page = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
+  if (embeddedPhoto) {
+    const size = embeddedPhoto.scaleToFit(72, 90);
+    page.drawImage(embeddedPhoto, {
+      x: PAGE_WIDTH - MARGIN_X - size.width,
+      y: PAGE_HEIGHT - MARGIN_TOP - size.height,
+      width: size.width,
+      height: size.height,
+    });
+  }
   let y = PAGE_HEIGHT - MARGIN_TOP;
   let pages = 1;
 
@@ -117,8 +135,8 @@ export async function makePdf(content: string): Promise<Uint8Array> {
     });
     y -= lineHeight;
   };
-  const writeParagraph = (text: string, options: { size: number; color: ReturnType<typeof rgb>; indent?: number; after?: number }) => {
-    const lines = wrapText(text, font, options.size, width - (options.indent ?? 0));
+  const writeParagraph = (text: string, options: { size: number; color: ReturnType<typeof rgb>; indent?: number; after?: number; maxWidth?: number }) => {
+    const lines = wrapText(text, font, options.size, options.maxWidth ?? (width - (options.indent ?? 0)));
     for (const line of lines) writeLine(line, { size: options.size, color: options.color, x: MARGIN_X + (options.indent ?? 0) });
     y -= options.after ?? 6;
   };
@@ -131,13 +149,13 @@ export async function makePdf(content: string): Promise<Uint8Array> {
     switch (block.type) {
       case 'title':
         y -= 3;
-        writeParagraph(block.text, { size: 23, color: ink, after: 3 });
+        writeParagraph(block.text, { size: 23, color: ink, after: 3, ...(embeddedPhoto ? { maxWidth: width - 90 } : {}) });
         break;
       case 'subtitle':
-        writeParagraph(block.text, { size: 11.5, color: green, after: 5 });
+        writeParagraph(block.text, { size: 11.5, color: green, after: 5, ...(embeddedPhoto ? { maxWidth: width - 90 } : {}) });
         break;
       case 'contact':
-        writeParagraph(block.text, { size: 8.5, color: muted, after: 8 });
+        writeParagraph(block.text, { size: 8.5, color: muted, after: 8, ...(embeddedPhoto ? { maxWidth: width - 90 } : {}) });
         break;
       case 'heading':
         y -= 7;

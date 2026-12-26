@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {z} from 'zod';
 import {integrationKeyConfigured} from './crypto-core';
+import {renderApplicationEmailHtml} from './email-format';
 import type {Tokens} from './google-core';
 function integrationAppOrigin():string {const raw=process.env.NEXT_PUBLIC_APP_URL;if(!raw)throw new Error('Application URL not configured');const url=new URL(raw);if(url.protocol!=='https:'&&!(url.protocol==='http:'&&['localhost','127.0.0.1'].includes(url.hostname)))throw new Error('Application URL must use HTTPS');return url.origin;}
 export const microsoftKinds=['outlook','microsoft_calendar'] as const;
@@ -131,7 +132,7 @@ export async function sendOutlookMessage(
   // unlike createReply + PATCH, which requires the broader Mail.ReadWrite.
   const sent=await transport('https://graph.microsoft.com/v1.0/me/messages/'+encodeURIComponent(replyTo)+'/reply',{
    method:'POST',headers,body:JSON.stringify({message:{
-    body:{contentType:'Text',content:body},
+    body:{contentType:'HTML',content:renderApplicationEmailHtml(body)},
     toRecipients:[{emailAddress:{address:to}}],
    }}),
    signal:AbortSignal.timeout(15000),redirect:'error',cache:'no-store',
@@ -146,7 +147,7 @@ export async function sendOutlookMessage(
  const sentAfter=new Date(Date.now()-120000).toISOString();
  const sent=await transport('https://graph.microsoft.com/v1.0/me/sendMail',{
   method:'POST',headers,body:JSON.stringify({message:{
-   subject,body:{contentType:'Text',content:body},
+   subject,body:{contentType:'HTML',content:renderApplicationEmailHtml(body)},
    toRecipients:[{emailAddress:{address:to}}],
    internetMessageHeaders:[{name:'x-meridian-client-request-id',value:requestId}],
   },saveToSentItems:true}),

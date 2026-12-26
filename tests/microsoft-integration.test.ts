@@ -1,6 +1,7 @@
 import {describe,it,expect,vi,beforeEach,afterEach} from 'vitest';
 vi.mock('server-only',()=>({}));
 import {microsoftAuthorizationUrl,exchangeMicrosoftCode,refreshMicrosoftTokens,microsoftAccount,microsoftCalendarEvents,sendOutlookMessage,outlookConversation} from '../src/lib/integrations/microsoft';
+import {renderApplicationEmailHtml} from '../src/lib/integrations/email-format';
 beforeEach(()=>{process.env.INTEGRATION_ENCRYPTION_KEY=Buffer.alloc(32,7).toString('base64');process.env.MICROSOFT_OAUTH_CLIENT_ID='test-client';process.env.MICROSOFT_OAUTH_CLIENT_SECRET='test-secret';process.env.SUPABASE_SERVICE_ROLE_KEY='test-server';process.env.NEXT_PUBLIC_SUPABASE_URL='https://example.supabase.co';process.env.NEXT_PUBLIC_APP_URL='https://app.example.org';});
 afterEach(()=>vi.restoreAllMocks());
 
@@ -68,7 +69,7 @@ describe('Microsoft Graph mailbox integration',()=>{
   expect(String(f.mock.calls[0][0])).toContain('/me/sendMail');
   expect(f.mock.calls[0][1]).toMatchObject({method:'POST',redirect:'error'});
   expect(JSON.parse(String(f.mock.calls[0][1].body))).toMatchObject({
-   message:{toRecipients:[{emailAddress:{address:'hr@example.org'}}],body:{contentType:'Text',content:'Thank you.'},
+   message:{toRecipients:[{emailAddress:{address:'hr@example.org'}}],body:{contentType:'HTML',content:renderApplicationEmailHtml('Thank you.')},
     internetMessageHeaders:[{name:'x-meridian-client-request-id',value:requestId}]},
    saveToSentItems:true,
   });
@@ -84,7 +85,7 @@ describe('Microsoft Graph mailbox integration',()=>{
   expect(String(f.mock.calls[0][0])).toContain('/messages/employer-message-id/reply');
   expect(f.mock.calls[0][1]).toMatchObject({method:'POST'});
   expect(JSON.parse(String(f.mock.calls[0][1].body))).toEqual({message:{
-   body:{contentType:'Text',content:'My availability is Tuesday.'},
+   body:{contentType:'HTML',content:renderApplicationEmailHtml('My availability is Tuesday.')},
    toRecipients:[{emailAddress:{address:'hr@example.org'}}],
   }});
   expect(f).toHaveBeenCalledTimes(1);

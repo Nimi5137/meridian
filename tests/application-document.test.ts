@@ -34,12 +34,11 @@ describe('evidence quote validation', () => {
 });
 
 describe('compact cover-letter generation schema', () => {
-  it('accepts a letter response without unused CV-only fields', () => {
+  it('accepts two evidence-backed content paragraphs; the server adds the neutral closing', () => {
     const result = generatedCoverLetterDraftSchema.safeParse({
       coverLetterParagraphs: [
         { text: 'I am applying for this role because the company focuses on practical engineering challenges.', evidence: [{ source_ref: 'candidate:brief', quote: 'I enjoy practical engineering challenges.' }] },
         { text: 'My confirmed project work gives me a relevant foundation for the responsibilities described in the posting.', evidence: [{ source_ref: 'career:project', quote: 'Built a working prototype for a university project.' }] },
-        { text: 'I would welcome the opportunity to discuss how my experience could contribute to the team.', evidence: [{ source_ref: 'profile:summary', quote: 'Experience with project work and technical problem solving.' }] },
       ],
       requirementAssessments: [],
     });

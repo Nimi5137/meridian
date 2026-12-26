@@ -1,7 +1,9 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import { requireUser } from '@/lib/auth';
 import { Shell } from '@/components/Shell';
 import { uploadOriginal } from '@/app/actions';
+import { removeProfilePhoto, uploadProfilePhoto } from './photo-actions';
 import { ProfileForm } from './ProfileForm';
 import { ProfileVersionProvider } from '@/components/ProfileVersionContext';
 import { ProfileSectionsForm } from '@/components/ProfileSectionsForm';
@@ -14,7 +16,7 @@ import { formatCareerDate } from '@/lib/cv/date-precision';
 export default async function Profile({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; saved?: string; uploaded?: string }>;
+  searchParams: Promise<{ error?: string; saved?: string; uploaded?: string; photo?: string }>;
 }) {
   const { db, user } = await requireUser();
   const [
@@ -44,6 +46,14 @@ export default async function Profile({
     : { data: [], error: null };
 
   const p = await searchParams;
+  const profilePhotoPath = typeof data?.profile_photo_path === 'string' &&
+    data.profile_photo_path.startsWith(user.id + '/profile-photos/')
+      ? data.profile_photo_path
+      : null;
+  const profilePhotoResult = profilePhotoPath
+    ? await db.storage.from('career-documents').createSignedUrl(profilePhotoPath, 3600)
+    : null;
+  const profilePhotoUrl = profilePhotoResult?.data?.signedUrl ?? null;
   const structuredProfile = profileFromRaw((data ?? null) as Record<string, unknown> | null);
 
 
@@ -59,7 +69,36 @@ export default async function Profile({
       {(p.error || error) && <div className="alert error">{p.error || 'Could not load your profile.'}</div>}
       {p.saved && <div className="alert">Your profile has been saved.</div>}
       {p.uploaded && <div className="alert">Your original CV has been uploaded privately.</div>}
+      {p.photo === 'uploaded' && <div className="alert">Your profile photo has been uploaded privately.</div>}
+      {p.photo === 'removed' && <div className="alert">Your profile photo will no longer be included in new CV drafts.</div>}
       {sources.error && <div className="alert error">Could not load profile source labels.</div>}
+
+      <section className="panel form-section cv-upload profile-photo-section">
+        <div className="overline">YOUR CV PRESENTATION</div>
+        <h3>Profile photo (optional).</h3>
+        <p>Photo conventions vary by country, employer and industry. Add a professional headshot only when it suits the role and market. Meridian never uses your photo for job matching or qualification assessment.</p>
+        <div className="profile-photo-controls">
+          {profilePhotoUrl
+            ? <Image src={profilePhotoUrl} alt="Your saved profile photo" width={96} height={120} className="profile-photo-preview" unoptimized />
+            : <div className="profile-photo-placeholder">No photo uploaded</div>}
+          <div className="profile-photo-actions">
+            <form action={uploadProfilePhoto} className="upload-form">
+              <label>
+                {profilePhotoPath ? 'Replace photo' : 'Choose a photo'}
+                <input type="file" name="photo" accept="image/jpeg,image/png,.jpg,.jpeg,.png" required />
+              </label>
+              <small>JPG or PNG · up to 2 MiB. Use a clear, recent image.</small>
+              <button className="button button-dark">Upload photo</button>
+            </form>
+            {profilePhotoPath && (
+              <form action={removeProfilePhoto}>
+                <button className="button button-outline">Remove from profile</button>
+              </form>
+            )}
+          </div>
+        </div>
+        <p className="disclaimer">When a photo is available, newly generated CVs can include it by default. You can switch it off for any individual CV, and older document versions keep their original choice.</p>
+      </section>
 
       <ProfileVersionProvider initialVersion={data?.updated_at || null}>
         <ProfileForm

@@ -5,6 +5,7 @@ import { ArrowUpRight, MapPin } from 'lucide-react';
 import { requireUser } from '@/lib/auth';
 import { Shell } from '@/components/Shell';
 import { saveJob } from '@/app/actions';
+import { openApplicationStudioFromOpportunity } from '@/app/opportunities/actions';
 import { analyzeMatch } from '../match-actions';
 import { matchResultSchema, type MatchResult } from '@/lib/jobs/match-result';
 import { isMatchSnapshotFresh } from '@/lib/jobs/match-freshness';
@@ -234,9 +235,16 @@ export default async function JobDetail({ params, searchParams }: { params: Prom
               Apply on employer site <ArrowUpRight size={14} />
             </a>
           )}
+          <form action={openApplicationStudioFromOpportunity}>
+            <input type="hidden" name="job_id" value={id} />
+            <button className="button button-dark">Start / open Application Studio ↗</button>
+          </form>
+          <p className="disclaimer">
+            Your fit assessment is guidance, not an application gate. You can prepare and apply even when some requirements are not evidenced in your profile.
+          </p>
           <form action={saveJob}>
             <input type="hidden" name="job_id" value={id} />
-            <button className="button button-dark">Save opportunity</button>
+            <button className="button button-outline">Save opportunity</button>
           </form>
         </section>
         <section className="panel form-section">

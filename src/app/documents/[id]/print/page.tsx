@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { z } from 'zod';
 import { requireUser } from '@/lib/auth';
 import { ApplicationDocumentPreview } from '@/components/ApplicationDocumentPreview';
+import { getApplicationDocumentPhotoPath } from '@/lib/documents/application-document';
 import { PrintButton } from './PrintButton';
 
 export default async function PrintDocument({ params }: { params: Promise<{ id: string }> }) {
@@ -17,6 +18,11 @@ export default async function PrintDocument({ params }: { params: Promise<{ id: 
     .maybeSingle();
   if (error || !data) notFound();
   const kind = data.kind === 'cv' ? 'cv' : 'cover_letter';
+  const photoPath = getApplicationDocumentPhotoPath(data.content, user.id);
+  const photoResult = photoPath
+    ? await db.storage.from('career-documents').createSignedUrl(photoPath, 3600)
+    : null;
+  const photoSrc = photoResult?.data?.signedUrl ?? null;
   return (
     <main className="print-view">
       <div className="print-controls">
@@ -24,7 +30,7 @@ export default async function PrintDocument({ params }: { params: Promise<{ id: 
         <p>Review the formatted document before printing or saving it as a PDF.</p>
         <PrintButton />
       </div>
-      <ApplicationDocumentPreview content={data.content} kind={kind} />
+      <ApplicationDocumentPreview content={data.content} kind={kind} photoSrc={photoSrc} />
     </main>
   );
 }

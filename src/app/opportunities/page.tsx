@@ -22,6 +22,9 @@ import { contentHash } from '@/lib/jobs/enrichment';
 import { parsePersistedEligibility } from '@/lib/jobs/persisted-eligibility';
 import { opportunityListingStatusLabel } from '@/lib/jobs/opportunity-lifecycle-presentation';
 import { FEED_CATEGORY_META, type FeedCategory } from '@/lib/jobs/feed-consistency';
+import { applyProfileFieldProvenance, confirmedProfileFacts } from '@/lib/profile/provenance';
+import { scoreOpportunityKeywords, type KeywordRelevance } from '@/lib/jobs/keyword-match';
+import { openApplicationStudioFromOpportunity } from './actions';
 
 type EligibilityStatus = Eligibility;
 type PersonalEligibility = EligibilityResult & {
@@ -56,6 +59,7 @@ interface FeedCard {
   applied: boolean;
   eligibility: PersonalEligibility | null;
   centralIntelligence: CentralJobIntelligence | null;
+  keywordRelevance: KeywordRelevance | null;
 }
 
 /** Preserve every active filter when changing tabs, pages or sort order. */
@@ -237,6 +241,23 @@ function FeedCardView({ card }: { card: FeedCard }) {
       </div>
 
       {card.centralIntelligence && <CentralJobTags intelligence={card.centralIntelligence} />}
+      {card.keywordRelevance && (
+        <div className="keyword-relevance" aria-label="Keyword relevance, not qualification assessment">
+          <div className="keyword-relevance-head">
+            <strong>{card.keywordRelevance.score}%</strong>
+            <span>Keyword relevance</span>
+            <small>{card.keywordRelevance.matchedSkills.length}/{card.keywordRelevance.totalJobSkills} skill keywords</small>
+          </div>
+          {card.keywordRelevance.matchedSkills.length > 0 && (
+            <div className="keyword-relevance-tags">
+              {card.keywordRelevance.matchedSkills.slice(0, 5).map((skill) => (
+                <span key={skill}>{skill}</span>
+              ))}
+            </div>
+          )}
+          <p>Low-cost keyword overlap with your confirmed profile. This is a relevance signal, not proof that you meet the job requirements.</p>
+        </div>
+      )}
 
       {hasPersonalScore && card.eligibility ? (
         <>
@@ -272,6 +293,10 @@ function FeedCardView({ card }: { card: FeedCard }) {
         <Link href={`/jobs/${card.job_id}`} className="button button-small button-dark">
           View opportunity
         </Link>
+        <form action={openApplicationStudioFromOpportunity}>
+          <input type="hidden" name="job_id" value={card.job_id} />
+          <button className="button button-small button-outline">Open Application Studio ↗</button>
+        </form>
         <a href={card.listing_url} target="_blank" rel="noopener noreferrer" className="button button-small button-ghost">
           Original listing <ArrowUpRight size={14} />
         </a>
@@ -314,6 +339,23 @@ export default async function Opportunities({
   }>;
 }) {
   const { db, user } = await requireUser();
+  const [keywordProfileResult, keywordSourcesResult, keywordCareerResult] = await Promise.all([
+    db.from('profiles').select('skills,desired_roles,headline').eq('user_id', user.id).maybeSingle(),
+    db.from('profile_field_sources').select('field,review_state,verification_level').eq('user_id', user.id),
+    db.from('career_entries').select('title,review_state,verification_level')
+      .eq('user_id', user.id).eq('review_state', 'accepted').limit(50),
+  ]);
+  const confirmedKeywordProfile: Record<string, unknown> = keywordProfileResult.data && !keywordProfileResult.error && !keywordSourcesResult.error
+    ? applyProfileFieldProvenance(
+        keywordProfileResult.data as Record<string, unknown>,
+        keywordSourcesResult.data ?? [],
+      )
+    : {};
+  const confirmedCareerTitles = !keywordCareerResult.error
+    ? confirmedProfileFacts((keywordCareerResult.data ?? []) as Array<{
+        title: string; review_state?: unknown; verification_level?: unknown;
+      }>).map((entry) => entry.title).filter(Boolean)
+    : [];
   const p = await searchParams;
   const q = (p.q ?? '').trim().slice(0, 100);
   const sort = p.sort === 'date' ? 'date' : 'fit';
@@ -459,7 +501,7 @@ export default async function Opportunities({
             status: 'ready',
             requirementCount: centralIntelligence.requirements.length,
             confidence: centralIntelligence.jobCoverageConfidence,
-            jobFamily: centralIntelligence.job_family,
+            jobFamily: centralIntelligence.job_family || job.title,
             industryTags: centralIntelligence.industry_tags,
             seniority: centralIntelligence.seniority,
             workplaceArrangement: centralIntelligence.workplace_arrangement,
@@ -467,6 +509,25 @@ export default async function Opportunities({
             skills: centralIntelligence.skills,
           },
         }
+      : null;
+    const keywordRelevance = centralIntelligence
+      ? scoreOpportunityKeywords(
+          {
+            skills: String(confirmedKeywordProfile.skills ?? ''),
+            desiredRoles: String(confirmedKeywordProfile.desired_roles ?? ''),
+            headline: String(confirmedKeywordProfile.headline ?? ''),
+            careerTitles: confirmedCareerTitles,
+          },
+          {
+            skills: [
+              ...centralIntelligence.skills,
+              ...centralIntelligence.requirements
+                .filter((requirement) => requirement.category.toLowerCase() === 'skill')
+                .map((requirement) => requirement.text),
+            ],
+            jobFamily: centralIntelligence.job_family,
+          },
+        )
       : null;
 
     return [{
@@ -486,6 +547,7 @@ export default async function Opportunities({
       applied: Boolean(row.is_applied),
       eligibility,
       centralIntelligence,
+      keywordRelevance,
     }];
   });
 
@@ -502,8 +564,8 @@ export default async function Opportunities({
         <div className="eyebrow"><span className="eyebrow-dot" /> THE OPPORTUNITIES AHEAD</div>
         <h1>Your personalized <span>feed.</span></h1>
         <p>
-          Meridian shares one job-level analysis across candidates and shows your personal fit only
-          when a current assessment matches your confirmed profile and the latest listing.
+          Meridian shares one job-level analysis across candidates. It also shows a low-cost keyword
+          relevance signal from your confirmed profile, separate from evidence-based eligibility.
         </p>
       </div>
 
