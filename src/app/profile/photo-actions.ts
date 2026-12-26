@@ -6,7 +6,7 @@ import { PDFDocument } from 'pdf-lib';
 import { requireUser } from '@/lib/auth';
 import { adminClient } from '@/lib/supabase/admin';
 import { scanCv } from '@/lib/cv/malware-scan';
-import { MAX_PROFILE_PHOTO_BYTES, sanitizeProfilePhoto } from '@/lib/documents/profile-photo';
+import { MAX_PROFILE_PHOTO_UPLOAD_BYTES, sanitizeProfilePhoto } from '@/lib/documents/profile-photo';
 
 export async function uploadProfilePhoto(form: FormData) {
   const { db, user } = await requireUser();
@@ -14,13 +14,13 @@ export async function uploadProfilePhoto(form: FormData) {
   if (!(file instanceof File) || file.size < 1) {
     redirect('/profile?error=Choose%20a%20JPG%20or%20PNG%20photo');
   }
-  if (file.size > MAX_PROFILE_PHOTO_BYTES) {
-    redirect('/profile?error=Photo%20is%20too%20large.%20Choose%20a%20JPG%20or%20PNG%20under%204%20MiB');
+  if (file.size > MAX_PROFILE_PHOTO_UPLOAD_BYTES) {
+    redirect('/profile?error=Photo%20is%20too%20large.%20Choose%20an%20image%20under%2010%20MiB');
   }
 
-  const photo = sanitizeProfilePhoto(new Uint8Array(await file.arrayBuffer()));
+  const photo = await sanitizeProfilePhoto(new Uint8Array(await file.arrayBuffer()));
   if (!photo) {
-    redirect('/profile?error=The%20photo%20must%20be%20a%20valid%20JPG%20or%20PNG%20image%20with%20dimensions%20under%204096%20pixels');
+    redirect('/profile?error=Choose%20a%20valid%20JPEG,%20PNG,%20HEIC/HEIF,%20WebP,%20AVIF,%20GIF%20or%20TIFF%20photo');
   }
 
   const scan = await scanCv(photo.bytes);
@@ -34,8 +34,7 @@ export async function uploadProfilePhoto(form: FormData) {
   // Decode before accepting it, so a valid-looking header with corrupt image data is rejected.
   try {
     const validator = await PDFDocument.create();
-    if (photo.mimeType === 'image/jpeg') await validator.embedJpg(photo.bytes);
-    else await validator.embedPng(photo.bytes);
+    await validator.embedJpg(photo.bytes);
   } catch {
     redirect('/profile?error=The%20image%20could%20not%20be%20decoded.%20Please%20choose%20another%20photo');
   }
