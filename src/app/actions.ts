@@ -78,10 +78,11 @@ async function persistMasterCv(db:Awaited<ReturnType<typeof requireUser>>['db'],
  if(!source){
   const [profile,entries]=await Promise.all([
    db.from('profiles').select('updated_at').eq('user_id',userId).maybeSingle(),
-   db.from('career_entries').select('id').eq('user_id',userId).limit(51),
+   db.from('career_entries').select('id,updated_at').eq('user_id',userId).limit(51),
   ]);
   if(profile.error||entries.error||(entries.data?.length||0)>50)throw new Error('Could not load the current profile or career entries.');
-  profileUpdatedAt=profile.data?.updated_at||null;
+  const timestamps=[profile.data?.updated_at,...(entries.data||[]).map(entry=>entry.updated_at)].filter((value):value is string=>typeof value==='string').sort();
+  profileUpdatedAt=timestamps[timestamps.length-1]||null;
   entryCount=entries.data?.length||0;
  }
  const hash=createHash('sha256').update(content,'utf8').digest('hex');
