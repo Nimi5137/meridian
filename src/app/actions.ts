@@ -124,7 +124,7 @@ export async function approveMasterCvVersion(form:FormData){
  const id=z.string().uuid().safeParse(form.get('id'));
  const version=Number(form.get('version'));
  const hash=String(form.get('sha256')||'');
- if(!id.success||!Number.isInteger(version)||version<1||!/^[0-9a-f]{64}$/.test(hash)||form.get('reviewed')!=='yes')redirect('/profile?error=Review%20and%20confirm%20the%20exact%20master%20CV%20version');
+ if(!id.success||!Number.isInteger(version)||version<1|| !/^[0-9a-f]{64}$/.test(hash)||form.get('reviewed')!=='yes')redirect('/profile?error=Review%20and%20confirm%20the%20exact%20master%20CV%20version');
  const {data,error}=await db.rpc('approve_master_cv_version',{p_id:id.data,p_expected_version:version,p_expected_sha256:hash});
  if(error||data!=='approved')redirect('/profile?error=The%20master%20CV%20changed%20or%20could%20not%20be%20approved.%20Review%20the%20latest%20version.');
  revalidatePath('/profile');
@@ -136,7 +136,7 @@ export async function reuseMasterCvForApplication(form:FormData){
  const masterId=z.string().uuid().safeParse(form.get('master_cv_id'));
  const version=Number(form.get('version'));
  const hash=String(form.get('sha256')||'');
- if(!applicationId.success||!masterId.success||!Number.isInteger(version)||version<1||!/^[0-9a-f]{64}$/.test(hash))redirect('/applications?error=Invalid%20master%20CV%20selection');
+ if(!applicationId.success||!masterId.success||!Number.isInteger(version)||version<1|| !/^[0-9a-f]{64}$/.test(hash))redirect('/applications?error=Invalid%20master%20CV%20selection');
  const back='/applications/'+applicationId.data;
  const [app,master,entries]=await Promise.all([
   db.from('applications').select('id').eq('id',applicationId.data).eq('user_id',user.id).maybeSingle(),
