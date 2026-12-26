@@ -335,6 +335,7 @@ export async function approveDocumentVersion(
   documentId: string,
   expectedVersion: number | undefined,
   evidence: ProfileEvidence,
+  userConfirmedDocument = false,
 ): Promise<'approved' | 'claims_mismatch' | 'stale_version' | 'not_found' | 'invalid'> {
   const { data, error } = await db
     .from('application_documents')
@@ -343,21 +344,30 @@ export async function approveDocumentVersion(
     .eq('user_id', userId)
     .single();
   if (error || !data) return 'not_found';
-  // When no expected version is supplied, use the version just read so the
-  // RPC guard still catches concurrent changes after this read (returns
-  // stale_version). A caller-supplied value pins to a specific version.
+  if (typeof data.content !== 'string' || !data.content.trim()) return 'invalid';
+
+  // Pin approval to the exact version fetched above. User approval can waive
+  // a profile-evidence mismatch, never a missing document or stale version.
   const expected = expectedVersion ?? data.version_number;
   const parsedClaims = documentClaimsSchema.safeParse(data.claims_json);
-  if (!parsedClaims.success) return 'claims_mismatch';
-  const claims = parsedClaims.data;
-  // Manual versions are explicitly attested by the candidate at save time.
-  // Older manual versions without this marker cannot be approved.
-  if ((data.provider === 'manual' || data.model === 'manual') &&
-      (claims.attestation !== 'user_confirmed' || validateUserAttestedClaims(data.content ?? '', claims).length > 0)) {
-    return 'claims_mismatch';
+  const claims = parsedClaims.success ? parsedClaims.data : EMPTY_CLAIMS;
+  const violations: string[] = [];
+
+  if (!parsedClaims.success) {
+    violations.push('Document claim metadata could not be assessed.');
+  } else {
+    if ((data.provider === 'manual' || data.model === 'manual') &&
+        (claims.attestation !== 'user_confirmed' || validateUserAttestedClaims(data.content, claims).length > 0)) {
+      violations.push('Manual document attestations could not be validated.');
+    }
+    violations.push(...validateClaimsAgainstEvidence(claims, evidence));
   }
-  const violations = validateClaimsAgainstEvidence(claims, evidence);
-  if (violations.length > 0) return 'claims_mismatch';
+
+  // The verifier informs the candidate; it does not overrule an explicit
+  // human review of this exact saved version. No document text or claim is
+  // rewritten here. The approval record remains tied to this immutable ID.
+  if (violations.length > 0 && !userConfirmedDocument) return 'claims_mismatch';
+
   const { data: result } = await db.rpc('approve_document_version', {
     p_id: documentId,
     p_expected_version: expected,
