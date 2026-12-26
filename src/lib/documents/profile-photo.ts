@@ -1,7 +1,7 @@
 import sharp from 'sharp';
 
 export const MAX_PROFILE_PHOTO_BYTES = 4 * 1024 * 1024;
-export const MAX_PROFILE_PHOTO_UPLOAD_BYTES = 10 * 1024 * 1024;
+export const MAX_PROFILE_PHOTO_UPLOAD_BYTES = MAX_PROFILE_PHOTO_BYTES;
 
 const MAX_PROFILE_PHOTO_PIXELS = 16_777_216;
 const MAX_PROFILE_PHOTO_EDGE = 4096;
@@ -94,7 +94,8 @@ async function decodeHeic(input: Uint8Array): Promise<{
   height: number;
 } | null> {
   const heif = await loadHeifModule();
-  const [image] = new heif.HeifDecoder().decode(input);
+  const images = new heif.HeifDecoder().decode(input);
+  const image = images.find((candidate) => candidate.is_primary()) ?? images[0];
   if (!image) return null;
 
   const width = image.get_width();
