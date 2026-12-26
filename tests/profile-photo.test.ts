@@ -9,10 +9,17 @@ import {
 } from '../src/lib/documents/profile-photo';
 import { getApplicationDocumentPhotoPath, parseApplicationDocumentContent } from '../src/lib/documents/application-document';
 
-const transparentPng = Uint8Array.from(Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/r1cAAAAASUVORK5CYII=',
-  'base64',
-));
+async function createTransparentPng(): Promise<Uint8Array> {
+  const png = await sharp({
+    create: {
+      width: 1,
+      height: 1,
+      channels: 4,
+      background: { r: 255, g: 255, b: 255, alpha: 0 },
+    },
+  }).png().toBuffer();
+  return new Uint8Array(png);
+}
 const transparentGif = Uint8Array.from(Buffer.from(
   'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
   'base64',
@@ -56,6 +63,7 @@ const cv = {
 
 describe('profile photo upload validation and normalization', () => {
   it('normalizes PNG input to a metadata-free JPEG with bounded dimensions', async () => {
+    const transparentPng = await createTransparentPng();
     const photo = await sanitizeProfilePhoto(transparentPng);
     expect(photo).not.toBeNull();
     expect(photo?.mimeType).toBe('image/jpeg');
@@ -67,6 +75,7 @@ describe('profile photo upload validation and normalization', () => {
   });
 
   it('normalizes the common browser and camera raster formats', async () => {
+    const transparentPng = await createTransparentPng();
     const formats = [
       ['JPEG', await sharp(transparentPng).jpeg().toBuffer()],
       ['WebP', await sharp(transparentPng).webp().toBuffer()],
@@ -84,6 +93,7 @@ describe('profile photo upload validation and normalization', () => {
   });
 
   it('rejects unsupported, corrupt, truncated and oversized uploads', async () => {
+    const transparentPng = await createTransparentPng();
     expect(await sanitizeProfilePhoto(new Uint8Array([0x3c, 0x73, 0x76, 0x67]))).toBeNull();
     expect(await sanitizeProfilePhoto(transparentPng.slice(0, 24))).toBeNull();
     expect(MAX_PROFILE_PHOTO_BYTES).toBe(4 * 1024 * 1024);
