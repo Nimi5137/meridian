@@ -15,6 +15,7 @@ import {applyProfileFieldProvenance,confirmedProfileFacts} from '@/lib/profile/p
 import {makePdf} from '@/lib/documents/pdf';
 import {getApplicationDocumentPhotoPath,parseApplicationDocumentContent} from '@/lib/documents/application-document';
 import {sanitizeProfilePhoto} from '@/lib/documents/profile-photo';
+import {getCvAttachmentStatus,getCvAttachmentStatusMessage,type CvAttachmentStatus} from '@/lib/applications/cv-attachment-status';
 
 export type EmailActionState={kind:'idle'|'error'|'success'|'unknown';message:string};
 const initialError=(message:string):EmailActionState=>({kind:'error',message});
@@ -37,8 +38,8 @@ function bodyHash(body:string):string {
 
 type UserDatabase = Awaited<ReturnType<typeof requireUser>>['db'];
 type CurrentApprovedCv =
-  | {status:'approved';document:{id:string;content:string;version_number:number}}
-  | {status:'unavailable'|'error'};
+  | {status:'available';document:{id:string;content:string;version_number:number}}
+  | {status:Exclude<CvAttachmentStatus,'available'>};
 
 async function loadCurrentApprovedCv(
   db:UserDatabase,
@@ -57,18 +58,26 @@ async function loadCurrentApprovedCv(
       .eq('application_id',applicationId).eq('user_id',userId)
       .order('approved_at',{ascending:false}).order('id',{ascending:false}).limit(1).maybeSingle(),
   ]);
-  if(application.error||cv.error||cover.error||approval.error)return {status:'error'};
-  if(!application.data||!cv.data||!approval.data)return {status:'unavailable'};
-  if(cv.data.kind!=='cv'||!cv.data.approved_flag||
-    approval.data.cv_document_id!==cv.data.id||
-    approval.data.cover_document_id!==(cover.data?.id??null)||
-    approval.data.questions_version!==application.data.questions_version) {
-    return {status:'unavailable'};
+  if(application.error||cv.error||cover.error||approval.error||!application.data) {
+    return {status:'verification_error'};
   }
-  const parsed=parseApplicationDocumentContent(cv.data.content);
-  if(!parsed||parsed.kind!=='cv')return {status:'unavailable'};
-  return {status:'approved',document:{
-    id:cv.data.id,content:cv.data.content,version_number:cv.data.version_number,
+  const status=getCvAttachmentStatus({
+    verificationFailed:false,
+    cvDocumentId:cv.data?.id??null,
+    cvApproved:Boolean(cv.data?.approved_flag),
+    coverLetterDocumentId:cover.data?.id??null,
+    currentQuestionsVersion:application.data.questions_version,
+    approval:approval.data?{
+      cv_document_id:approval.data.cv_document_id,
+      cover_document_id:approval.data.cover_document_id,
+      questions_version:approval.data.questions_version,
+    }:null,
+  });
+  if(status!=='available')return {status};
+  const parsed=parseApplicationDocumentContent(cv.data!.content);
+  if(!parsed||parsed.kind!=='cv')return {status:'verification_error'};
+  return {status:'available',document:{
+    id:cv.data!.id,content:cv.data!.content,version_number:cv.data!.version_number,
   }};
 }
 
@@ -80,7 +89,7 @@ type PreparedCvAttachment = {
 async function prepareApprovedCvAttachment(
   db:UserDatabase,
   userId:string,
-  document:Extract<CurrentApprovedCv,{status:'approved'}>['document'],
+  document:Extract<CurrentApprovedCv,{status:'available'}>['document'],
 ):Promise<PreparedCvAttachment> {
   const parsed=parseApplicationDocumentContent(document.content);
   if(!parsed||parsed.kind!=='cv')throw new Error('The approved CV could not be read.');
@@ -147,8 +156,7 @@ const applicationEmailDraftSchema=z.object({
   if(includeCv&&threadRaw)return fail('CV attachments are available for initial employer emails, not replies.');
   if(includeCv){
     const approvedCv=await loadCurrentApprovedCv(db,user.id,appId.data);
-    if(approvedCv.status==='error')return fail('Meridian could not verify the current approved CV. Refresh the application and try again.');
-    if(approvedCv.status!=='approved')return fail('Approve the current CV in Application Studio before selecting it as an email attachment.');
+    if(approvedCv.status!=='available')return fail(getCvAttachmentStatusMessage(approvedCv.status));
   }
   const job=Array.isArray(application.data.jobs)?application.data.jobs[0]:application.data.jobs;
   if(!job)return fail('The job details for this application are unavailable.');
@@ -293,8 +301,7 @@ export async function sendApplicationEmail(_previous:EmailActionState,form:FormD
   let preparedAttachment:PreparedCvAttachment|null=null;
   if(includeCv) {
     const approvedCv=await loadCurrentApprovedCv(db,user.id,appId.data);
-    if(approvedCv.status==='error')return initialError('Meridian could not verify the current approved CV. Refresh the application and try again. Nothing was sent.');
-    if(approvedCv.status!=='approved')return initialError('The CV or application answers changed after approval. Review and approve the current CV before attaching it. Nothing was sent.');
+    if(approvedCv.status!=='available')return initialError(getCvAttachmentStatusMessage(approvedCv.status)+' Nothing was sent.');
     try {
       preparedAttachment=await prepareApprovedCvAttachment(db,user.id,approvedCv.document);
     } catch {
