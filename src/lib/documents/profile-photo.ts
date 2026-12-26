@@ -1,3 +1,5 @@
+export const MAX_PROFILE_PHOTO_BYTES = 4 * 1024 * 1024;
+
 export type ProfilePhotoAsset = {
   bytes: Uint8Array;
   mimeType: 'image/jpeg' | 'image/png';
@@ -120,7 +122,7 @@ function scrubPng(bytes: Uint8Array): ProfilePhotoAsset | null {
 
 /** Validate a JPG/PNG file and remove common EXIF, XMP, IPTC and text metadata. */
 export function sanitizeProfilePhoto(input: Uint8Array): ProfilePhotoAsset | null {
-  if (input.length < 45 || input.length > 2 * 1024 * 1024) return null;
+  if (input.length < 45 || input.length > MAX_PROFILE_PHOTO_BYTES) return null;
   if (input[0] === 0xff && input[1] === 0xd8) return scrubJpeg(input);
   if (input.length >= 8 && PNG_SIGNATURE.every((value, index) => input[index] === value)) return scrubPng(input);
   return null;
