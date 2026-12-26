@@ -168,6 +168,7 @@ function ddlStatements(src: string): string[] {
       .replace(/recipient_email\s*~\*\s*'[^']*'/i, 'true'))
     .filter((s) => {
     const lower = s.toLowerCase();
+    if (/^create table public\\.notifications\\b/i.test(s)) return false; // supplied by the minimal fixture
     if (lower.startsWith('create or replace function')) return false;
     if (lower.startsWith('create function')) return false;
     if (lower.startsWith('revoke')) return false;
