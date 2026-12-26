@@ -63,7 +63,7 @@ describe('server PDF export',()=>{
   const pdf=await PDFDocument.load(file);
   expect(pdf.getPageCount()).toBe(1);
   const text=await extractCvText(Buffer.from(file),'pdf');
-  for(const section of ['Jane Doe','Data Analyst | Operations','Professional Summary','Core Skills','Professional Experience','North Star Ltd','Education','Reporting Automation','Languages']) {
+  for(const section of ['Jane Doe','Data Analyst | Operations','PROFESSIONAL SUMMARY','CORE SKILLS','PROFESSIONAL EXPERIENCE','North Star Ltd','EDUCATION','Reporting Automation','LANGUAGES']) {
    expect(text).toContain(section);
   }
   expect(text).toContain('Built operational dashboards');
@@ -73,7 +73,7 @@ describe('server PDF export',()=>{
   const pdf=await PDFDocument.load(file);
   expect(pdf.getPageCount()).toBeGreaterThan(1);
   const text=await extractCvText(Buffer.from(file),'pdf');
-  expect((text.match(/exported document/g)||[]).length).toBe(130);
+  expect((text.match(/Export test content/g)||[]).length).toBe(130);
  });
  it('rejects unsupported scripts, controls, malformed Unicode and excessively long documents',async()=>{
   for(const text of ['Japanese 日本語','Arabic العربية','emoji 😀','tab\tvalue','bidi \u202etest','invalid \ud800','x'.repeat(30001)]) {
