@@ -20,7 +20,7 @@ export async function processAffiliateInvoice(invoice:Stripe.Invoice){
 async function invoiceIdForCharge(charge:Stripe.Charge){
  if(!charge.payment_intent)return null;
  const intentId=typeof charge.payment_intent==='string'?charge.payment_intent:charge.payment_intent.id;
- const payments=await stripeClient().invoicePayments.list({payment:{payment_intent:intentId},limit:10});
+ const payments=await stripeClient().invoicePayments.list({payment:{type:'payment_intent',payment_intent:intentId},limit:10});
  const payment=payments.data.find(item=>item.status==='paid'&&Boolean(item.invoice));
  if(!payment)return null;
  return typeof payment.invoice==='string'?payment.invoice:payment.invoice.id;
