@@ -17,15 +17,23 @@ export async function processAffiliateInvoice(invoice:Stripe.Invoice){
  if(result.error)throw new Error('Affiliate invoice processing failed');
  return result.data;
 }
-export async function reverseAffiliateInvoiceFromCharge(charge:Stripe.Charge){
+async function invoiceIdForCharge(charge:Stripe.Charge){
  const stripe=stripeClient();let invoiceId=typeof charge.invoice==='string'?charge.invoice:charge.invoice?.id;
  if(!invoiceId&&charge.payment_intent){
   const intentId=typeof charge.payment_intent==='string'?charge.payment_intent:charge.payment_intent.id;
   const intent=await stripe.paymentIntents.retrieve(intentId);
   const latest=typeof intent.latest_charge==='string'?intent.latest_charge:intent.latest_charge?.id;
-  if(latest&&latest!==charge.id){const latestCharge=await stripe.charges.retrieve(latest);invoiceId=typeof latestCharge.invoice==='string'?latestCharge.invoice:latestCharge.invoice?.id;}
+  if(latest){const latestCharge=latest===charge.id?charge:await stripe.charges.retrieve(latest);invoiceId=typeof latestCharge.invoice==='string'?latestCharge.invoice:latestCharge.invoice?.id;}
  }
- if(!invoiceId)return false;
+ return invoiceId;
+}
+export async function reverseAffiliateInvoiceFromCharge(charge:Stripe.Charge){
+ const invoiceId=await invoiceIdForCharge(charge);if(!invoiceId)return false;
  const db=adminClient();const result=await db.rpc('reverse_affiliate_invoice',{p_invoice_id:invoiceId});
  if(result.error)throw new Error('Affiliate reversal failed');return Boolean(result.data);
+}
+export async function adjustAffiliateInvoiceRefundFromCharge(charge:Stripe.Charge){
+ const invoiceId=await invoiceIdForCharge(charge);if(!invoiceId||charge.amount<=0)return false;
+ const db=adminClient();const result=await db.rpc('adjust_affiliate_invoice_refund',{p_invoice_id:invoiceId,p_charge_amount:charge.amount,p_refunded_amount:charge.amount_refunded});
+ if(result.error)throw new Error('Affiliate refund adjustment failed');return Boolean(result.data);
 }
