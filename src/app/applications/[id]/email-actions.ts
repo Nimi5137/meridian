@@ -144,7 +144,7 @@ const applicationEmailDraftSchema=z.object({
     .select('id,job_id,jobs(title,company,description)')
     .eq('id',appId.data).eq('user_id',user.id).maybeSingle();
   if(application.error||!application.data)return fail('Application not found or unavailable.');
-  if(includeCv&&thread)return fail('CV attachments are available for initial employer emails, not replies.');
+  if(includeCv&&threadRaw)return fail('CV attachments are available for initial employer emails, not replies.');
   if(includeCv){
     const approvedCv=await loadCurrentApprovedCv(db,user.id,appId.data);
     if(approvedCv.status==='error')return fail('Meridian could not verify the current approved CV. Refresh the application and try again.');
