@@ -57,6 +57,28 @@ describe('Google OAuth and application-scoped mail APIs',()=>{
   expect(payload.threadId).toBeUndefined();
   expect(f.mock.calls[0][1]).toMatchObject({method:'POST',redirect:'error'});
  });
+ it('sends an approved CV as a PDF attachment inside multipart/mixed MIME',async()=>{
+  const attachment=Buffer.from('%PDF-1.7\\nMeridian approved CV');
+  const f=vi.fn().mockResolvedValue(new Response(JSON.stringify({id:'msg-attach',threadId:'thread-attach'})));
+  await expect(sendGmailMessage('token',{
+   to:'hr@example.org',subject:'Application',body:'Please find my CV attached.',
+   attachment:{filename:'CV.pdf',contentType:'application/pdf',bytes:new Uint8Array(attachment)},
+  },f)).resolves.toEqual({id:'msg-attach',threadId:'thread-attach'});
+  const payload=JSON.parse(String(f.mock.calls[0][1].body));
+  const mime=Buffer.from(payload.raw,'base64url').toString('utf8');
+  expect(mime).toContain('Content-Type: multipart/mixed; boundary="meridian-mixed-');
+  expect(mime).toContain('Content-Type: multipart/alternative; boundary="meridian-alt-');
+  expect(mime).toContain('Content-Type: application/pdf; name="CV.pdf"');
+  expect(mime).toContain('Content-Disposition: attachment; filename="CV.pdf"');
+  expect(mime).toContain(attachment.toString('base64'));
+ });
+ it('does not permit CV attachments on Gmail replies or invalid files',async()=>{
+  const f=vi.fn();
+  const attachment={filename:'CV.pdf',contentType:'application/pdf' as const,bytes:new Uint8Array(Buffer.from('%PDF-1.7\\nCV'))};
+  await expect(sendGmailMessage('token',{to:'hr@example.org',subject:'Re: Application',body:'Thanks.',threadId:'thread-1',attachment},f)).rejects.toThrow('not supported on employer replies');
+  await expect(sendGmailMessage('token',{to:'hr@example.org',subject:'Application',body:'CV',attachment:{...attachment,bytes:new Uint8Array([1,2,3])}},f)).rejects.toThrow();
+  expect(f).not.toHaveBeenCalled();
+ });
  it('replies in a Gmail thread using validated RFC message IDs',async()=>{
   const f=vi.fn().mockResolvedValue(new Response(JSON.stringify({id:'msg-2',threadId:'thread-1'})));
   expect(await sendGmailMessage('token',{to:'hr@example.org',subject:'Interview',body:'Tuesday works.',threadId:'thread-1',inReplyTo:'<reply@example.org>',references:'<reply@example.org>'},f))
