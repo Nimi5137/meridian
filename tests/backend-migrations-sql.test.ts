@@ -162,8 +162,8 @@ function splitStatements(src: string): string[] {
 /** Keep only DDL statements that pg-mem can execute (skip functions/grants/policies/RLS). */
 function ddlStatements(src: string): string[] {
   return splitStatements(src)
-    .map((statement) => statement.replace(/content_sha256\\s*~\\s*'\\^\\[0-9a-f\\]\\{64\\}\\.filter((s) => {
-    const lower = s.toLowerCase();
+    .map((statement) => statement.replace(/content_sha256\s*~\s*'\^\[0-9a-f\]\{64\}\$'/i, 'length(content_sha256) = 64'))
+    .filter((s) => {    const lower = s.toLowerCase();
     if (lower.startsWith('create or replace function')) return false;
     if (lower.startsWith('create function')) return false;
     if (lower.startsWith('revoke')) return false;
