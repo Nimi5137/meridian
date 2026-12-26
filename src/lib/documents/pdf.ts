@@ -109,7 +109,7 @@ export async function makePdf(content: string, photo?: ProfilePhotoAsset): Promi
   const includePhoto = structured?.kind === 'cv' && structured.candidate.include_photo && !!photo;
   const pdf = await PDFDocument.create({ updateMetadata: false });
   pdf.registerFontkit(fontkit);
-  const font = await pdf.embedFont(await readFile(FONT_PATH), { subset: true });
+  const font = await pdf.embedFont(await readFile(FONT_PATH), { subset: false });
   validateBlocks(blocks, font);
 
   const pages: PDFPage[] = [];
