@@ -1,0 +1,7 @@
+import {NextResponse} from 'next/server';
+import {z} from 'zod';
+import {requireUser} from '@/lib/auth';
+import {adminClient} from '@/lib/supabase/admin';
+import {isMeridianAdmin} from '@/lib/affiliates/config';
+const schema=z.object({status:z.enum(['active','suspended','rejected'])});
+export async function PATCH(request:Request,{params}:{params:Promise<{id:string}>}){try{const {user}=await requireUser();if(!isMeridianAdmin(user.id))return NextResponse.json({error:'Forbidden'},{status:403});const {id}=await params;const parsed=schema.safeParse(await request.json());if(!parsed.success)return NextResponse.json({error:'Invalid status.'},{status:400});const db=adminClient();const before=await db.from('affiliates').select('*').eq('id',id).single();if(before.error||!before.data)return NextResponse.json({error:'Affiliate not found.'},{status:404});const updated=await db.from('affiliates').update({status:parsed.data.status,verified_at:parsed.data.status==='active'?new Date().toISOString():before.data.verified_at,updated_at:new Date().toISOString()}).eq('id',id).select('*').single();if(updated.error)throw updated.error;const audit=await db.from('affiliate_audit_log').insert({actor_user_id:user.id,action:'change_affiliate_status',entity_type:'affiliate',entity_id:id,before_state:before.data,after_state:updated.data});if(audit.error)throw audit.error;return NextResponse.json({affiliate:updated.data});}catch{return NextResponse.json({error:'Could not update affiliate.'},{status:500});}}
