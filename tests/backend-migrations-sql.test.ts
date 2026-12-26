@@ -104,6 +104,10 @@ const MIGRATIONS = [
   'supabase/migrations/20261212133755_persist_job_source_metadata.sql',
   'supabase/migrations/20261214180000_meridian_integrity_hardening.sql',
   'supabase/migrations/20261225133604_fix_ingestion_dead_letter_service_role.sql',
+  'supabase/migrations/20261222230000_application_messaging_and_email_outbox.sql',
+  'supabase/migrations/20261226174028_master_cv_versions.sql',
+  'supabase/migrations/20261226174259_master_cv_gdpr_export.sql',
+  'supabase/migrations/20261226174336_master_cv_gdpr_delete_count.sql',
 ];
 
 /** Split a SQL script into top-level statements (respecting $$ and quotes). */
@@ -269,6 +273,34 @@ describe('backend-sprint migration DDL executes cleanly', () => {
     expect(viewRows.length).toBeGreaterThan(0);
     expect(viewRows[0]).toHaveProperty('provider');
     expect(viewRows[0]).toHaveProperty('tier');
+  });
+
+  it('master CV versions are append-only, owner-scoped and approved by exact version/hash', () => {
+    const src = readFileSync('supabase/migrations/20261226174028_master_cv_versions.sql', 'utf8');
+    expect(src).toMatch(/create table public\.master_cv_versions/i);
+    expect(src).toMatch(/enable row level security/i);
+    expect(src).toMatch(/create policy master_cv_versions_read_own[\s\S]*auth\.uid\(\)/i);
+    expect(src).toMatch(/create or replace function public\.create_master_cv_version[\s\S]*security definer/i);
+    expect(src).toMatch(/create or replace function public\.approve_master_cv_version[\s\S]*p_expected_sha256/i);
+    expect(src).toMatch(/revoke all on function public\.approve_master_cv_version[\s\S]*from public/i);
+    expect(src).toMatch(/grant execute on function public\.approve_master_cv_version[\s\S]*to authenticated/i);
+  });
+
+  it('master CV GDPR export is restricted to the service role', () => {
+    const src = readFileSync('supabase/migrations/20261226174259_master_cv_gdpr_export.sql', 'utf8');
+    expect(src).toMatch(/gdpr_export_master_cv_versions/);
+    expect(src).toMatch(/security invoker/i);
+    expect(src).toMatch(/where r\.user_id = p_user_id/i);
+    expect(src).toMatch(/revoke all on function[\s\S]*from public/i);
+    expect(src).toMatch(/grant execute on function[\s\S]*to service_role/i);
+  });
+
+  it('master CV rows are included in account deletion bookkeeping', () => {
+    const src = readFileSync('supabase/migrations/20261226174336_master_cv_gdpr_delete_count.sql', 'utf8');
+    expect(src).toMatch(/gdpr_delete_user/);
+    expect(src).toMatch(/from public\.master_cv_versions where user_id = p_user_id/i);
+    expect(src).toMatch(/delete from auth\.users/i);
+    expect(src).toMatch(/grant execute on function[\s\S]*to service_role/i);
   });
 
   it('profile skills sync deduplicates duplicate skills (evidence integrity)', () => {
