@@ -58,7 +58,7 @@ create table public.affiliate_attributions (
   commission_expires_at timestamptz,
   successful_payment_count integer not null default 0 check (successful_payment_count >= 0),
   unlock_reached_at timestamptz,
-  locked_terms_version integer not null,
+  locked_terms_version integer not null references public.affiliate_program_settings(version),
   created_at timestamptz not null default now()
 );
 create index affiliate_attributions_affiliate on public.affiliate_attributions(affiliate_id,attributed_at desc);
@@ -153,13 +153,11 @@ begin
  select * into a from public.affiliate_attributions where referred_user_id=p_user_id for update;
  if not found then return jsonb_build_object('recorded',false,'reason','no_attribution'); end if;
  if exists(select 1 from public.affiliate_invoice_events where invoice_id=p_invoice_id) then return jsonb_build_object('recorded',false,'reason','duplicate'); end if;
+ select * into s from public.affiliate_program_settings where version=a.locked_terms_version;
+ if not found then raise exception 'Locked affiliate settings unavailable'; end if;
  if a.first_paid_at is null then
-   select * into s from public.affiliate_program_settings where active=true;
-   if not found then raise exception 'Affiliate settings unavailable'; end if;
    update public.affiliate_attributions set first_paid_at=p_paid_at,commission_expires_at=p_paid_at + make_interval(months=>s.commission_duration_months),successful_payment_count=1 where id=a.id returning * into a;
  else
-   select * into s from public.affiliate_program_settings where active=true;
-   if not found then raise exception 'Affiliate settings unavailable'; end if;
    update public.affiliate_attributions set successful_payment_count=successful_payment_count+1 where id=a.id returning * into a;
  end if;
  payment_no:=a.successful_payment_count;
