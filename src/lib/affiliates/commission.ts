@@ -37,3 +37,10 @@ export async function adjustAffiliateInvoiceRefundFromCharge(charge:Stripe.Charg
  const db=adminClient();const result=await db.rpc('adjust_affiliate_invoice_refund',{p_invoice_id:invoiceId,p_charge_amount:charge.amount,p_refunded_amount:charge.amount_refunded});
  if(result.error)throw new Error('Affiliate refund adjustment failed');return Boolean(result.data);
 }
+
+export async function reverseAffiliateInvoiceFromDispute(dispute:Stripe.Dispute){
+ const chargeId=typeof dispute.charge==='string'?dispute.charge:dispute.charge?.id;
+ if(!chargeId)return false;
+ const charge=await stripeClient().charges.retrieve(chargeId);
+ return reverseAffiliateInvoiceFromCharge(charge);
+}
