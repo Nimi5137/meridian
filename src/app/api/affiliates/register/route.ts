@@ -6,9 +6,10 @@ import {activeProgramme} from '@/lib/affiliates/config';
 import {newReferralCode} from '@/lib/affiliates/attribution';
 const input=z.object({displayName:z.string().trim().min(2).max(100),countryCode:z.string().regex(/^[A-Z]{2}$/),acceptTerms:z.literal(true),referralCode:z.string().max(20).optional()});
 export async function POST(request:Request){
+ const {user}=await requireUser();
  const parsed=input.safeParse(await request.json().catch(()=>null));if(!parsed.success)return NextResponse.json({error:'Please complete the required fields.'},{status:400});
  try{
-  const {user}=await requireUser();const settings=await activeProgramme();if(!settings.recruitment_open)return NextResponse.json({error:'Affiliate registration is currently closed.'},{status:403});
+  const settings=await activeProgramme();if(!settings.recruitment_open)return NextResponse.json({error:'Affiliate registration is currently closed.'},{status:403});
   const db=adminClient();const existing=await db.from('affiliates').select('id').eq('user_id',user.id).maybeSingle();if(existing.data)return NextResponse.json({error:'An affiliate account already exists.'},{status:409});
   let code=newReferralCode();for(let attempt=0;attempt<5;attempt++){const taken=await db.from('affiliates').select('id').eq('referral_code',code).maybeSingle();if(!taken.data)break;code=newReferralCode();}
   const inserted=await db.from('affiliates').insert({user_id:user.id,referral_code:code,status:'pending',display_name:parsed.data.displayName,country_code:parsed.data.countryCode,terms_version:'affiliate-terms-v1',terms_settings_version:settings.version}).select('id,referral_code,status').single();
