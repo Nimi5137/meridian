@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { sanitizeProfilePhoto } from '../src/lib/documents/profile-photo';
+import { MAX_PROFILE_PHOTO_BYTES, sanitizeProfilePhoto } from '../src/lib/documents/profile-photo';
 import { getApplicationDocumentPhotoPath, parseApplicationDocumentContent } from '../src/lib/documents/application-document';
 
 const transparentPng = Uint8Array.from(Buffer.from(
@@ -55,10 +55,11 @@ describe('profile photo upload validation', () => {
     expect(photo?.height).toBe(1);
   });
 
-  it('rejects unsupported formats, truncated data and oversized uploads', () => {
+  it('rejects unsupported formats, truncated data and uploads above the 4 MiB scanner-safe limit', () => {
     expect(sanitizeProfilePhoto(new Uint8Array([0x3c, 0x73, 0x76, 0x67]))).toBeNull();
     expect(sanitizeProfilePhoto(transparentPng.slice(0, 24))).toBeNull();
-    expect(sanitizeProfilePhoto(new Uint8Array(2 * 1024 * 1024 + 1))).toBeNull();
+    expect(MAX_PROFILE_PHOTO_BYTES).toBe(4 * 1024 * 1024);
+    expect(sanitizeProfilePhoto(new Uint8Array(MAX_PROFILE_PHOTO_BYTES + 1))).toBeNull();
   });
 });
 
