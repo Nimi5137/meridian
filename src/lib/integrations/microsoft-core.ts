@@ -130,7 +130,7 @@ export async function sendOutlookMessage(
  transport:typeof fetch=fetch,
 ):Promise<{id:string;conversationId:string}> {
  const to=z.string().email().max(320).parse(input.to.trim());
- const subject=z.string().trim().min(1).max(250).refine(value=>!/[\\r\\n\\x00]/.test(value),'Invalid subject').parse(input.subject);
+ const subject=z.string().trim().min(1).max(250).refine(value=>!/[\r\n\x00]/.test(value),'Invalid subject').parse(input.subject);
  const body=z.string().min(1).max(20000).parse(input.body);
  const headers={authorization:'Bearer '+token,'content-type':'application/json',Prefer:'IdType="ImmutableId"'};
  const replyTo=input.replyToMessageId?z.string().min(1).max(1000).parse(input.replyToMessageId):undefined;
