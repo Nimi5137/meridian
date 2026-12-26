@@ -87,7 +87,7 @@ export default async function Profile({
                 {profilePhotoPath ? 'Replace photo' : 'Choose a photo'}
                 <input type="file" name="photo" accept="image/jpeg,image/png,.jpg,.jpeg,.png" required />
               </label>
-              <small>JPG or PNG · up to 2 MiB. Use a clear, recent image.</small>
+              <small>JPG or PNG · up to 4 MiB. Use a clear, recent image.</small>
               <button className="button button-dark">Upload photo</button>
             </form>
             {profilePhotoPath && (
