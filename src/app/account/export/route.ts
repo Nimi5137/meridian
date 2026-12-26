@@ -71,6 +71,7 @@ export async function GET(){
   }
   exported[table]=rows;
  }
+ try {
  // Affiliate programme data is exported through the server-only client because some rows are
  // intentionally not directly selectable by ordinary authenticated users.
  const affiliateDb=adminClient();
@@ -111,6 +112,7 @@ export async function GET(){
  const terms=settingsVersions.length?await affiliateDb.from('affiliate_program_settings').select('version,commission_bps,commission_duration_months,attribution_window_days,payment_unlock_count,payout_minimum_minor,payout_currency,refund_hold_days,recruitment_open,geographic_scope,effective_at').in('version',settingsVersions):{data:[],error:null};
  if(terms.error)return new Response('Export could not be completed. Please try again.',{status:500,headers});
  addRows('affiliate_terms_versions',terms.data||[]);
+ } catch(error) { if(error instanceof Error&&error.message==='EXPORT_TOO_LARGE')return tooLarge(); return new Response('Export could not be completed. Please try again.',{status:500,headers}); }
  const content=JSON.stringify({exported_at:new Date().toISOString(),account:{id:user.id,email:user.email},note:'Original CV files are not embedded; download them separately from your profile. This export is not a transactional snapshot.',data:exported});
  if(Buffer.byteLength(content,'utf8')>MAX_BYTES)return tooLarge();
  return new Response(content,{headers:{...headers,'Content-Type':'application/json; charset=utf-8','Content-Disposition':'attachment; filename="career-data.json"'}});
