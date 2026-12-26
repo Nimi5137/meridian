@@ -56,7 +56,7 @@ describe('DOCX output',()=>{
  it('renders structured CV headings, experience hierarchy and editable bullet content',async()=>{
   const file=await makeDocx(structuredCv);
   const parsed=await extractCvText(file,'docx');
-  for(const section of ['Jane Doe','Data Analyst | Operations','Professional Summary','Core Skills','Professional Experience','North Star Ltd','Education','Reporting Automation','Languages']) {
+  for(const section of ['Jane Doe','Data Analyst | Operations','PROFESSIONAL SUMMARY','CORE SKILLS','PROFESSIONAL EXPERIENCE','North Star Ltd','EDUCATION','Reporting Automation','LANGUAGES']) {
    expect(parsed).toContain(section);
   }
   expect(parsed).toContain('Built operational dashboards');
