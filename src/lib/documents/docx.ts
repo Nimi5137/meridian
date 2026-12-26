@@ -281,7 +281,7 @@ function legacyParagraph(block: DocumentBlock): Paragraph {
 
 /** Build an editable Word document with real heading styles, semantic bullets and a balanced photo header. */
 export async function makeDocx(content: string, photo?: ProfilePhotoAsset): Promise<Buffer> {
-  if (content.length > 30000 || !content.isWellFormed() || /[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\ufffe\\uffff]/u.test(content)) {
+  if (content.length > 30000 || !content.isWellFormed() || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/u.test(content)) {
     throw new Error('Document contains unsupported characters');
   }
   const structured = parseApplicationDocumentContent(content);
