@@ -15,7 +15,7 @@ export async function GET(_request:Request,{params}:{params:Promise<{id:string}>
   let photo=null;
   if(photoPath){
    const {data:blob}=await db.storage.from('career-documents').download(photoPath);
-   if(blob)photo=sanitizeProfilePhoto(new Uint8Array(await blob.arrayBuffer()));
+   if(blob)photo=await sanitizeProfilePhoto(new Uint8Array(await blob.arrayBuffer()));
   }
   const bytes=await makePdf(data.content,photo??undefined);
   return new Response(new Uint8Array(bytes),{headers:{'Content-Type':'application/pdf','Content-Disposition':`attachment; filename="${data.kind==='cv'?'cv':'cover-letter'}.pdf"`,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});

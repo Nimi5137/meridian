@@ -1,127 +1,193 @@
+import sharp from 'sharp';
+
+export const MAX_PROFILE_PHOTO_BYTES = 4 * 1024 * 1024;
+export const MAX_PROFILE_PHOTO_UPLOAD_BYTES = MAX_PROFILE_PHOTO_BYTES;
+
+const MAX_PROFILE_PHOTO_PIXELS = 16_777_216;
+const MAX_PROFILE_PHOTO_EDGE = 4096;
+const MAX_NORMALIZED_EDGE = 2000;
+const SUPPORTED_IMAGE_FORMATS = new Set(['jpeg', 'png', 'webp', 'avif', 'gif', 'tiff', 'heif']);
+const HEIC_BRANDS = new Set(['heic', 'heix', 'hevc', 'hevx', 'mif1', 'msf1', 'heif', 'heis']);
+const AVIF_BRANDS = new Set(['avif', 'avis']);
+
 export type ProfilePhotoAsset = {
   bytes: Uint8Array;
-  mimeType: 'image/jpeg' | 'image/png';
-  extension: 'jpg' | 'png';
+  mimeType: 'image/jpeg';
+  extension: 'jpg';
   width: number;
   height: number;
 };
 
-const PNG_SIGNATURE = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+type HeifImage = {
+  is_primary(): boolean;
+  get_width(): number;
+  get_height(): number;
+  display(
+    target: { data: Uint8ClampedArray; width: number; height: number },
+    callback: (displayed: unknown) => void,
+  ): void;
+};
 
-function joinBytes(parts: Uint8Array[]): Uint8Array {
-  const size = parts.reduce((total, part) => total + part.length, 0);
-  const output = new Uint8Array(size);
-  let offset = 0;
-  for (const part of parts) {
-    output.set(part, offset);
-    offset += part.length;
+type HeifModule = {
+  HeifDecoder: new () => {
+    decode(input: Uint8Array): HeifImage[];
+  };
+};
+
+let heifModulePromise: Promise<HeifModule> | null = null;
+
+function fourCc(input: Uint8Array, offset: number): string {
+  return String.fromCharCode(input[offset], input[offset + 1], input[offset + 2], input[offset + 3]);
+}
+
+function getHeifBrands(input: Uint8Array): Set<string> {
+  if (input.length < 16 || fourCc(input, 4) !== 'ftyp') return new Set();
+
+  const boxSize = (input[0] * 0x1000000) + (input[1] << 16) + (input[2] << 8) + input[3];
+  const boxEnd = boxSize >= 16 ? Math.min(input.length, boxSize) : input.length;
+  const brands = new Set([fourCc(input, 8)]);
+
+  for (let offset = 16; offset + 4 <= boxEnd; offset += 4) {
+    brands.add(fourCc(input, offset));
   }
-  return output;
+
+  return brands;
+}
+
+function isAvif(input: Uint8Array): boolean {
+  return [...getHeifBrands(input)].some((brand) => AVIF_BRANDS.has(brand));
+}
+
+function isHeicOrHeif(input: Uint8Array): boolean {
+  const brands = getHeifBrands(input);
+  return ![...brands].some((brand) => AVIF_BRANDS.has(brand)) &&
+    [...brands].some((brand) => HEIC_BRANDS.has(brand));
 }
 
 function validDimensions(width: number, height: number): boolean {
   return Number.isInteger(width) && Number.isInteger(height) &&
-    width > 0 && height > 0 && width <= 4096 && height <= 4096 &&
-    width * height <= 16_777_216;
+    width > 0 && height > 0 &&
+    width <= MAX_PROFILE_PHOTO_EDGE &&
+    height <= MAX_PROFILE_PHOTO_EDGE &&
+    width * height <= MAX_PROFILE_PHOTO_PIXELS;
 }
 
-function scrubJpeg(bytes: Uint8Array): ProfilePhotoAsset | null {
-  if (bytes.length < 20 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
-  const parts: Uint8Array[] = [bytes.slice(0, 2)];
-  const sofMarkers = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf]);
-  let width = 0;
-  let height = 0;
-  let sawScan = false;
-  let offset = 2;
-
-  while (offset < bytes.length) {
-    const markerStart = offset;
-    if (bytes[offset] !== 0xff) return null;
-    while (offset < bytes.length && bytes[offset] === 0xff) offset++;
-    if (offset >= bytes.length) return null;
-    const marker = bytes[offset++];
-    if (marker === 0xd9) {
-      parts.push(bytes.slice(markerStart, offset));
-      break;
-    }
-    if (marker === 0xda) {
-      sawScan = true;
-      parts.push(bytes.slice(markerStart));
-      break;
-    }
-    if (marker === 0xd8 || (marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) {
-      parts.push(bytes.slice(markerStart, offset));
-      continue;
-    }
-    if (offset + 2 > bytes.length) return null;
-    const segmentLength = (bytes[offset] << 8) | bytes[offset + 1];
-    if (segmentLength < 2 || offset + segmentLength > bytes.length) return null;
-    if (sofMarkers.has(marker)) {
-      if (segmentLength < 7) return null;
-      height = (bytes[offset + 3] << 8) | bytes[offset + 4];
-      width = (bytes[offset + 5] << 8) | bytes[offset + 6];
-    }
-    // Remove EXIF/XMP/IPTC/comment metadata, including common GPS coordinates.
-    if (marker !== 0xe1 && marker !== 0xed && marker !== 0xfe) {
-      parts.push(bytes.slice(markerStart, offset + segmentLength));
-    }
-    offset += segmentLength;
+async function loadHeifModule(): Promise<HeifModule> {
+  if (!heifModulePromise) {
+    // libheif-js currently ships CommonJS code without TypeScript declarations.
+    // @ts-expect-error The package exposes the documented HeifDecoder API at runtime.
+    heifModulePromise = import('libheif-js/wasm-bundle').then((loaded: unknown) => {
+      const moduleValue = loaded as { default?: unknown };
+      const api = (moduleValue.default ?? loaded) as HeifModule;
+      if (typeof api.HeifDecoder !== 'function') {
+        throw new Error('HEIF decoder is unavailable');
+      }
+      return api;
+    });
   }
 
-  if (!sawScan || !validDimensions(width, height)) return null;
-  const clean = joinBytes(parts);
-  if (clean.length < 4 || clean[clean.length - 2] !== 0xff || clean[clean.length - 1] !== 0xd9) return null;
-  return { bytes: clean, mimeType: 'image/jpeg', extension: 'jpg', width, height };
+  return heifModulePromise;
 }
 
-function scrubPng(bytes: Uint8Array): ProfilePhotoAsset | null {
-  if (bytes.length < 45 || !PNG_SIGNATURE.every((value, index) => bytes[index] === value)) return null;
-  const parts: Uint8Array[] = [bytes.slice(0, 8)];
-  let width = 0;
-  let height = 0;
-  let sawHeader = false;
-  let sawImageData = false;
-  let sawEnd = false;
-  let offset = 8;
+async function decodeHeic(input: Uint8Array): Promise<{
+  source: ReturnType<typeof sharp>;
+  width: number;
+  height: number;
+} | null> {
+  const heif = await loadHeifModule();
+  const images = new heif.HeifDecoder().decode(input);
+  const image = images.find((candidate) => candidate.is_primary()) ?? images[0];
+  if (!image) return null;
 
-  while (offset + 12 <= bytes.length) {
-    const length = (bytes[offset] * 0x1000000) + (bytes[offset + 1] << 16) +
-      (bytes[offset + 2] << 8) + bytes[offset + 3];
-    if (length < 0 || offset + 12 + length > bytes.length) return null;
-    const type = String.fromCharCode(bytes[offset + 4], bytes[offset + 5], bytes[offset + 6], bytes[offset + 7]);
-    const end = offset + 12 + length;
-    if (!sawHeader) {
-      if (type !== 'IHDR' || length !== 13) return null;
-      width = (bytes[offset + 8] * 0x1000000) + (bytes[offset + 9] << 16) +
-        (bytes[offset + 10] << 8) + bytes[offset + 11];
-      height = (bytes[offset + 12] * 0x1000000) + (bytes[offset + 13] << 16) +
-        (bytes[offset + 14] << 8) + bytes[offset + 15];
-      if (!validDimensions(width, height)) return null;
-      sawHeader = true;
+  const width = image.get_width();
+  const height = image.get_height();
+  if (!validDimensions(width, height)) return null;
+
+  const pixels = new Uint8ClampedArray(width * height * 4);
+  await new Promise<void>((resolve, reject) => {
+    try {
+      image.display({ data: pixels, width, height }, (displayed) => {
+        if (displayed) resolve();
+        else reject(new Error('HEIF image could not be decoded'));
+      });
+    } catch (error) {
+      reject(error);
     }
-    if (type === 'IDAT') sawImageData = true;
-    if (type === 'IEND') {
-      sawEnd = true;
-      parts.push(bytes.slice(offset, end));
-      offset = end;
-      break;
-    }
-    // Drop PNG EXIF and text/time metadata while preserving image and colour chunks.
-    if (!['eXIf', 'tEXt', 'zTXt', 'iTXt', 'tIME'].includes(type)) {
-      parts.push(bytes.slice(offset, end));
-    }
-    offset = end;
+  });
+
+  const rgba = Buffer.from(pixels.buffer, pixels.byteOffset, pixels.byteLength);
+  return {
+    source: sharp(rgba, {
+      raw: { width, height, channels: 4 },
+      limitInputPixels: MAX_PROFILE_PHOTO_PIXELS,
+    }),
+    width,
+    height,
+  };
+}
+
+/**
+ * Decode common raster photo formats and re-encode a clean JPEG.
+ * Re-encoding removes EXIF/GPS and other embedded metadata before storage.
+ * HEIC/HEIF uses libheif because the standard Sharp prebuilt binaries do not
+ * include the patent-encumbered HEVC decoder.
+ */
+export async function sanitizeProfilePhoto(input: Uint8Array): Promise<ProfilePhotoAsset | null> {
+  if (!(input instanceof Uint8Array) || input.length < 12 || input.length > MAX_PROFILE_PHOTO_UPLOAD_BYTES) {
+    return null;
   }
 
-  if (!sawHeader || !sawImageData || !sawEnd || offset !== bytes.length) return null;
-  const clean = joinBytes(parts);
-  return { bytes: clean, mimeType: 'image/png', extension: 'png', width, height };
-}
+  try {
+    let source: ReturnType<typeof sharp>;
 
-/** Validate a JPG/PNG file and remove common EXIF, XMP, IPTC and text metadata. */
-export function sanitizeProfilePhoto(input: Uint8Array): ProfilePhotoAsset | null {
-  if (input.length < 45 || input.length > 2 * 1024 * 1024) return null;
-  if (input[0] === 0xff && input[1] === 0xd8) return scrubJpeg(input);
-  if (input.length >= 8 && PNG_SIGNATURE.every((value, index) => input[index] === value)) return scrubPng(input);
+    if (isHeicOrHeif(input)) {
+      const decoded = await decodeHeic(input);
+      if (!decoded) return null;
+      source = decoded.source;
+    } else {
+      source = sharp(Buffer.from(input), {
+        failOn: 'error',
+        limitInputPixels: MAX_PROFILE_PHOTO_PIXELS,
+        animated: false,
+      });
+
+      const metadata = await source.metadata();
+      if (!metadata.format || !SUPPORTED_IMAGE_FORMATS.has(metadata.format)) return null;
+      if (metadata.format === 'heif' && !isAvif(input)) return null;
+      if (!metadata.width || !metadata.height || !validDimensions(metadata.width, metadata.height)) return null;
+    }
+
+    const prepared = source
+      .rotate()
+      .resize({
+        width: MAX_NORMALIZED_EDGE,
+        height: MAX_NORMALIZED_EDGE,
+        fit: 'inside',
+        withoutEnlargement: true,
+      })
+      .flatten({ background: '#ffffff' });
+
+    for (const quality of [86, 80, 74, 68]) {
+      const normalized = await prepared.clone().jpeg({
+        quality,
+        mozjpeg: true,
+        progressive: true,
+      }).toBuffer({ resolveWithObject: true });
+
+      if (normalized.data.length > MAX_PROFILE_PHOTO_BYTES) continue;
+      if (!validDimensions(normalized.info.width, normalized.info.height)) return null;
+
+      return {
+        bytes: new Uint8Array(normalized.data),
+        mimeType: 'image/jpeg',
+        extension: 'jpg',
+        width: normalized.info.width,
+        height: normalized.info.height,
+      };
+    }
+  } catch {
+    // Invalid images, unsupported codecs, resource limits and decoder failures fail closed.
+  }
+
   return null;
 }
