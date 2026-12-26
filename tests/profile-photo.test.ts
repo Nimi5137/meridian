@@ -1,15 +1,24 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { MAX_PROFILE_PHOTO_BYTES, sanitizeProfilePhoto } from '../src/lib/documents/profile-photo';
+import sharp from 'sharp';
+import {
+  MAX_PROFILE_PHOTO_BYTES,
+  MAX_PROFILE_PHOTO_UPLOAD_BYTES,
+  sanitizeProfilePhoto,
+} from '../src/lib/documents/profile-photo';
 import { getApplicationDocumentPhotoPath, parseApplicationDocumentContent } from '../src/lib/documents/application-document';
 
 const transparentPng = Uint8Array.from(Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/r1cAAAAASUVORK5CYII=',
   'base64',
 ));
+const transparentGif = Uint8Array.from(Buffer.from(
+  'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
+  'base64',
+));
 const owner = '123e4567-e89b-12d3-a456-426614174000';
-const photoPath = owner + '/profile-photos/123e4567-e89b-12d3-a456-426614174001.png';
+const photoPath = owner + '/profile-photos/123e4567-e89b-12d3-a456-426614174001.jpg';
 
 const cv = {
   format: 'meridian-application-document-v1',
@@ -45,21 +54,41 @@ const cv = {
   },
 };
 
-describe('profile photo upload validation', () => {
-  it('accepts a PNG header with bounded dimensions and returns its image metadata', () => {
-    const photo = sanitizeProfilePhoto(transparentPng);
+describe('profile photo upload validation and normalization', () => {
+  it('normalizes PNG input to a metadata-free JPEG with bounded dimensions', async () => {
+    const photo = await sanitizeProfilePhoto(transparentPng);
     expect(photo).not.toBeNull();
-    expect(photo?.mimeType).toBe('image/png');
-    expect(photo?.extension).toBe('png');
+    expect(photo?.mimeType).toBe('image/jpeg');
+    expect(photo?.extension).toBe('jpg');
     expect(photo?.width).toBe(1);
     expect(photo?.height).toBe(1);
+    expect(photo?.bytes[0]).toBe(0xff);
+    expect(photo?.bytes[1]).toBe(0xd8);
   });
 
-  it('rejects unsupported formats, truncated data and uploads above the 4 MiB scanner-safe limit', () => {
-    expect(sanitizeProfilePhoto(new Uint8Array([0x3c, 0x73, 0x76, 0x67]))).toBeNull();
-    expect(sanitizeProfilePhoto(transparentPng.slice(0, 24))).toBeNull();
+  it('normalizes the common browser and camera raster formats', async () => {
+    const formats = [
+      ['JPEG', await sharp(transparentPng).jpeg().toBuffer()],
+      ['WebP', await sharp(transparentPng).webp().toBuffer()],
+      ['AVIF', await sharp(transparentPng).avif({ quality: 45 }).toBuffer()],
+      ['TIFF', await sharp(transparentPng).tiff().toBuffer()],
+      ['GIF', Buffer.from(transparentGif)],
+    ] as const;
+
+    for (const [format, bytes] of formats) {
+      const photo = await sanitizeProfilePhoto(new Uint8Array(bytes));
+      expect(photo, format).not.toBeNull();
+      expect(photo?.mimeType, format).toBe('image/jpeg');
+      expect(photo?.extension, format).toBe('jpg');
+    }
+  });
+
+  it('rejects unsupported, corrupt, truncated and oversized uploads', async () => {
+    expect(await sanitizeProfilePhoto(new Uint8Array([0x3c, 0x73, 0x76, 0x67]))).toBeNull();
+    expect(await sanitizeProfilePhoto(transparentPng.slice(0, 24))).toBeNull();
     expect(MAX_PROFILE_PHOTO_BYTES).toBe(4 * 1024 * 1024);
-    expect(sanitizeProfilePhoto(new Uint8Array(MAX_PROFILE_PHOTO_BYTES + 1))).toBeNull();
+    expect(MAX_PROFILE_PHOTO_UPLOAD_BYTES).toBe(10 * 1024 * 1024);
+    expect(await sanitizeProfilePhoto(new Uint8Array(MAX_PROFILE_PHOTO_UPLOAD_BYTES + 1))).toBeNull();
   });
 });
 
@@ -86,10 +115,11 @@ describe('CV photo inclusion policy', () => {
 });
 
 describe('profile photo upload security boundary', () => {
-  it('scans uploaded photos before writing through the server-only Storage client', () => {
+  it('normalizes and scans uploaded photos before writing through the server-only Storage client', () => {
     const action = readFileSync(join(process.cwd(), 'src/app/profile/photo-actions.ts'), 'utf8');
     expect(action).toContain("import { adminClient } from '@/lib/supabase/admin'");
     expect(action).toContain("import { scanCv } from '@/lib/cv/malware-scan'");
+    expect(action).toContain('const photo = await sanitizeProfilePhoto(');
     expect(action).toContain('const scan = await scanCv(photo.bytes)');
     expect(action).toContain("if (scan !== 'clean')");
     expect(action).toContain("adminClient().storage.from('career-documents')");
