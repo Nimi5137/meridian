@@ -84,7 +84,9 @@ function headerContent(document: ApplicationDocument, photo?: ProfilePhotoAsset)
   const includePhoto = document.kind === 'cv' && candidate.include_photo && !!photo;
   if (!includePhoto || !photo) return leftChildren;
 
-  const scale = Math.min(72 / photo.width, 92 / photo.height);
+  // A little more visual weight makes the optional portrait useful without
+  // crowding the candidate's name or contact details.
+  const scale = Math.min(106 / photo.width, 128 / photo.height);
   const image = new ImageRun({
     type: photo.extension === 'jpg' ? 'jpg' : 'png',
     data: Buffer.from(photo.bytes),
@@ -101,7 +103,7 @@ function headerContent(document: ApplicationDocument, photo?: ProfilePhotoAsset)
   const noBorder = { style: BorderStyle.NIL, size: 0, color: 'FFFFFF' };
   const headerTable = new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
-    columnWidths: [8426, 1680],
+    columnWidths: [8000, 2106],
     rows: [
       new TableRow({
         cantSplit: true,
@@ -167,21 +169,38 @@ function bulletParagraph(value: string): Paragraph {
   });
 }
 
+function normalizeEducationText(value: string): string {
+  return value.normalize('NFKC')
+    .toLocaleLowerCase()
+    .replace(/\b(an area of|area of)\b/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isRedundantEducationBullet(title: string, bullet: string): boolean {
+  const withoutLeadVerb = bullet.replace(/^(?:completed|earned|obtained|received|graduated with)\s+/i, '');
+  return normalizeEducationText(title) === normalizeEducationText(bullet)
+    || normalizeEducationText(title) === normalizeEducationText(withoutLeadVerb);
+}
 function careerEntry(
   entry: { title: string; organization: string; start_date: string; end_date: string; bullets: Array<{ text: string }> },
+  options: { suppressRedundantEducationBullets?: boolean } = {},
 ): Paragraph[] {
-  const headingRuns = [textRun(entry.title, { size: 22, color: DEEP, bold: true })];
-  if (entry.organization) {
-    headingRuns.push(textRun('  |  ' + entry.organization, { size: 20, color: GREEN }));
-  }
+  // Put the role/qualification on its own line. Long employers and institutions
+  // can then wrap independently instead of colliding with the title.
   const paragraphs = [new Paragraph({
-    children: headingRuns,
-    spacing: { before: 95, after: 25 },
+    children: [textRun(entry.title, { size: 22, color: DEEP, bold: true })],
+    spacing: { before: 105, after: 20 },
     keepNext: true,
   })];
   const dates = [entry.start_date, entry.end_date].filter(Boolean).join(' – ');
-  if (dates) paragraphs.push(metaParagraph(dates, entry.bullets.length ? 35 : 85));
-  for (const bullet of entry.bullets) paragraphs.push(bulletParagraph(bullet.text));
+  const details = [entry.organization, dates].filter(Boolean).join('  ·  ');
+  const bullets = options.suppressRedundantEducationBullets
+    ? entry.bullets.filter((bullet) => !isRedundantEducationBullet(entry.title, bullet.text))
+    : entry.bullets;
+  if (details) paragraphs.push(metaParagraph(details, bullets.length ? 55 : 85));
+  for (const bullet of bullets) paragraphs.push(bulletParagraph(bullet.text));
   return paragraphs;
 }
 
@@ -225,7 +244,11 @@ function structuredChildren(document: ApplicationDocument, photo?: ProfilePhotoA
     const [heading, entries] = sections[id];
     if (!entries.length) continue;
     children.push(sectionHeading(heading));
-    for (const entry of entries) children.push(...careerEntry(entry));
+    for (const entry of entries) {
+      children.push(...careerEntry(entry, {
+        suppressRedundantEducationBullets: id === 'education',
+      }));
+    }
   }
 
   if (document.languages.length) {

@@ -52,19 +52,23 @@ describe('approved CV email attachments',()=>{
   });
 
   it('only offers the current approved CV and defaults to attaching it on initial outreach',()=>{
-    expect(emailPanel).toContain('approvedCvAvailable');
+    expect(emailPanel).toContain('cvAttachmentStatus');
+    expect(emailPanel).toContain('getCvAttachmentStatusMessage');
     expect(emailPanel).toContain('checked={includeCv}');
     expect(emailPanel).toContain('Attach my latest approved CV as a PDF');
-    expect(emailPanel).toContain('No CV will be attached yet');
+    expect(emailPanel).toContain('CV attachment unavailable');
+    expect(emailPanel).toContain('href="#application-approval"');
     expect(emailPanel).toContain('message.attachments?.map');
-    expect(emailPanel).toContain('!thread&&approvedCvAvailable');
+    expect(emailPanel).toContain("!thread&&attachmentStatus==='available'");
   });
 
   it('revalidates the latest approved CV and application version before sending',()=>{
     expect(emailActions).toContain('async function loadCurrentApprovedCv');
-    expect(emailActions).toContain('approval.data.cv_document_id!==cv.data.id');
-    expect(emailActions).toContain('approval.data.cover_document_id!==(cover.data?.id??null)');
-    expect(emailActions).toContain('approval.data.questions_version!==application.data.questions_version');
+    expect(emailActions).toContain('getCvAttachmentStatus');
+    expect(emailActions).toContain('getCvAttachmentStatusMessage');
+    expect(emailActions).toContain('cv_document_id:approval.data.cv_document_id');
+    expect(emailActions).toContain('cover_document_id:approval.data.cover_document_id');
+    expect(emailActions).toContain('questions_version:approval.data.questions_version');
     expect(emailActions).toContain('prepareApprovedCvAttachment');
     expect(emailActions).toContain("approved_attachments_sha256:attachmentDigest");
     expect(sendAction).toContain("form.get('include_cv')==='yes'");
