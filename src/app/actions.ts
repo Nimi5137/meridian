@@ -138,7 +138,7 @@ export async function reuseMasterCvForApplication(form:FormData){
  const masterId=z.string().uuid().safeParse(form.get('master_cv_id'));
  const version=Number(form.get('version'));
  const hash=String(form.get('sha256')||'');
- if(!applicationId.success||!masterId.success||!Number.isInteger(version)||version<1|| !/^[0-9a-f]{64}$/.test(hash))redirect('/applications?error=Invalid%20master%20CV%20selection');
+ if(!applicationId.success||!masterId.success||!Number.isInteger(version)||version<1|| !isSha256(hash))redirect('/applications?error=Invalid%20master%20CV%20selection');
  const back='/applications/'+applicationId.data;
  const [app,master,entries]=await Promise.all([
   db.from('applications').select('id').eq('id',applicationId.data).eq('user_id',user.id).maybeSingle(),
