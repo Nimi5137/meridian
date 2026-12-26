@@ -6,7 +6,7 @@ const tooLarge=()=>new Response('Export is too large for this endpoint; contact 
 /** Bounded, keyset-paginated JSON export. Not a transactional snapshot; original files are separate. */
 export async function GET(){
  const {db,user}=await requireUser();
- const tables=['profiles','profile_field_sources','career_entries','original_cvs','profile_imports','job_matches','applications','application_events','interviews','application_documents','application_questions','application_approvals','manual_submissions','reusable_answers','ai_usage_observations','integration_connections','billing_subscriptions'] as const;
+ const tables=['profiles','profile_field_sources','career_entries','master_cv_versions','original_cvs','profile_imports','job_matches','applications','application_events','interviews','application_documents','application_questions','application_approvals','manual_submissions','reusable_answers','ai_usage_observations','integration_connections','billing_subscriptions'] as const;
  const exported:Record<string,unknown>={};let totalRows=0,bytes=0;
  for(const table of tables){
   const rows:unknown[]=[];const key=table==='profiles'?'user_id':table==='profile_field_sources'?'field':table==='integration_connections'?'kind':table==='billing_subscriptions'?'stripe_subscription_id':'id';let cursor:string|undefined;
