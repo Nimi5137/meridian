@@ -71,6 +71,46 @@ export async function GET(){
   }
   exported[table]=rows;
  }
+ // Affiliate programme data is exported through the server-only client because some rows are
+ // intentionally not directly selectable by ordinary authenticated users.
+ const affiliateDb=adminClient();
+ const addRows=(name:string,rows:unknown[])=>{for(const row of rows){if(++totalRows>MAX_ROWS)throw new Error('EXPORT_TOO_LARGE');bytes+=Buffer.byteLength(JSON.stringify(row),'utf8')+1;if(bytes>MAX_BYTES)throw new Error('EXPORT_TOO_LARGE');}exported[name]=rows;};
+ const ownAffiliates=await affiliateDb.from('affiliates').select('*').eq('user_id',user.id);
+ if(ownAffiliates.error)return new Response('Export could not be completed. Please try again.',{status:500,headers});
+ const affiliateIds=(ownAffiliates.data||[]).map((a:any)=>a.id as string);
+ addRows('affiliates',ownAffiliates.data||[]);
+ const ownAttributions=await affiliateDb.from('affiliate_attributions').select('*').eq('referred_user_id',user.id);
+ const partnerAttributions=affiliateIds.length?await affiliateDb.from('affiliate_attributions').select('*').in('affiliate_id',affiliateIds):{data:[],error:null};
+ if(ownAttributions.error||partnerAttributions.error)return new Response('Export could not be completed. Please try again.',{status:500,headers});
+ const attributions=[...(ownAttributions.data||[]),...(partnerAttributions.data||[])].filter((r:any,i:number,all:any[])=>all.findIndex((x:any)=>x.id===r.id)===i);
+ addRows('affiliate_attributions',attributions);
+ const ownCommissions=await affiliateDb.from('affiliate_commissions').select('*').eq('referred_user_id',user.id);
+ const partnerCommissions=affiliateIds.length?await affiliateDb.from('affiliate_commissions').select('*').in('affiliate_id',affiliateIds):{data:[],error:null};
+ if(ownCommissions.error||partnerCommissions.error)return new Response('Export could not be completed. Please try again.',{status:500,headers});
+ const commissions=[...(ownCommissions.data||[]),...(partnerCommissions.data||[])].filter((r:any,i:number,all:any[])=>all.findIndex((x:any)=>x.id===r.id)===i);
+ addRows('affiliate_commissions',commissions);
+ const ownInvoices=await affiliateDb.from('affiliate_invoice_events').select('*').eq('referred_user_id',user.id);
+ const partnerInvoices=affiliateIds.length?await affiliateDb.from('affiliate_invoice_events').select('*').in('affiliate_id',affiliateIds):{data:[],error:null};
+ if(ownInvoices.error||partnerInvoices.error)return new Response('Export could not be completed. Please try again.',{status:500,headers});
+ addRows('affiliate_invoice_events',[...(ownInvoices.data||[]),...(partnerInvoices.data||[])].filter((r:any,i:number,all:any[])=>all.findIndex((x:any)=>x.invoice_id===r.invoice_id)===i));
+ const payouts=affiliateIds.length?await affiliateDb.from('affiliate_payouts').select('*').in('affiliate_id',affiliateIds):{data:[],error:null};
+ if(payouts.error)return new Response('Export could not be completed. Please try again.',{status:500,headers});
+ addRows('affiliate_payouts',payouts.data||[]);
+ const payoutIds=(payouts.data||[]).map((p:any)=>p.id as string);
+ const payoutItems=payoutIds.length?await affiliateDb.from('affiliate_payout_items').select('*').in('payout_id',payoutIds):{data:[],error:null};
+ if(payoutItems.error)return new Response('Export could not be completed. Please try again.',{status:500,headers});
+ addRows('affiliate_payout_items',payoutItems.data||[]);
+ const commissionIds=commissions.map((item:any)=>item.id as string);
+ const adjustments=commissionIds.length?await affiliateDb.from('affiliate_commission_adjustments').select('*').in('commission_id',commissionIds):{data:[],error:null};
+ if(adjustments.error)return new Response('Export could not be completed. Please try again.',{status:500,headers});
+ addRows('affiliate_commission_adjustments',adjustments.data||[]);
+ const clicks=affiliateIds.length?await affiliateDb.from('affiliate_clicks').select('id,affiliate_id,landing_path,referrer_host,clicked_at,expires_at').in('affiliate_id',affiliateIds):{data:[],error:null};
+ if(clicks.error)return new Response('Export could not be completed. Please try again.',{status:500,headers});
+ addRows('affiliate_clicks',clicks.data||[]);
+ const settingsVersions=[...new Set((ownAffiliates.data||[]).map((a:any)=>a.terms_settings_version))].filter(Boolean);
+ const terms=settingsVersions.length?await affiliateDb.from('affiliate_program_settings').select('version,commission_bps,commission_duration_months,attribution_window_days,payment_unlock_count,payout_minimum_minor,payout_currency,refund_hold_days,recruitment_open,geographic_scope,effective_at').in('version',settingsVersions):{data:[],error:null};
+ if(terms.error)return new Response('Export could not be completed. Please try again.',{status:500,headers});
+ addRows('affiliate_terms_versions',terms.data||[]);
  const content=JSON.stringify({exported_at:new Date().toISOString(),account:{id:user.id,email:user.email},note:'Original CV files are not embedded; download them separately from your profile. This export is not a transactional snapshot.',data:exported});
  if(Buffer.byteLength(content,'utf8')>MAX_BYTES)return tooLarge();
  return new Response(content,{headers:{...headers,'Content-Type':'application/json; charset=utf-8','Content-Disposition':'attachment; filename="career-data.json"'}});
