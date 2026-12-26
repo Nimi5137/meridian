@@ -20,11 +20,13 @@ function validate(content:string, font:PDFFont){
   if(unsafeControl.test(char)||(isLetter.test(char)&&!supportedLetter.test(char))||!available.has(char.codePointAt(0)!))throw new UnsupportedPdfText('Document contains characters unsupported by PDF export');
  }
 }
-/** Produce plain-text A4 pages. Never silently omit unsupported glyphs or exceed the page cap. */
+/** Produce plain-text A4 pages. Embed the complete font to avoid broken subset glyph mappings in PDF viewers. */
 export async function makePdf(content:string):Promise<Uint8Array>{
  const pdf=await PDFDocument.create({updateMetadata:false});
  pdf.registerFontkit(fontkit);
- const font=await pdf.embedFont(await readFile(FONT_PATH),{subset:true});
+ // Full embedding is intentionally preferred over subset embedding here. Some PDF
+ // viewers render subsetted font programs incorrectly even when text extraction passes.
+ const font=await pdf.embedFont(await readFile(FONT_PATH),{subset:false});
  validate(content,font);
  const width=PAGE_WIDTH-2*MARGIN;
  const segmenter=new Intl.Segmenter(undefined,{granularity:'grapheme'});
