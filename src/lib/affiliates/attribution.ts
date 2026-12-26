@@ -25,9 +25,9 @@ export async function attributeNewCustomer(userId:string,token:string|null,refer
  }
  if(!affiliateId&&referralCode){const affiliate=await db.from('affiliates').select('id').eq('referral_code',referralCode.toUpperCase()).eq('status','active').maybeSingle();if(affiliate.data){affiliateId=affiliate.data.id;method='referral_code';}}
  if(!affiliateId)return {attributed:false,reason:'no_valid_referral'};
- const affiliate=await db.from('affiliates').select('user_id').eq('id',affiliateId).single();
+ const affiliate=await db.from('affiliates').select('user_id,terms_settings_version').eq('id',affiliateId).single();
  if(affiliate.error||affiliate.data.user_id===userId)return {attributed:false,reason:'self_referral'};
- const result=await db.from('affiliate_attributions').insert({referred_user_id:userId,affiliate_id:affiliateId,click_id:clickId,attribution_method:method,locked_terms_version:settings.version});
+ const result=await db.from('affiliate_attributions').insert({referred_user_id:userId,affiliate_id:affiliateId,click_id:clickId,attribution_method:method,locked_terms_version:affiliate.data.terms_settings_version});
  if(result.error)return {attributed:false,reason:'attribution_conflict'};
  return {attributed:true};
 }
