@@ -2,7 +2,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { requireUser } from '@/lib/auth';
 import { Shell } from '@/components/Shell';
-import { uploadOriginal } from '@/app/actions';
+import { uploadOriginal, createMasterCvDraft, saveMasterCvDraft, approveMasterCvVersion } from '@/app/actions';
 import { removeProfilePhoto, uploadProfilePhoto } from './photo-actions';
 import { ProfileForm } from './ProfileForm';
 import { ProfileVersionProvider } from '@/components/ProfileVersionContext';
@@ -16,7 +16,7 @@ import { formatCareerDate } from '@/lib/cv/date-precision';
 export default async function Profile({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; saved?: string; uploaded?: string; photo?: string }>;
+  searchParams: Promise<{ error?: string; saved?: string; uploaded?: string; photo?: string; master_cv?: string }>;
 }) {
   const { db, user } = await requireUser();
   const [
@@ -26,11 +26,12 @@ export default async function Profile({
     entries,
     imports,
     tailoredCvs,
+    masters,
   ] = await Promise.all([
     db.from('profiles').select('*').eq('user_id', user.id).maybeSingle(),
     db.from('profile_field_sources').select('field,source,import_id,recorded_at,review_state,verification_level').eq('user_id', user.id),
     db.from('original_cvs').select('id,filename,created_at').order('created_at', { ascending: false }),
-    db.from('career_entries').select('id,kind,title,organization,start_date,start_date_precision,end_date,end_date_precision,provenance_source,review_state,verification_level').order('start_date', { ascending: false, nullsFirst: false }),
+    db.from('career_entries').select('id,kind,title,organization,start_date,start_date_precision,end_date,end_date_precision,updated_at,provenance_source,review_state,verification_level').order('start_date', { ascending: false, nullsFirst: false }),
     db.from('profile_imports').select('id,status,created_at').order('created_at', { ascending: false }).limit(10),
     db.from('application_documents')
       .select('id,application_id,created_at,provider,model')
@@ -38,6 +39,7 @@ export default async function Profile({
       .eq('kind', 'cv')
       .order('created_at', { ascending: false })
       .limit(20),
+    db.from('master_cv_versions').select('id,version_number,content,content_sha256,created_at,approved_at,source_profile_updated_at,source_entry_count').order('version_number', { ascending: false }).limit(10),
   ]);
 
   const applicationIds = [...new Set((tailoredCvs.data ?? []).map((document) => document.application_id))];
@@ -46,6 +48,10 @@ export default async function Profile({
     : { data: [], error: null };
 
   const p = await searchParams;
+  const latestMaster = masters.data?.[0];
+  const sourceTimestamps = [data?.updated_at, ...(entries.data || []).map((entry) => entry.updated_at)].filter((value): value is string => typeof value === 'string').sort();
+  const currentSourceUpdatedAt = sourceTimestamps[sourceTimestamps.length - 1] || null;
+  const masterStale = !!latestMaster && ((!!currentSourceUpdatedAt && !!latestMaster.source_profile_updated_at && currentSourceUpdatedAt > latestMaster.source_profile_updated_at) || latestMaster.source_entry_count !== (entries.data?.length || 0));
   const profilePhotoPath = typeof data?.profile_photo_path === 'string' &&
     data.profile_photo_path.startsWith(user.id + '/profile-photos/')
       ? data.profile_photo_path
@@ -139,6 +145,8 @@ export default async function Profile({
           </div>
         ))}
       </section>
+
+      <section className="panel form-section cv-upload"><div className="overline">REUSABLE CAREER DOCUMENT</div><h3>Your master CV.</h3><p>Build one reusable CV from your saved profile and career entries. This uses deterministic formatting, not an AI generation request. Review it, make edits, and approve an exact version before reusing it for applications.</p><form action={createMasterCvDraft}><button className="button button-outline">Build / rebuild from profile · No AI credits</button></form>{masters.error?<div className="alert error">Could not load master CV versions.</div>:latestMaster?<><div className="original-row"><span><strong>Version {latestMaster.version_number}</strong><small> · {latestMaster.approved_at?'Approved '+new Date(latestMaster.approved_at).toLocaleString():'Draft'} · Created {new Date(latestMaster.created_at).toLocaleString()}</small></span></div>{masterStale&&<div className="alert">Your profile or number of career entries has changed since this CV was built. Rebuild it or review the saved version before using it.</div>}<form action={saveMasterCvDraft} className="document-editor"><label>Review and edit your master CV<textarea name="content" rows={20} maxLength={30000} defaultValue={latestMaster.content} required/></label><button className="button button-outline">Save as a new version</button></form>{!latestMaster.approved_at&&<form action={approveMasterCvVersion} className="approval-form"><input type="hidden" name="id" value={latestMaster.id}/><input type="hidden" name="version" value={latestMaster.version_number}/><input type="hidden" name="sha256" value={latestMaster.content_sha256}/><label className="check-label"><input type="checkbox" name="reviewed" value="yes" required/> I reviewed this exact master CV and confirm its statements are accurate to the best of my knowledge.</label><button className="button button-dark">Approve master CV version</button></form>}<details><summary>Master CV version history ({masters.data?.length||0})</summary>{masters.data?.map(v=><details key={v.id}><summary>Version {v.version_number} · {v.approved_at?'Approved':'Draft'} · {new Date(v.created_at).toLocaleString()}</summary><pre className="document-content">{v.content}</pre></details>)}</details></>:<div className="empty-state">No master CV yet. Build one from your saved profile to get started.</div>}</section>
 
       <section className="panel form-section cv-upload">
         <div className="overline">YOUR AI-GENERATED MATERIALS</div>
