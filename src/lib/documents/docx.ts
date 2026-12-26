@@ -172,18 +172,17 @@ function bulletParagraph(value: string): Paragraph {
 function normalizeEducationText(value: string): string {
   return value.normalize('NFKC')
     .toLocaleLowerCase()
-    .replace(/\\b(an area of|area of)\\b/g, '')
-    .replace(/[^\\p{L}\\p{N}]+/gu, ' ')
-    .replace(/\\s+/g, ' ')
+    .replace(/\b(an area of|area of)\b/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .replace(/\s+/g, ' ')
     .trim();
 }
 
 function isRedundantEducationBullet(title: string, bullet: string): boolean {
-  const withoutLeadVerb = bullet.replace(/^(?:completed|earned|obtained|received|graduated with)\\s+/i, '');
+  const withoutLeadVerb = bullet.replace(/^(?:completed|earned|obtained|received|graduated with)\s+/i, '');
   return normalizeEducationText(title) === normalizeEducationText(bullet)
     || normalizeEducationText(title) === normalizeEducationText(withoutLeadVerb);
 }
-
 function careerEntry(
   entry: { title: string; organization: string; start_date: string; end_date: string; bullets: Array<{ text: string }> },
   options: { suppressRedundantEducationBullets?: boolean } = {},
