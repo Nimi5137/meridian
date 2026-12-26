@@ -12,10 +12,10 @@ export async function uploadProfilePhoto(form: FormData) {
   const { db, user } = await requireUser();
   const file = form.get('photo');
   if (!(file instanceof File) || file.size < 1) {
-    redirect('/profile?error=Choose%20a%20JPG%20or%20PNG%20photo');
+    redirect('/profile?error=Choose%20a%20supported%20photo%20format');
   }
   if (file.size > MAX_PROFILE_PHOTO_UPLOAD_BYTES) {
-    redirect('/profile?error=Photo%20is%20too%20large.%20Choose%20an%20image%20under%2010%20MiB');
+    redirect('/profile?error=Photo%20is%20too%20large.%20Choose%20an%20image%20under%204%20MiB');
   }
 
   const inputBytes = new Uint8Array(await file.arrayBuffer());
