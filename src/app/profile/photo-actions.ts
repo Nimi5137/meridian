@@ -18,18 +18,20 @@ export async function uploadProfilePhoto(form: FormData) {
     redirect('/profile?error=Photo%20is%20too%20large.%20Choose%20an%20image%20under%2010%20MiB');
   }
 
-  const photo = await sanitizeProfilePhoto(new Uint8Array(await file.arrayBuffer()));
-  if (!photo) {
-    redirect('/profile?error=Choose%20a%20valid%20JPEG,%20PNG,%20HEIC/HEIF,%20WebP,%20AVIF,%20GIF%20or%20TIFF%20photo');
-  }
-
-  const scan = await scanCv(photo.bytes);
+  const inputBytes = new Uint8Array(await file.arrayBuffer());
+  const scan = await scanCv(inputBytes);
   if (scan === 'infected') {
     redirect('/profile?error=The%20photo%20was%20rejected%20by%20the%20malware%20scanner');
   }
   if (scan !== 'clean') {
     redirect('/profile?error=Photo%20scanning%20is%20unavailable.%20Upload%20is%20disabled');
   }
+
+  const photo = await sanitizeProfilePhoto(inputBytes);
+  if (!photo) {
+    redirect('/profile?error=Choose%20a%20valid%20JPEG,%20PNG,%20HEIC/HEIF,%20WebP,%20AVIF,%20GIF%20or%20TIFF%20photo');
+  }
+
 
   // Decode before accepting it, so a valid-looking header with corrupt image data is rejected.
   try {
