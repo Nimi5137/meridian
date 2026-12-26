@@ -66,7 +66,7 @@ describe('DOCX output',()=>{
   expect(parsed).toContain('Built operational dashboards');
   expect(parsed).toContain('Graduated with distinction');
   expect(parsed).not.toContain('Completed BSc Business Information Systems');
-  expect(parsed).toMatch(/Data Analyst[\\s\\S]{0,100}North Star Ltd/);
+  expect(parsed).toMatch(/Data Analyst[\s\S]{0,100}North Star Ltd/);
  });
  it('rejects XML-invalid input without silently dropping it',async()=>{
   await expect(makeDocx('test\u0000content')).rejects.toThrow();
