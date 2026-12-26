@@ -2,11 +2,12 @@
  * Meridian application document claims and submission state machine.
  *
  * Server-only. Each generated document carries a structured `claims_json` of
- * the qualifications it asserts. Before a document version can be approved,
- * its claims are validated against the user's profile evidence — a document
- * must not assert a qualification the candidate does not actually claim. The
- * submission workflow follows the deterministic status transition table in
- * the database (`transition_application_status`).
+ * the qualifications it asserts. Before final approval, its claims are
+ * checked against the user's confirmed profile evidence and any gaps are
+ * surfaced for review. The candidate retains the final decision for the exact
+ * saved version; Meridian never silently rewrites it. The submission workflow
+ * follows the deterministic status transition table in the database
+ * (`transition_application_status`).
  */
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -103,9 +104,10 @@ export interface ProfileEvidence {
  * claim violations. An empty array means the document is consistent with the
  * profile and may be approved.
  *
- * A violation is a claim the document makes that is not present in the
- * profile's evidence. This is deliberately strict: a document must not assert
- * a qualification the candidate has not claimed elsewhere.
+ * A violation is a claim the document makes that is absent from, or cannot
+ * be matched to, the currently confirmed profile evidence. This is a review
+ * signal, not proof that the claim is false and not a substitute for the
+ * candidate's explicit approval of the unchanged document.
  */
 export function validateClaimsAgainstEvidence(claims: DocumentClaims, evidence: ProfileEvidence): string[] {
   const violations: string[] = [];
@@ -325,9 +327,9 @@ export async function createDocumentVersion(
 }
 
 /**
- * Approve a document version. Validates the claims against the profile
- * evidence first, then marks the exact version approved via the RPC. Returns
- * 'approved' | the violation message | 'stale_version' | 'not_found'.
+ * Approve a document version. Checks claims against profile evidence and
+ * requires explicit user confirmation before a mismatch may be overridden.
+ * The RPC marks only the exact saved version approved; content is not changed.
  */
 export async function approveDocumentVersion(
   db: SupabaseClient,
@@ -335,6 +337,7 @@ export async function approveDocumentVersion(
   documentId: string,
   expectedVersion: number | undefined,
   evidence: ProfileEvidence,
+  userConfirmedDocument = false,
 ): Promise<'approved' | 'claims_mismatch' | 'stale_version' | 'not_found' | 'invalid'> {
   const { data, error } = await db
     .from('application_documents')
@@ -343,21 +346,30 @@ export async function approveDocumentVersion(
     .eq('user_id', userId)
     .single();
   if (error || !data) return 'not_found';
-  // When no expected version is supplied, use the version just read so the
-  // RPC guard still catches concurrent changes after this read (returns
-  // stale_version). A caller-supplied value pins to a specific version.
+  if (typeof data.content !== 'string' || !data.content.trim()) return 'invalid';
+
+  // Pin approval to the exact version fetched above. User approval can waive
+  // a profile-evidence mismatch, never a missing document or stale version.
   const expected = expectedVersion ?? data.version_number;
   const parsedClaims = documentClaimsSchema.safeParse(data.claims_json);
-  if (!parsedClaims.success) return 'claims_mismatch';
-  const claims = parsedClaims.data;
-  // Manual versions are explicitly attested by the candidate at save time.
-  // Older manual versions without this marker cannot be approved.
-  if ((data.provider === 'manual' || data.model === 'manual') &&
-      (claims.attestation !== 'user_confirmed' || validateUserAttestedClaims(data.content ?? '', claims).length > 0)) {
-    return 'claims_mismatch';
+  const claims = parsedClaims.success ? parsedClaims.data : EMPTY_CLAIMS;
+  const violations: string[] = [];
+
+  if (!parsedClaims.success) {
+    violations.push('Document claim metadata could not be assessed.');
+  } else {
+    if ((data.provider === 'manual' || data.model === 'manual') &&
+        (claims.attestation !== 'user_confirmed' || validateUserAttestedClaims(data.content, claims).length > 0)) {
+      violations.push('Manual document attestations could not be validated.');
+    }
+    violations.push(...validateClaimsAgainstEvidence(claims, evidence));
   }
-  const violations = validateClaimsAgainstEvidence(claims, evidence);
-  if (violations.length > 0) return 'claims_mismatch';
+
+  // The verifier informs the candidate; it does not overrule an explicit
+  // human review of this exact saved version. No document text or claim is
+  // rewritten here. The approval record remains tied to this immutable ID.
+  if (violations.length > 0 && !userConfirmedDocument) return 'claims_mismatch';
+
   const { data: result } = await db.rpc('approve_document_version', {
     p_id: documentId,
     p_expected_version: expected,
