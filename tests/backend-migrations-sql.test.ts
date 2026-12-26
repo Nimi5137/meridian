@@ -103,6 +103,7 @@ const MIGRATIONS = [
   'supabase/migrations/20261212132850_expand_job_source_identifiers.sql',
   'supabase/migrations/20261212133755_persist_job_source_metadata.sql',
   'supabase/migrations/20261226174028_master_cv_versions.sql',
+  'supabase/migrations/20261226174259_master_cv_gdpr_export.sql',
 ];
 
 /** Split a SQL script into top-level statements (respecting $$ and quotes). */
@@ -273,6 +274,15 @@ describe('backend-sprint migration DDL executes cleanly', () => {
     expect(src).toMatch(/create or replace function public\.approve_master_cv_version[\s\S]*p_expected_sha256/i);
     expect(src).toMatch(/revoke all on function public\.approve_master_cv_version[\s\S]*from public/i);
     expect(src).toMatch(/grant execute on function public\.approve_master_cv_version[\s\S]*to authenticated/i);
+  });
+
+  it('master CV GDPR export is restricted to the service role', () => {
+    const src = readFileSync('supabase/migrations/20261226174259_master_cv_gdpr_export.sql', 'utf8');
+    expect(src).toMatch(/gdpr_export_master_cv_versions/);
+    expect(src).toMatch(/security invoker/i);
+    expect(src).toMatch(/where r\.user_id = p_user_id/i);
+    expect(src).toMatch(/revoke all on function[\s\S]*from public/i);
+    expect(src).toMatch(/grant execute on function[\s\S]*to service_role/i);
   });
 
   it('profile skills sync deduplicates duplicate skills (evidence integrity)', () => {
