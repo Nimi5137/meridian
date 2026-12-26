@@ -78,6 +78,26 @@ describe('Microsoft Graph mailbox integration',()=>{
   expect(sentItemsUrl.searchParams.get('$select')).toContain('internetMessageHeaders');
   expect(sentItemsUrl.searchParams.get('$filter')).toContain('sentDateTime ge');
  });
+ it('sends an approved CV as a Microsoft Graph fileAttachment',async()=>{
+  const requestId='00000000-0000-4000-8000-000000000223';
+  const attachment=Buffer.from('%PDF-1.7\\nMeridian approved CV');
+  const f=vi.fn()
+   .mockResolvedValueOnce(new Response(null,{status:202}))
+   .mockResolvedValueOnce(new Response(JSON.stringify({value:[{
+    id:'sent-attach',conversationId:'conversation-attach',subject:'Application',
+    toRecipients:[{emailAddress:{address:'hr@example.org'}}],
+    internetMessageHeaders:[{name:'x-meridian-client-request-id',value:requestId}],
+   }]}),{status:200}));
+  await sendOutlookMessage('token',{
+   to:'hr@example.org',subject:'Application',body:'Please find my CV attached.',
+   requestId,attachment:{filename:'CV.pdf',contentType:'application/pdf',bytes:new Uint8Array(attachment)},
+  },f);
+  const payload=JSON.parse(String(f.mock.calls[0][1].body));
+  expect(payload.message.attachments).toEqual([{
+   '@odata.type':'#microsoft.graph.fileAttachment',
+   name:'CV.pdf',contentType:'application/pdf',contentBytes:attachment.toString('base64'),
+  }]);
+ });
  it('replies to the exact employer message using the Mail.Send reply action',async()=>{
   const f=vi.fn().mockResolvedValueOnce(new Response(null,{status:202}));
   expect(await sendOutlookMessage('token',{to:'hr@example.org',subject:'Re: Interview',body:'My availability is Tuesday.',replyToMessageId:'employer-message-id',requestId:'00000000-0000-4000-8000-000000000222'},f))
