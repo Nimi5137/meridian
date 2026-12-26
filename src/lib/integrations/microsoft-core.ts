@@ -119,14 +119,35 @@ export async function findOutlookSentMessage(
 
 export async function sendOutlookMessage(
  token:string,
- input:{to:string;subject:string;body:string;replyToMessageId?:string;requestId?:string},
+ input:{
+  to:string;
+  subject:string;
+  body:string;
+  replyToMessageId?:string;
+  requestId?:string;
+  attachment?:{filename:string;contentType:'application/pdf';bytes:Uint8Array};
+ },
  transport:typeof fetch=fetch,
 ):Promise<{id:string;conversationId:string}> {
  const to=z.string().email().max(320).parse(input.to.trim());
- const subject=z.string().trim().min(1).max(250).refine(value=>!/[\r\n\x00]/.test(value),'Invalid subject').parse(input.subject);
+ const subject=z.string().trim().min(1).max(250).refine(value=>!/[\\r\\n\\x00]/.test(value),'Invalid subject').parse(input.subject);
  const body=z.string().min(1).max(20000).parse(input.body);
  const headers={authorization:'Bearer '+token,'content-type':'application/json',Prefer:'IdType="ImmutableId"'};
  const replyTo=input.replyToMessageId?z.string().min(1).max(1000).parse(input.replyToMessageId):undefined;
+ if(replyTo&&input.attachment)throw new Error('CV attachments are not supported on employer replies');
+
+ let attachment:{filename:string;bytes:Buffer}|undefined;
+ if(input.attachment){
+  const filename=z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/).parse(input.attachment.filename);
+  if(input.attachment.contentType!=='application/pdf')throw new Error('Only PDF CV attachments are supported');
+  const bytes=Buffer.from(input.attachment.bytes);
+  // Microsoft Graph accepts simple fileAttachment payloads below 3 MB.
+  if(bytes.length<8||bytes.length>2.5*1024*1024||bytes.subarray(0,5).toString('ascii')!=='%PDF-'){
+   throw new Error('CV attachment is not a valid PDF or exceeds the supported size');
+  }
+  attachment={filename,bytes};
+ }
+
  if(replyTo){
   // The Graph reply action sends in one operation and requires Mail.Send,
   // unlike createReply + PATCH, which requires the broader Mail.ReadWrite.
@@ -138,8 +159,6 @@ export async function sendOutlookMessage(
    signal:AbortSignal.timeout(15000),redirect:'error',cache:'no-store',
   });
   if(sent.status!==202)throw new Error('Microsoft did not accept the reply');
-  // The existing application thread already holds its conversation ID. The
-  // reply endpoint returns 202 without a message ID, so do not invent one.
   return {id:'',conversationId:''};
  }
 
@@ -150,6 +169,12 @@ export async function sendOutlookMessage(
    subject,body:{contentType:'HTML',content:renderApplicationEmailHtml(body)},
    toRecipients:[{emailAddress:{address:to}}],
    internetMessageHeaders:[{name:'x-meridian-client-request-id',value:requestId}],
+   ...(attachment?{attachments:[{
+    '@odata.type':'#microsoft.graph.fileAttachment',
+    name:attachment.filename,
+    contentType:'application/pdf',
+    contentBytes:attachment.bytes.toString('base64'),
+   }]}:{}),
   },saveToSentItems:true}),
   signal:AbortSignal.timeout(15000),redirect:'error',cache:'no-store',
  });
