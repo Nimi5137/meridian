@@ -77,7 +77,7 @@ describe('approvePreparation — document claim validation', () => {
     m.approveDocumentVersion.mockResolvedValue('claims_mismatch');
     await expect(approvePreparation(approvalForm())).rejects.toThrow('REDIRECT');
     expect(m.approveDocumentVersion).toHaveBeenCalledWith(
-      expect.anything(), USER_ID, CV_ID, undefined, expect.anything(),
+      expect.anything(), USER_ID, CV_ID, undefined, expect.anything(), true,
     );
     // The RPC must NOT be called when claim validation fails.
     expect(db.rpc).not.toHaveBeenCalled();
