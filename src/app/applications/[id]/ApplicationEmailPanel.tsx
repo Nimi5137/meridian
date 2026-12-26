@@ -13,7 +13,8 @@ import {
 const initial:EmailActionState={kind:'idle',message:''};
 const initialDraft:EmailDraftState={kind:'idle',message:'',subject:'',body:'',revision:0};
 type Mailbox={kind:'gmail'|'outlook';account_email:string};
-type Message={id:string;direction:'inbound'|'outbound';status:string;from_email:string;to_email:string;subject:string;body_text:string;created_at:string;sent_at:string|null;received_at:string|null};
+type MessageAttachment={filename:string;content_type:string;size_bytes:number;sha256?:string;document_id?:string;version_number?:number};
+type Message={id:string;direction:'inbound'|'outbound';status:string;from_email:string;to_email:string;subject:string;body_text:string;created_at:string;sent_at:string|null;received_at:string|null;attachments:MessageAttachment[]|null};
 type Thread={id:string;replyRequestId:string;provider:'gmail'|'outlook';employer_email:string;subject:string;provider_thread_id:string|null;provider_conversation_id:string|null;last_synced_at:string|null;messages:Message[]};
 
 function Notice({state}:{state:EmailActionState}) {
@@ -30,11 +31,13 @@ function EmailComposer({
  requestId,
  mailboxes,
  thread,
+ approvedCvAvailable=false,
 }:{
  applicationId:string;
  requestId:string;
  mailboxes?:Mailbox[];
  thread?:Thread;
+ approvedCvAvailable?:boolean;
 }) {
  const [sendState,sendAction,sending]=useActionState(sendApplicationEmail,initial);
  const [draftState,draftAction,drafting]=useActionState(draftApplicationEmail,initialDraft);
@@ -42,6 +45,7 @@ function EmailComposer({
  const [to,setTo]=useState(thread?.employer_email??'');
  const [edited,setEdited]=useState<{revision:number;subject:string;body:string}>({revision:-1,subject:'',body:''});
  const [instructions,setInstructions]=useState('');
+ const [includeCv,setIncludeCv]=useState(!thread&&approvedCvAvailable);
  const subject=edited.revision===draftState.revision?edited.subject:(draftState.subject||thread?.subject||'');
  const body=edited.revision===draftState.revision?edited.body:draftState.body;
  const changeSubject=(next:string)=>setEdited({revision:draftState.revision,subject:next,body});
@@ -51,6 +55,7 @@ function EmailComposer({
   <form action={draftAction} className="email-ai-draft-form">
    <input type="hidden" name="application_id" value={applicationId}/>
    {thread&&<input type="hidden" name="thread_id" value={thread.id}/>}
+   {!thread&&<input type="hidden" name="include_cv" value={includeCv?'yes':'no'}/>}
    <input type="hidden" name="current_subject" value={subject}/>
    <input type="hidden" name="current_body" value={body}/>
    <label>What should this email do? <span className="label-hint">Optional. For example: “Introduce me for this role”, “Ask for an update”, or “Thank them for the interview and confirm the time”. Meridian will write the complete message.</span>
@@ -78,10 +83,12 @@ function EmailComposer({
        <input name="subject" required maxLength={250} value={subject} onChange={(event)=>changeSubject(event.target.value)} placeholder="Meridian can draft this for you"/>
       </label>
     </>}
+   {!thread&&approvedCvAvailable&&<label className="check-label email-attachment-choice"><input type="checkbox" name="include_cv" value="yes" checked={includeCv} onChange={(event)=>setIncludeCv(event.target.checked)}/> Attach my latest approved CV as a PDF (recommended)</label>}
+   {!thread&&!approvedCvAvailable&&<p className="disclaimer">No CV will be attached yet. Approve the current CV version in Application Studio to make it available here.</p>}
    <label>Message
     <textarea name="body" rows={thread?6:7} maxLength={20000} required value={body} onChange={(event)=>changeBody(event.target.value)} placeholder="Use “Draft email with Meridian” above, then review and edit the message here…"/>
    </label>
-   <label className="check-label"><input type="checkbox" name="approved" value="yes" required/> I have reviewed and approve this exact message to be sent from my connected account.</label>
+   <label className="check-label"><input type="checkbox" name="approved" value="yes" required/> I have reviewed and approve this exact message and the selected attachment, if any, to be sent from my connected account.</label>
    <button className="button button-dark" disabled={sending}>{sending?(thread?'Sending reply…':'Sending email…'):(thread?'Approve and send reply':'Approve and send email')}</button>
   </form>
   <Notice state={sendState}/>
@@ -107,6 +114,7 @@ function Conversation({thread,applicationId}:{thread:Thread;applicationId:string
     <p><strong>{message.from_email}</strong> → {message.to_email}</p>
     <small>{new Date(message.sent_at||message.received_at||message.created_at).toLocaleString()}</small>
     <pre className="document-content">{message.body_text}</pre>
+    {message.attachments?.map((attachment)=><p className="email-attachment-note" key={attachment.filename}><strong>Attachment:</strong> {attachment.filename} · {Math.max(1,Math.round(attachment.size_bytes/1024))} KB</p>)}
    </article>)}
    {thread.messages.length===0&&<p>No messages have been imported yet.</p>}
   </div>
@@ -120,7 +128,7 @@ function Conversation({thread,applicationId}:{thread:Thread;applicationId:string
    : <p className="disclaimer">Refresh this conversation after the employer replies. Meridian will not search or import unrelated mailbox messages.</p>}
  </details>;
 }
-export function ApplicationEmailPanel({applicationId,newEmailRequestId,mailboxes,threads,loadError}:{applicationId:string;newEmailRequestId:string;mailboxes:Mailbox[];threads:Thread[];loadError:boolean}) {
+export function ApplicationEmailPanel({applicationId,newEmailRequestId,mailboxes,threads,loadError,approvedCvAvailable}:{applicationId:string;newEmailRequestId:string;mailboxes:Mailbox[];threads:Thread[];loadError:boolean;approvedCvAvailable:boolean}) {
  return <section className="panel form-section">
   <div className="overline">EMPLOYER COMMUNICATION</div>
   <h3>Email the employer</h3>
@@ -128,7 +136,7 @@ export function ApplicationEmailPanel({applicationId,newEmailRequestId,mailboxes
   {loadError&&<div className="alert error">Conversation data could not be loaded. Refresh before sending or replying.</div>}
   {mailboxes.length===0
    ? <div className="alert">Connect Gmail or Outlook before starting an email conversation. <Link href="/settings/integrations">Open connections ↗</Link></div>
-   : <EmailComposer applicationId={applicationId} requestId={newEmailRequestId} mailboxes={mailboxes}/>}
+   : <EmailComposer applicationId={applicationId} requestId={newEmailRequestId} mailboxes={mailboxes} approvedCvAvailable={approvedCvAvailable}/>}
   {threads.length>0&&<div className="email-threads"><div className="overline">APPLICATION CONVERSATIONS ({threads.length})</div>{threads.map(thread=><Conversation key={thread.id} thread={thread} applicationId={applicationId}/>)}</div>}
  </section>;
 }

@@ -54,7 +54,7 @@ function encodeMimeSubject(value:string):string {
     else current+=character;
   }
   if(current)chunks.push(current);
-  return chunks.map(chunk=>`=?UTF-8?B?${Buffer.from(chunk,'utf8').toString('base64')}?=`).join('\\r\\n ');
+  return chunks.map(chunk=>`=?UTF-8?B?${Buffer.from(chunk,'utf8').toString('base64')}?=`).join('\r\n ');
 }
 function gmailHeader(headers:Array<{name:string;value:string}>,name:string):string {
   return headers.find(header=>header.name.toLowerCase()===name.toLowerCase())?.value||'';
@@ -63,7 +63,15 @@ const emailAddressSchema=z.string().email().max(320);
 const safeMessageIdSchema=z.string().regex(/^<[^<>\r\n]{1,250}>$/);
 export async function sendGmailMessage(
   token:string,
-  input:{to:string;subject:string;body:string;threadId?:string;inReplyTo?:string;references?:string},
+  input:{
+    to:string;
+    subject:string;
+    body:string;
+    threadId?:string;
+    inReplyTo?:string;
+    references?:string;
+    attachment?:{filename:string;contentType:'application/pdf';bytes:Uint8Array};
+  },
   transport:typeof fetch=fetch,
 ):Promise<{id:string;threadId:string}> {
   const to=emailAddressSchema.parse(input.to.trim());
@@ -72,31 +80,61 @@ export async function sendGmailMessage(
   const threadId=input.threadId===undefined?undefined:z.string().regex(/^[A-Za-z0-9_-]{1,200}$/).parse(input.threadId);
   const inReplyTo=input.inReplyTo===undefined?undefined:safeMessageIdSchema.parse(input.inReplyTo);
   const references=input.references===undefined?undefined:safeMessageIdSchema.parse(input.references);
+  if(threadId&&input.attachment)throw new Error('CV attachments are not supported on employer replies');
+
+  let attachment:{filename:string;bytes:Buffer}|undefined;
+  if(input.attachment){
+    const filename=z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/).parse(input.attachment.filename);
+    if(input.attachment.contentType!=='application/pdf')throw new Error('Only PDF CV attachments are supported');
+    const bytes=Buffer.from(input.attachment.bytes);
+    if(bytes.length<8||bytes.length>2.5*1024*1024||bytes.subarray(0,5).toString('ascii')!=='%PDF-'){
+      throw new Error('CV attachment is not a valid PDF or exceeds the supported size');
+    }
+    attachment={filename,bytes};
+  }
+
   const encodedSubject=encodeMimeSubject(subject);
-  const encodeMimeBody=(value:string)=>Buffer.from(value,'utf8').toString('base64').match(/.{1,76}/g)?.join('\r\n')||'';
-  const boundary='meridian-'+randomBytes(18).toString('hex');
-  const encodedText=encodeMimeBody(body);
-  const encodedHtml=encodeMimeBody(renderApplicationEmailHtml(body));
+  const encodeBase64=(value:Buffer)=>value.toString('base64').match(/.{1,76}/g)?.join('\r\n')||'';
+  const alternativeBoundary='meridian-alt-'+randomBytes(18).toString('hex');
+  const alternative=[
+    '--'+alternativeBoundary,
+    'Content-Type: text/plain; charset=UTF-8',
+    'Content-Transfer-Encoding: base64',
+    '',
+    encodeBase64(Buffer.from(body,'utf8')),
+    '--'+alternativeBoundary,
+    'Content-Type: text/html; charset=UTF-8',
+    'Content-Transfer-Encoding: base64',
+    '',
+    encodeBase64(Buffer.from(renderApplicationEmailHtml(body),'utf8')),
+    '--'+alternativeBoundary+'--',
+    '',
+  ].join('\r\n');
+  const mixedBoundary='meridian-mixed-'+randomBytes(18).toString('hex');
   const mime=[
     'To: '+to,
     'Subject: '+encodedSubject,
     'MIME-Version: 1.0',
-    'Content-Type: multipart/alternative; boundary="'+boundary+'"',
+    'Content-Type: '+(attachment
+      ? 'multipart/mixed; boundary="'+mixedBoundary+'"'
+      : 'multipart/alternative; boundary="'+alternativeBoundary+'"'),
     ...(inReplyTo?['In-Reply-To: '+inReplyTo]:[]),
     ...(references?['References: '+references]:[]),
     '',
-    '--'+boundary,
-    'Content-Type: text/plain; charset=UTF-8',
-    'Content-Transfer-Encoding: base64',
-    '',
-    encodedText,
-    '--'+boundary,
-    'Content-Type: text/html; charset=UTF-8',
-    'Content-Transfer-Encoding: base64',
-    '',
-    encodedHtml,
-    '--'+boundary+'--',
-    '',
+    ...(attachment?[
+      '--'+mixedBoundary,
+      'Content-Type: multipart/alternative; boundary="'+alternativeBoundary+'"',
+      '',
+      alternative,
+      '--'+mixedBoundary,
+      'Content-Type: application/pdf; name="'+attachment.filename+'"',
+      'Content-Disposition: attachment; filename="'+attachment.filename+'"',
+      'Content-Transfer-Encoding: base64',
+      '',
+      encodeBase64(attachment.bytes),
+      '--'+mixedBoundary+'--',
+      '',
+    ]:alternative.split('\r\n')),
   ].join('\r\n');
   const raw=Buffer.from(mime,'utf8').toString('base64url');
   const response=await transport('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{

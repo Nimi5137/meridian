@@ -6,6 +6,7 @@ const migration=readFileSync(
   'utf8',
 );
 const emailActions=readFileSync('src/app/applications/[id]/email-actions.ts','utf8');
+const attachmentMigration=readFileSync('supabase/migrations/20261226123000_application_email_attachment_metadata.sql','utf8');
 const refreshAction=emailActions.slice(emailActions.indexOf('export async function refreshApplicationEmailThread'));
 const emailSync=readFileSync('src/lib/integrations/application-email-sync.ts','utf8');
 
@@ -40,10 +41,56 @@ const sendAction=emailActions.slice(
   emailActions.indexOf('export async function refreshApplicationEmailThread'),
 );
 
+describe('approved CV email attachments',()=>{
+  it('stores only bounded outbound attachment metadata, never file bytes',()=>{
+    expect(attachmentMigration).toContain("add column if not exists attachments jsonb not null default '[]'::jsonb");
+    expect(attachmentMigration).toContain('approved_attachments_sha256');
+    expect(attachmentMigration).toContain("jsonb_typeof(attachments) = 'array'");
+    expect(attachmentMigration).toContain('jsonb_array_length(attachments) <= 2');
+    expect(attachmentMigration).toContain("(direction = 'outbound' or jsonb_array_length(attachments) = 0)");
+    expect(attachmentMigration).not.toContain('bytea');
+  });
+
+  it('only offers the current approved CV and defaults to attaching it on initial outreach',()=>{
+    expect(emailPanel).toContain('approvedCvAvailable');
+    expect(emailPanel).toContain('checked={includeCv}');
+    expect(emailPanel).toContain('Attach my latest approved CV as a PDF');
+    expect(emailPanel).toContain('No CV will be attached yet');
+    expect(emailPanel).toContain('message.attachments?.map');
+    expect(emailPanel).toContain('!thread&&approvedCvAvailable');
+  });
+
+  it('revalidates the latest approved CV and application version before sending',()=>{
+    expect(emailActions).toContain('async function loadCurrentApprovedCv');
+    expect(emailActions).toContain('approval.data.cv_document_id!==cv.data.id');
+    expect(emailActions).toContain('approval.data.cover_document_id!==(cover.data?.id??null)');
+    expect(emailActions).toContain('approval.data.questions_version!==application.data.questions_version');
+    expect(emailActions).toContain('prepareApprovedCvAttachment');
+    expect(emailActions).toContain("approved_attachments_sha256:attachmentDigest");
+    expect(sendAction).toContain("form.get('include_cv')==='yes'");
+    expect(sendAction).toContain('preparedAttachment.attachment');
+    expect(sendAction).toContain('includeCv&&');
+    expect(sendAction).toContain('Nothing was sent.');
+  });
+
+  it('does not claim that a file is attached when the user has not selected one',()=>{
+    expect(draftAction).toContain('No file is being attached; do not claim a CV is attached or enclosed.');
+    expect(draftAction).toContain('(!includeCv&&');
+    expect(sendAction).toContain('The message says a file is attached, but no CV is selected.');
+  });
+
+  it('keeps CV attachments out of replies and never grants automatic send retries',()=>{
+    expect(sendAction).toContain('(threadId?.success&&includeCv)');
+    expect(emailActions).toContain('CV attachments are available for initial employer emails, not replies.');
+    expect(sendAction).toContain('has not automatically retried this message');
+  });
+});
+
 describe('AI-assisted employer email drafting',()=>{
   it('creates a metered draft without invoking a mailbox send',()=>{
     expect(draftAction).toContain("runAiStructuredTask(db,user.id,'email'");
     expect(draftAction).toContain('applicationEmailDraftSchema');
+    expect(draftAction).toContain('The current approved CV will be attached as CV.pdf');
     expect(draftAction).not.toContain('sendGmailMessage');
     expect(draftAction).not.toContain('sendOutlookMessage');
     expect(draftAction).toContain('Draft ready. Review and edit it before sending.');

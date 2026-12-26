@@ -20,7 +20,7 @@ export async function GET(_request:Request,{params}:{params:Promise<{id:string}>
   const bytes=await makePdf(data.content,photo??undefined);
   return new Response(new Uint8Array(bytes),{headers:{'Content-Type':'application/pdf','Content-Disposition':`attachment; filename="${data.kind==='cv'?'cv':'cover-letter'}.pdf"`,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
  }catch(error){
-  if(error instanceof UnsupportedPdfText)return new Response('PDF export supports Latin, Greek and Cyrillic text without control characters, up to 100 pages. Use DOCX or browser print for other text.',{status:422,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
+  if(error instanceof UnsupportedPdfText)return new Response('PDF export supports Latin, Greek and Cyrillic text without control characters, up to 30 pages. Use DOCX or browser print for other text.',{status:422,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
   return new Response('PDF export failed. Please try again.',{status:500,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
  }
 }

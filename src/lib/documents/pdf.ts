@@ -1,20 +1,22 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import fontkit from '@pdf-lib/fontkit';
-import { PDFDocument, type PDFFont, rgb } from 'pdf-lib';
+import { PDFDocument, type PDFFont, type PDFPage, rgb } from 'pdf-lib';
 import { applicationDocumentToBlocks, parseApplicationDocumentContent, type DocumentBlock } from './application-document';
 import type { ProfilePhotoAsset } from './profile-photo';
 
-// This embedded Noto Sans font supports Latin, Greek and Cyrillic. Complex/bidirectional
-// scripts require a shaping/layout engine and are rejected rather than exported incorrectly.
+// Noto Sans covers Latin, Greek and Cyrillic. Complex scripts that require
+// shaping are rejected rather than silently exported incorrectly.
 export class UnsupportedPdfText extends Error {}
 const FONT_PATH = join(process.cwd(), 'src/assets/fonts/NotoSans-Regular.ttf');
 const PAGE_WIDTH = 595.28;
 const PAGE_HEIGHT = 841.89;
-const MARGIN_X = 54;
-const MARGIN_TOP = 56;
-const MARGIN_BOTTOM = 52;
-const MAX_PAGES = 100;
+const MARGIN_X = 48;
+const MARGIN_TOP = 46;
+const MARGIN_BOTTOM = 48;
+const MAX_PAGES = 30;
+const HEADER_PHOTO_WIDTH = 76;
+const HEADER_PHOTO_HEIGHT = 94;
 const supportedLetter = /[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}]/u;
 const isLetter = /\p{Letter}/u;
 const unsafeControl = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u;
@@ -23,7 +25,7 @@ function validateBlocks(blocks: DocumentBlock[], font: PDFFont) {
   const available = new Set(font.getCharacterSet());
   for (const block of blocks) {
     for (const char of block.text) {
-      if (char === '\n' || char === '\r') continue;
+      if (char === '\\n' || char === '\\r') continue;
       if (
         unsafeControl.test(char) ||
         (isLetter.test(char) && !supportedLetter.test(char)) ||
@@ -36,7 +38,10 @@ function validateBlocks(blocks: DocumentBlock[], font: PDFFont) {
 }
 
 function splitLongWord(word: string, font: PDFFont, size: number, maxWidth: number): string[] {
-  const graphemes = Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(word), (item) => item.segment);
+  const graphemes = Array.from(
+    new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(word),
+    (item) => item.segment,
+  );
   const parts: string[] = [];
   let offset = 0;
   while (offset < graphemes.length) {
@@ -61,7 +66,7 @@ function splitLongWord(word: string, font: PDFFont, size: number, maxWidth: numb
 }
 
 function wrapText(text: string, font: PDFFont, size: number, maxWidth: number): string[] {
-  const words = text.trim().split(/\s+/).filter(Boolean);
+  const words = text.trim().split(/\\s+/).filter(Boolean);
   if (!words.length) return [''];
   const lines: string[] = [];
   let line = '';
@@ -83,11 +88,22 @@ function wrapText(text: string, font: PDFFont, size: number, maxWidth: number): 
   return lines;
 }
 
-/** Produce a typographic A4 PDF from the same semantic blocks as the live preview and DOCX. */
+type Ink = ReturnType<typeof rgb>;
+type TextOptions = {
+  size: number;
+  color: Ink;
+  bold?: boolean;
+  indent?: number;
+  after?: number;
+  maxWidth?: number;
+  lineHeight?: number;
+};
+
 export async function makePdf(content: string, photo?: ProfilePhotoAsset): Promise<Uint8Array> {
   if (content.length > 30000 || !content.isWellFormed()) {
     throw new UnsupportedPdfText('Document is too long or contains invalid Unicode');
   }
+
   const blocks = applicationDocumentToBlocks(content);
   const structured = parseApplicationDocumentContent(content);
   const includePhoto = structured?.kind === 'cv' && structured.candidate.include_photo && !!photo;
@@ -95,103 +111,195 @@ export async function makePdf(content: string, photo?: ProfilePhotoAsset): Promi
   pdf.registerFontkit(fontkit);
   const font = await pdf.embedFont(await readFile(FONT_PATH), { subset: true });
   validateBlocks(blocks, font);
-  const width = PAGE_WIDTH - MARGIN_X * 2;
-  let embeddedPhoto = null;
+
+  const pages: PDFPage[] = [];
+  let page = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
+  pages.push(page);
+  const contentWidth = PAGE_WIDTH - MARGIN_X * 2;
+  let y = PAGE_HEIGHT - MARGIN_TOP;
+  let embeddedPhoto: Awaited<ReturnType<typeof pdf.embedJpg>> | null = null;
+
   if (includePhoto && photo) {
     embeddedPhoto = photo.mimeType === 'image/jpeg'
       ? await pdf.embedJpg(photo.bytes)
       : await pdf.embedPng(photo.bytes);
-  }
-  let page = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
-  if (embeddedPhoto) {
-    const size = embeddedPhoto.scaleToFit(72, 90);
+    const dimensions = embeddedPhoto.scaleToFit(HEADER_PHOTO_WIDTH, HEADER_PHOTO_HEIGHT);
     page.drawImage(embeddedPhoto, {
-      x: PAGE_WIDTH - MARGIN_X - size.width,
-      y: PAGE_HEIGHT - MARGIN_TOP - size.height,
-      width: size.width,
-      height: size.height,
+      x: PAGE_WIDTH - MARGIN_X - dimensions.width,
+      y: PAGE_HEIGHT - MARGIN_TOP - dimensions.height,
+      width: dimensions.width,
+      height: dimensions.height,
+    });
+    page.drawRectangle({
+      x: PAGE_WIDTH - MARGIN_X - dimensions.width,
+      y: PAGE_HEIGHT - MARGIN_TOP - dimensions.height,
+      width: dimensions.width,
+      height: dimensions.height,
+      borderColor: rgb(0.86, 0.91, 0.88),
+      borderWidth: 0.7,
     });
   }
-  let y = PAGE_HEIGHT - MARGIN_TOP;
-  let pages = 1;
 
+  const ink = rgb(0.13, 0.23, 0.26);
+  const muted = rgb(0.39, 0.46, 0.44);
+  const green = rgb(0.28, 0.50, 0.45);
+  const rule = rgb(0.86, 0.91, 0.88);
   const ensureSpace = (height: number) => {
     if (y - height < MARGIN_BOTTOM) {
-      if (++pages > MAX_PAGES) throw new UnsupportedPdfText('Document has too many pages');
+      if (pages.length >= MAX_PAGES) throw new UnsupportedPdfText('Document has too many pages');
       page = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
+      pages.push(page);
       y = PAGE_HEIGHT - MARGIN_TOP;
     }
   };
-  const writeLine = (text: string, options: { size: number; color: ReturnType<typeof rgb>; x?: number; bold?: boolean }) => {
-    const x = options.x ?? MARGIN_X;
-    const lineHeight = options.size * 1.48;
+
+  const drawLine = (text: string, options: TextOptions, x = MARGIN_X) => {
+    const lineHeight = options.lineHeight ?? options.size * 1.42;
     ensureSpace(lineHeight + 1);
-    page.drawText(text, {
+    const drawOptions = {
       x,
       y: y - options.size,
       size: options.size,
       font,
       color: options.color,
-    });
+    };
+    page.drawText(text, drawOptions);
     y -= lineHeight;
   };
-  const writeParagraph = (text: string, options: { size: number; color: ReturnType<typeof rgb>; indent?: number; after?: number; maxWidth?: number }) => {
-    const lines = wrapText(text, font, options.size, options.maxWidth ?? (width - (options.indent ?? 0)));
-    for (const line of lines) writeLine(line, { size: options.size, color: options.color, x: MARGIN_X + (options.indent ?? 0) });
-    y -= options.after ?? 6;
-  };
-  const ink = rgb(0.13, 0.23, 0.26);
-  const muted = rgb(0.39, 0.46, 0.44);
-  const green = rgb(0.28, 0.50, 0.45);
-  const rule = rgb(0.86, 0.91, 0.88);
 
-  for (const block of blocks) {
+  const drawParagraph = (text: string, options: TextOptions) => {
+    const indent = options.indent ?? 0;
+    const maxWidth = options.maxWidth ?? (contentWidth - indent);
+    const lines = wrapText(text, font, options.size, maxWidth);
+    for (const line of lines) drawLine(line, options, MARGIN_X + indent);
+    y -= options.after ?? 5;
+  };
+
+  const drawBullet = (text: string) => {
+    const size = 9.2;
+    const lineHeight = 13.2;
+    const textX = MARGIN_X + 13;
+    const lines = wrapText(text, font, size, contentWidth - 13);
+    for (let index = 0; index < lines.length; index++) {
+      ensureSpace(lineHeight + 1);
+      const baseline = y - size;
+      if (index === 0) page.drawText('•', { x: MARGIN_X + 1, y: baseline, size, font, color: green });
+      drawLine(lines[index], { size, color: ink, lineHeight }, textX);
+    }
+    y -= 3;
+  };
+
+  // A true two-column header keeps the candidate identity and optional photo
+  // together. The rule starts below whichever side occupies more vertical space.
+  const title = blocks[0];
+  const subtitle = blocks[1]?.type === 'subtitle' ? blocks[1] : null;
+  const contact = blocks.find((block) => block.type === 'contact') ?? null;
+  const hasPhoto = Boolean(embeddedPhoto);
+  const headerWidth = contentWidth - (hasPhoto ? HEADER_PHOTO_WIDTH + 18 : 0);
+  if (title?.type === 'title') drawParagraph(title.text, {
+    size: 22,
+    color: ink,
+    bold: true,
+    maxWidth: headerWidth,
+    lineHeight: 27,
+    after: 3,
+  });
+  if (subtitle) drawParagraph(subtitle.text, {
+    size: 10.6,
+    color: green,
+    bold: true,
+    maxWidth: headerWidth,
+    lineHeight: 14.5,
+    after: 4,
+  });
+  if (contact) drawParagraph(contact.text, {
+    size: 8.1,
+    color: muted,
+    maxWidth: headerWidth,
+    lineHeight: 11,
+    after: 0,
+  });
+
+  if (embeddedPhoto) {
+    const photoBottom = PAGE_HEIGHT - MARGIN_TOP - embeddedPhoto.scaleToFit(HEADER_PHOTO_WIDTH, HEADER_PHOTO_HEIGHT).height;
+    y = Math.min(y, photoBottom - 12);
+  }
+  ensureSpace(14);
+  page.drawLine({
+    start: { x: MARGIN_X, y: y - 1 },
+    end: { x: PAGE_WIDTH - MARGIN_X, y: y - 1 },
+    thickness: 1,
+    color: rule,
+  });
+  y -= 13;
+
+  const startIndex = title?.type === 'title' ? (contact ? (subtitle ? 3 : 2) : subtitle ? 2 : 1) : 0;
+  for (let index = startIndex; index < blocks.length; index++) {
+    const block = blocks[index];
     switch (block.type) {
       case 'title':
-        y -= 3;
-        writeParagraph(block.text, { size: 23, color: ink, after: 3, ...(embeddedPhoto ? { maxWidth: width - 90 } : {}) });
-        break;
-      case 'subtitle':
-        writeParagraph(block.text, { size: 11.5, color: green, after: 5, ...(embeddedPhoto ? { maxWidth: width - 90 } : {}) });
-        break;
       case 'contact':
-        writeParagraph(block.text, { size: 8.5, color: muted, after: 8, ...(embeddedPhoto ? { maxWidth: width - 90 } : {}) });
+        // Already rendered in the document header.
         break;
       case 'heading':
-        y -= 7;
-        ensureSpace(22);
-        writeParagraph(block.text.toLocaleUpperCase(), { size: 9.5, color: green, after: 2 });
+        ensureSpace(34);
+        y -= 6;
+        drawLine(block.text.toLocaleUpperCase(), {
+          size: 9,
+          color: green,
+          bold: true,
+          lineHeight: 12,
+          after: 0,
+        });
+        y -= 1;
         page.drawLine({
           start: { x: MARGIN_X, y: y + 1 },
           end: { x: PAGE_WIDTH - MARGIN_X, y: y + 1 },
-          thickness: 0.7,
+          thickness: 0.65,
           color: rule,
         });
         y -= 5;
         break;
+      case 'subtitle':
+        drawParagraph(block.text, { size: 10.3, color: ink, bold: true, lineHeight: 14, after: 1 });
+        break;
       case 'meta':
-        writeParagraph(block.text, { size: 8.2, color: muted, after: 2 });
+        drawParagraph(block.text, { size: 8.1, color: muted, lineHeight: 11, after: 3 });
         break;
       case 'bullet':
-        writeParagraph('•  ' + block.text, { size: 9.2, color: ink, indent: 10, after: 3 });
+        drawBullet(block.text);
         break;
       case 'salutation':
-        y -= 12;
-        writeParagraph(block.text, { size: 10.2, color: ink, after: 8 });
+        y -= 8;
+        drawParagraph(block.text, { size: 10, color: ink, lineHeight: 14, after: 7 });
         break;
       case 'signoff':
-        y -= 8;
-        writeParagraph(block.text, { size: 10.2, color: ink, after: 8 });
+        y -= 5;
+        drawParagraph(block.text, { size: 10, color: ink, lineHeight: 14, after: 5 });
         break;
       case 'spacer':
         ensureSpace(14);
-        y -= 13;
+        y -= 11;
         break;
       case 'paragraph':
       default:
-        writeParagraph(block.text, { size: 9.4, color: ink, after: 7 });
+        drawParagraph(block.text, { size: 9.3, color: ink, lineHeight: 13.5, after: 7 });
         break;
     }
   }
+
+  // Consistent footers make multi-page documents feel intentional and aid review.
+  for (let index = 0; index < pages.length; index++) {
+    const footer = `Page ${index + 1} of ${pages.length}`;
+    const footerWidth = font.widthOfTextAtSize(footer, 7.5);
+    pages[index].drawText(footer, {
+      x: PAGE_WIDTH - MARGIN_X - footerWidth,
+      y: 22,
+      size: 7.5,
+      font,
+      color: muted,
+    });
+  }
+
   return pdf.save();
 }
