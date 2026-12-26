@@ -104,6 +104,7 @@ const MIGRATIONS = [
   'supabase/migrations/20261212133755_persist_job_source_metadata.sql',
   'supabase/migrations/20261226174028_master_cv_versions.sql',
   'supabase/migrations/20261226174259_master_cv_gdpr_export.sql',
+  'supabase/migrations/20261226174336_master_cv_gdpr_delete_count.sql',
 ];
 
 /** Split a SQL script into top-level statements (respecting $$ and quotes). */
@@ -282,6 +283,14 @@ describe('backend-sprint migration DDL executes cleanly', () => {
     expect(src).toMatch(/security invoker/i);
     expect(src).toMatch(/where r\.user_id = p_user_id/i);
     expect(src).toMatch(/revoke all on function[\s\S]*from public/i);
+    expect(src).toMatch(/grant execute on function[\s\S]*to service_role/i);
+  });
+
+  it('master CV rows are included in account deletion bookkeeping', () => {
+    const src = readFileSync('supabase/migrations/20261226174336_master_cv_gdpr_delete_count.sql', 'utf8');
+    expect(src).toMatch(/gdpr_delete_user/);
+    expect(src).toMatch(/from public\.master_cv_versions where user_id = p_user_id/i);
+    expect(src).toMatch(/delete from auth\.users/i);
     expect(src).toMatch(/grant execute on function[\s\S]*to service_role/i);
   });
 
