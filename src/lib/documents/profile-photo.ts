@@ -19,6 +19,7 @@ export type ProfilePhotoAsset = {
 };
 
 type HeifImage = {
+  is_primary(): boolean;
   get_width(): number;
   get_height(): number;
   display(
