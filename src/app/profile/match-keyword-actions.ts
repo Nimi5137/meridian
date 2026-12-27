@@ -9,11 +9,10 @@ import { runAiStructuredTask, AiSpendCapError } from '@/lib/ai/task-runner';
 import { wrapAsData } from '@/lib/security/prompt-injection';
 import {
   PROFILE_MATCH_KEYWORD_SYSTEM_PROMPT,
+  buildProfileKeywordSources,
   profileMatchKeywordExtractionSchema,
   validateProfileMatchKeywordProposals,
-  type ProfileKeywordSource,
 } from '@/lib/profile/match-keywords';
-import { isCandidateConfirmedStatus } from '@/lib/profile/provenance';
 
 const epoch = new Date(0).toISOString();
 const idSchema = z.string().uuid();
@@ -35,54 +34,6 @@ type CareerEntry = {
   verification_level: string;
 };
 
-const keywordFields = [
-  'headline',
-  'summary',
-  'skills',
-  'desired_roles',
-  'additional_qualifications',
-  'career_goals',
-] as const;
-
-/**
- * Generate candidate keyword suggestions from already reviewed profile facts.
- * This is deliberately user-initiated: it sends a bounded selection of confirmed
- * career text, without the separate name/contact/location fields or CV files.
- * Free-text descriptions may themselves contain personal details and are
- * disclosed as such in the confirmation shown before submission.
- * Every returned keyword remains pending until the candidate accepts it.
- */
-export async function generateProfileMatchKeywords(form: FormData): Promise<never> {
-  const { db, user } = await requireUser();
-  if (form.get('ai_processing_consent') !== 'yes') {
-    redirect('/profile?keyword_status=consent_required');
-  }
-
-  const [
-    profileResult,
-    sourceResult,
-    entryResult,
-  ] = await Promise.all([
-    db.from('profiles')
-      .select('updated_at,headline,summary,skills,desired_roles,additional_qualifications,career_goals')
-      .eq('user_id', user.id)
-      .maybeSingle(),
-    db.from('profile_field_sources')
-      .select('field,review_state,verification_level,recorded_at')
-      .eq('user_id', user.id),
-    db.from('career_entries')
-      .select('id,kind,title,description,updated_at,review_state,verification_level')
-      .eq('user_id', user.id)
-      .order('updated_at', { ascending: false })
-      .limit(50),
-  ]);
-
-  if (profileResult.error || !profileResult.data || sourceResult.error || entryResult.error) {
-    redirect('/profile?keyword_status=source_unavailable');
-  }
-
-  const profile = profileResult.data as Record<string, unknown> & { updated_at: string };
-  const sources = (sourceResult.data ?? []) as ProfileFieldStatus[];
   const sourceByField = new Map(sources.map((source) => [source.field, source]));
   const careerEntries = (entryResult.data ?? []) as CareerEntry[];
 
@@ -111,56 +62,12 @@ export async function generateProfileMatchKeywords(form: FormData): Promise<neve
     redirect('/profile?keyword_status=already_generated');
   }
 
-  const confirmedFields = keywordFields
-    .filter((field) => {
-      const status = sourceByField.get(field);
-      return isCandidateConfirmedStatus(status?.review_state, status?.verification_level);
-    })
-    .map((field) => ({
-      source_ref: `profile.${field}`,
-      source_kind: 'profile_field' as const,
-      kind: field,
-      text: String(profile[field] ?? '').trim(),
-    }))
-    .filter((source) => source.text.length >= 12);
-
-  const confirmedEntries = careerEntries.filter((entry) =>
-    isCandidateConfirmedStatus(entry.review_state, entry.verification_level),
+  const sourcesForAi = buildProfileKeywordSources(
+    profile,
+    sources,
+    careerEntries,
+    16_000,
   );
-
-  const careerSources: ProfileKeywordSource[] = [];
-  for (const entry of confirmedEntries) {
-    const title = entry.title.trim();
-    if (title) {
-      careerSources.push({
-        source_ref: `career_entry:${entry.id}:title`,
-        source_kind: 'career_entry',
-        kind: 'title',
-        text: title,
-      });
-    }
-    const description = String(entry.description ?? '').trim();
-    if (description.length >= 12) {
-      careerSources.push({
-        source_ref: `career_entry:${entry.id}:description`,
-        source_kind: 'career_entry',
-        kind: 'description',
-        text: description.slice(0, 2_000),
-      });
-    }
-  }
-
-  // Keep the prompt bounded. It excludes names, email, phone, street address,
-  // employer names, full CV files, and any unconfirmed profile/career facts.
-  const sourcesForAi: ProfileKeywordSource[] = [];
-  let remaining = 16_000;
-  for (const source of [...confirmedFields, ...careerSources]) {
-    if (remaining < 40) break;
-    const text = source.text.slice(0, remaining);
-    if (text.length < 12) continue;
-    sourcesForAi.push({ ...source, text });
-    remaining -= text.length;
-  }
 
   if (sourcesForAi.length === 0) {
     redirect('/profile?keyword_status=no_confirmed_facts');
