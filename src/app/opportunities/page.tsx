@@ -394,7 +394,9 @@ export default async function Opportunities({
     .map((row) => row.keyword);
   const keywordScoringReady = !acceptedKeywordResult.error
     && !normalizedSkillsResult.error
-    && !keywordSourcesResult.error;
+    && !keywordSourcesResult.error
+    && !keywordProfileResult.error
+    && !keywordCareerResult.error;
   const p = await searchParams;
   const q = (p.q ?? '').trim().slice(0, 100);
   const sort = p.sort === 'date' ? 'date' : p.sort === 'fit' ? 'fit' : 'match';
