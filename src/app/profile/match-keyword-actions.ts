@@ -187,7 +187,7 @@ export async function generateProfileMatchKeywords(form: FormData): Promise<neve
     if (error instanceof AiSpendCapError) {
       redirect('/profile?keyword_status=ai_spend_cap');
     }
-    if (error instanceof AiAccessError || (error as { name?: string } | null)?.name === 'AiAccessError') {
+    if ((error as { name?: string } | null)?.name === 'AiAccessError') {
       redirect('/billing?error=An%20active%20subscription%20is%20required%20for%20AI%20matching%20keywords');
     }
     redirect('/profile?keyword_status=ai_unavailable');
