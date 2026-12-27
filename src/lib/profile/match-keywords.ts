@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isCandidateConfirmedStatus } from './provenance';
 
 export const profileMatchKeywordCategorySchema = z.enum([
   'skill',
@@ -22,6 +23,96 @@ export type ProfileMatchKeywordCategory = z.infer<typeof profileMatchKeywordCate
 export type ProfileMatchKeywordProposal = z.infer<
   typeof profileMatchKeywordExtractionSchema
 >['keywords'][number];
+
+export interface ProfileKeywordFieldStatus {
+  field: string;
+  review_state?: unknown;
+  verification_level?: unknown;
+}
+
+export interface ProfileKeywordCareerEntry {
+  id: string;
+  kind: string;
+  title: string;
+  description: string | null;
+  review_state?: unknown;
+  verification_level?: unknown;
+}
+
+const KEYWORD_PROFILE_FIELDS = [
+  'headline',
+  'summary',
+  'skills',
+  'desired_roles',
+  'additional_qualifications',
+  'career_goals',
+] as const;
+
+/**
+ * Build a privacy-minimized input set from candidate-confirmed facts only.
+ * Dedicated identity/contact/location fields and employer names are omitted.
+ * Career-entry descriptions can contain free text, so the UI asks the
+ * candidate to acknowledge that the selected source text may include details
+ * they originally wrote into those descriptions.
+ */
+export function buildProfileKeywordSources(
+  profile: Record<string, unknown>,
+  fieldStatuses: readonly ProfileKeywordFieldStatus[],
+  careerEntries: readonly ProfileKeywordCareerEntry[],
+  maxCharacters = 16_000,
+): ProfileKeywordSource[] {
+  const confirmedFields = new Set(
+    fieldStatuses
+      .filter((status) => isCandidateConfirmedStatus(status.review_state, status.verification_level))
+      .map((status) => status.field),
+  );
+  const candidates: ProfileKeywordSource[] = [];
+
+  for (const field of KEYWORD_PROFILE_FIELDS) {
+    if (!confirmedFields.has(field)) continue;
+    const value = typeof profile[field] === 'string' ? String(profile[field]).trim() : '';
+    if (value.length < 12) continue;
+    candidates.push({
+      source_ref: `profile.${field}`,
+      source_kind: 'profile_field',
+      kind: field,
+      text: value,
+    });
+  }
+
+  for (const entry of careerEntries) {
+    if (!isCandidateConfirmedStatus(entry.review_state, entry.verification_level)) continue;
+    const title = entry.title.trim();
+    if (title) {
+      candidates.push({
+        source_ref: `career_entry:${entry.id}:title`,
+        source_kind: 'career_entry',
+        kind: 'title',
+        text: title,
+      });
+    }
+    const description = String(entry.description ?? '').trim();
+    if (description.length >= 12) {
+      candidates.push({
+        source_ref: `career_entry:${entry.id}:description`,
+        source_kind: 'career_entry',
+        kind: 'description',
+        text: description,
+      });
+    }
+  }
+
+  const bounded: ProfileKeywordSource[] = [];
+  let remaining = Math.max(0, Math.min(maxCharacters, 20_000));
+  for (const source of candidates) {
+    if (remaining < 40) break;
+    const text = source.text.slice(0, remaining);
+    if (text.length < 12) continue;
+    bounded.push({ ...source, text });
+    remaining -= text.length;
+  }
+  return bounded;
+}
 
 export interface ProfileKeywordSource {
   source_ref: string;
