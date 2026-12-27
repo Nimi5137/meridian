@@ -146,7 +146,7 @@ export function AffiliateApplicationForm(){
       <div className={styles.checkpoints}>
         <div><span>01</span><p><strong>Share the context</strong><small>Who you are and where you publish.</small></p></div>
         <div><span>02</span><p><strong>Describe your audience</strong><small>Who you help and where they are.</small></p></div>
-        <div><span>03</span><p><strong>Show your approach</strong><small>How you'll recommend Meridian responsibly.</small></p></div>
+        <div><span>03</span><p><strong>Show your approach</strong><small>How you&apos;ll recommend Meridian responsibly.</small></p></div>
       </div>
       <div className={styles.privacyNote}><span>⌑</span><p><strong>No payment details at application.</strong><br/>We do not ask for bank accounts, cards or tax identifiers here. Payout onboarding is handled separately if and when a supported provider is enabled.</p></div>
     </aside>
