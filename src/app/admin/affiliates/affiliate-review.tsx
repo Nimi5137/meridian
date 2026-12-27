@@ -2,6 +2,7 @@
 
 import {useMemo,useState} from 'react';
 import {affiliateApplicationSchema,audienceRegions,partnerTypes,promotionMethods,type AffiliateApplicationProfile} from '@/lib/affiliates/application';
+import styles from './affiliate-review.module.css';
 
 type Affiliate={
   id:string;
@@ -19,10 +20,10 @@ function safeUrl(value:unknown):string|null{
   try{const parsed=new URL(value);return parsed.protocol==='https:'||parsed.protocol==='http:'?parsed.toString():null;}catch{return null;}
 }
 function LinkList({values}:{values:unknown}){
-  if(!Array.isArray(values)) return <span className="affiliate-review-muted">None provided</span>;
+  if(!Array.isArray(values)) return <span className={styles.muted}>None provided</span>;
   const links=values.map(safeUrl).filter((value):value is string=>Boolean(value));
-  if(!links.length) return <span className="affiliate-review-muted">None provided</span>;
-  return <div className="affiliate-review-links">{links.map((url,index)=><a key={url} href={url} target="_blank" rel="noopener noreferrer">Open link {index+1} ↗</a>)}</div>;
+  if(!links.length) return <span className={styles.muted}>None provided</span>;
+  return <div className={styles.links}>{links.map((url,index)=><a key={url} href={url} target="_blank" rel="noopener noreferrer">Open link {index+1} ↗</a>)}</div>;
 }
 
 export function AffiliateReview({affiliates}:{affiliates:Affiliate[]}){
@@ -53,11 +54,11 @@ export function AffiliateReview({affiliates}:{affiliates:Affiliate[]}){
 
   return <section className="panel form-section affiliate-review">
     <div className="overline">PARTNER APPLICATIONS</div>
-    <div className="affiliate-review-heading"><div><h3>Review partner fit</h3><p>Open each application to review the audience, public channels, examples and promotion plan before approving a referral link.</p></div><strong>{counts.pending} pending</strong></div>
-    <div className="affiliate-review-filters" role="group" aria-label="Filter affiliate applications">
-      {(['pending','active','suspended','rejected','all'] as StatusFilter[]).map(status=><button type="button" key={status} aria-pressed={filter===status} onClick={()=>setFilter(status)}>{status==='all'?'All':status.charAt(0).toUpperCase()+status.slice(1)} <span>{counts[status]}</span></button>)}
+    <div className={styles.heading}><div><h3>Review partner fit</h3><p>Open each application to review the audience, public channels, examples and promotion plan before approving a referral link.</p></div><strong>{counts.pending} pending</strong></div>
+    <div className={styles.filters} role="group" aria-label="Filter affiliate applications">
+      {(['pending','active','suspended','rejected','all'] as StatusFilter[]).map(status=><button type="button" key={status} className={filter===status?styles.filterActive:styles.filterButton} aria-pressed={filter===status} onClick={()=>setFilter(status)}>{status==='all'?'All':status.charAt(0).toUpperCase()+status.slice(1)} <span>{counts[status]}</span></button>)}
     </div>
-    <div className="affiliate-review-list">
+    <div className={styles.list}>
       {visible.map(affiliate=>{
         const profile=affiliate.application_profile||{};
         const partnerLabel=partnerTypes.find(item=>item.value===profile.partnerType)?.label||profile.partnerType||'Partner type not supplied';
@@ -84,32 +85,32 @@ export function AffiliateReview({affiliates}:{affiliates:Affiliate[]}){
           truthfulClaimsConfirmed:profile.truthfulClaimsConfirmed,
           policyConfirmed:profile.policyConfirmed,
         }).success;
-        return <article className="affiliate-review-card" key={affiliate.id}>
-          <div className="affiliate-review-card-head">
-            <div><span className="affiliate-review-id">APPLICATION / {affiliate.referral_code}</span><h4>{affiliate.display_name}</h4><p>{partnerLabel} · {affiliate.country_code||'Country not supplied'} · Submitted {new Date(affiliate.created_at).toLocaleDateString('en',{year:'numeric',month:'short',day:'numeric'})}</p></div>
-            <span className={'affiliate-review-status status-'+affiliate.status}>{affiliate.status}</span>
+        return <article className={styles.card} key={affiliate.id}>
+          <div className={styles.cardHead}>
+            <div><span className={styles.id}>APPLICATION / {affiliate.referral_code}</span><h4>{affiliate.display_name}</h4><p>{partnerLabel} · {affiliate.country_code||'Country not supplied'} · Submitted {new Date(affiliate.created_at).toLocaleDateString('en',{year:'numeric',month:'short',day:'numeric'})}</p></div>
+            <span className={[styles.status,affiliate.status==='active'?styles.statusActive:affiliate.status==='pending'?styles.statusPending:affiliate.status==='suspended'?styles.statusSuspended:styles.statusRejected].join(' ')}>{affiliate.status}</span>
           </div>
-          <div className="affiliate-review-detail-grid">
-            <div><span className="affiliate-review-label">Organization / brand</span><strong>{profile.organizationName||'Not supplied'}</strong></div>
-            <div><span className="affiliate-review-label">Audience size (optional)</span><strong>{profile.audienceSize||'Not supplied'}</strong></div>
-            <div><span className="affiliate-review-label">Monthly site visits (optional)</span><strong>{profile.monthlyTraffic||'Not supplied'}</strong></div>
-            <div><span className="affiliate-review-label">Application completeness</span><strong>{planIsValidated?'Complete':'Needs review'}</strong></div>
+          <div className={styles.details}>
+            <div><span className={styles.label}>Organization / brand</span><strong>{profile.organizationName||'Not supplied'}</strong></div>
+            <div><span className={styles.label}>Audience size (optional)</span><strong>{profile.audienceSize||'Not supplied'}</strong></div>
+            <div><span className={styles.label}>Monthly site visits (optional)</span><strong>{profile.monthlyTraffic||'Not supplied'}</strong></div>
+            <div><span className={styles.label}>Application completeness</span><strong>{planIsValidated?'Complete':'Needs review'}</strong></div>
           </div>
-          <div className="affiliate-review-section"><span className="affiliate-review-label">Audience and why Meridian is relevant</span><p>{profile.audienceDescription||'No audience description submitted.'}</p><div className="affiliate-review-chips">{regionLabels.length?regionLabels.map(label=><span key={label}>{label}</span>):<small>No audience region specified</small>}</div></div>
-          <div className="affiliate-review-detail-grid affiliate-review-channel-grid">
-            <div><span className="affiliate-review-label">Primary public channel</span>{primaryUrl?<a href={primaryUrl} target="_blank" rel="noopener noreferrer">{primaryUrl} ↗</a>:'Not supplied'}</div>
-            <div><span className="affiliate-review-label">Website</span>{websiteUrl?<a href={websiteUrl} target="_blank" rel="noopener noreferrer">{websiteUrl} ↗</a>:'Not supplied'}</div>
+          <div className={styles.section}><span className={styles.label}>Audience and why Meridian is relevant</span><p>{profile.audienceDescription||'No audience description submitted.'}</p><div className={styles.chips}>{regionLabels.length?regionLabels.map(label=><span className={styles.chip} key={label}>{label}</span>):<small>No audience region specified</small>}</div></div>
+          <div className={styles.details}>
+            <div><span className={styles.label}>Primary public channel</span>{primaryUrl?<a href={primaryUrl} target="_blank" rel="noopener noreferrer">{primaryUrl} ↗</a>:'Not supplied'}</div>
+            <div><span className={styles.label}>Website</span>{websiteUrl?<a href={websiteUrl} target="_blank" rel="noopener noreferrer">{websiteUrl} ↗</a>:'Not supplied'}</div>
           </div>
-          <div className="affiliate-review-section"><span className="affiliate-review-label">Other public channels</span><LinkList values={additionalLinks}/></div>
-          <div className="affiliate-review-section"><span className="affiliate-review-label">Promotion formats</span><div className="affiliate-review-chips">{methodLabels.length?methodLabels.map(label=><span key={label}>{label}</span>):<small>No formats supplied</small>}</div></div>
-          <div className="affiliate-review-section"><span className="affiliate-review-label">Promotion plan</span><p>{profile.promotionPlan||'No promotion plan submitted.'}</p></div>
-          <div className="affiliate-review-section"><span className="affiliate-review-label">Work examples</span><LinkList values={exampleLinks}/></div>
-          <div className="affiliate-review-commitments">
+          <div className={styles.section}><span className={styles.label}>Other public channels</span><LinkList values={additionalLinks}/></div>
+          <div className={styles.section}><span className={styles.label}>Promotion formats</span><div className={styles.chips}>{methodLabels.length?methodLabels.map(label=><span key={label}>{label}</span>):<small>No formats supplied</small>}</div></div>
+          <div className={styles.section}><span className={styles.label}>Promotion plan</span><p>{profile.promotionPlan||'No promotion plan submitted.'}</p></div>
+          <div className={styles.section}><span className={styles.label}>Work examples</span><LinkList values={exampleLinks}/></div>
+          <div className={styles.commitments}>
             <span className={profile.disclosureConfirmed?'confirmed':'unconfirmed'}>{profile.disclosureConfirmed?'✓':'!'} Affiliate disclosure</span>
             <span className={profile.truthfulClaimsConfirmed?'confirmed':'unconfirmed'}>{profile.truthfulClaimsConfirmed?'✓':'!'} Truthful claims</span>
             <span className={profile.policyConfirmed?'confirmed':'unconfirmed'}>{profile.policyConfirmed?'✓':'!'} Promotion policies</span>
           </div>
-          <div className="affiliate-review-actions">
+          <div className={styles.actions}>
             <span>Referral link stays inactive until approved.</span>
             <div className="button-row">
               <button type="button" className="button button-dark" disabled={busy===affiliate.id||affiliate.status==='active'} onClick={()=>change(affiliate.id,'active')}>{busy===affiliate.id?'Saving…':'Approve partner'}</button>
@@ -119,7 +120,7 @@ export function AffiliateReview({affiliates}:{affiliates:Affiliate[]}){
           </div>
         </article>;
       })}
-      {!visible.length&&<div className="affiliate-review-empty"><strong>No {filter==='all'?'':filter+' '}applications here.</strong><p>Applications will appear as soon as someone submits the partner form.</p></div>}
+      {!visible.length&&<div className={styles.empty}><strong>No {filter==='all'?'':filter+' '}applications here.</strong><p>Applications will appear as soon as someone submits the partner form.</p></div>}
     </div>
     {message&&<p role="alert">{message}</p>}
   </section>;
