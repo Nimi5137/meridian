@@ -10,7 +10,9 @@ import {
   audienceSizeRanges,
   partnerTypes,
   promotionMethods,
+  socialPlatforms,
   trafficRanges,
+  type SocialPlatform,
 } from '@/lib/affiliates/application';
 
 type FormState={
@@ -98,7 +100,7 @@ export function AffiliateApplicationForm({initialContactEmail}:{initialContactEm
     if(step<2){advance();return;}
     if(!form.promotionMethods.length){setError('Select at least one promotion format before submitting.');return;}
     if(!formRef.current?.reportValidity()) return;
-    const primaryChannelUrl=buildSocialProfileUrl(form.primaryChannelPlatform as import('@/lib/affiliates/application').SocialPlatform,form.primaryChannelHandle);
+    const primaryChannelUrl=buildSocialProfileUrl(form.primaryChannelPlatform as SocialPlatform,form.primaryChannelHandle);
     const additionalChannelUrls=parseAdditionalChannelLines(form.additionalChannelUrlsText);
     if(!primaryChannelUrl){
       setError(form.primaryChannelPlatform==='website'?'Paste a complete HTTPS link for your website or other public channel.':'Enter a valid public profile handle or paste its HTTPS profile link.');
@@ -200,7 +202,7 @@ export function AffiliateApplicationForm({initialContactEmail}:{initialContactEm
           <label className={styles.field}>Organization or brand name <span>OPTIONAL</span><input maxLength={120} value={form.organizationName} onChange={e=>update('organizationName',e.target.value)} placeholder="Company, publication or creator brand"/></label>
           <label className={styles.field}>Your website <span>OPTIONAL</span><input type="url" value={form.websiteUrl} onChange={e=>update('websiteUrl',e.target.value)} placeholder="https://example.com"/><small>A website is helpful, but not required when you publish elsewhere.</small></label>
           <div className={styles.twoColumns}>
-            <label className={styles.field}>Primary channel platform<select required value={form.primaryChannelPlatform} onChange={e=>update('primaryChannelPlatform',e.target.value)}><option value="instagram">Instagram</option><option value="youtube">YouTube</option><option value="tiktok">TikTok</option><option value="linkedin">LinkedIn</option><option value="x">X</option><option value="facebook">Facebook</option><option value="reddit">Reddit</option><option value="twitch">Twitch</option><option value="github">GitHub</option><option value="threads">Threads</option><option value="pinterest">Pinterest</option><option value="website">Website or other</option></select></label>
+            <label className={styles.field}>Primary channel platform<select required value={form.primaryChannelPlatform} onChange={e=>update('primaryChannelPlatform',e.target.value)}>{socialPlatforms.map(item=><option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
             <label className={styles.field}>Profile tag / handle<input required maxLength={500} value={form.primaryChannelHandle} onChange={e=>update('primaryChannelHandle',e.target.value)} placeholder={form.primaryChannelPlatform==='website'?'https://example.com/your-page':'@yourhandle'}/></label>
           </div>
           <p className={styles.footnote}>Choose the platform and enter your @tag or handle. Meridian creates the public HTTPS profile link automatically. For Website or other, paste the complete HTTPS link.</p>
