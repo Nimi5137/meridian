@@ -41,8 +41,8 @@ export default async function AffiliateProgrammePage(){
           <p className={styles.dashboardSub}>A clear place to manage your partnership.</p>
           <div className={styles.dashboardRows}>
             <div className={styles.dashboardRow}><span className={styles.rowIcon}>↗</span><div><strong>Referral link</strong><small>Your approved link and tracking status</small></div><span className={styles.rowArrow}>→</span></div>
-            <div className={styles.dashboardRow}><span className={styles.rowIcon rowPeach}>◎</span><div><strong>Performance</strong><small>Clicks, attributed customers and commissions</small></div><span className={styles.rowArrow}>→</span></div>
-            <div className={styles.dashboardRow}><span className={styles.rowIcon rowBlue}>▤</span><div><strong>Programme resources</strong><small>Brand guidance, links and terms</small></div><span className={styles.rowArrow}>→</span></div>
+            <div className={styles.dashboardRow}><span className={`${styles.rowIcon} ${styles.rowPeach}`}>◎</span><div><strong>Performance</strong><small>Clicks, attributed customers and commissions</small></div><span className={styles.rowArrow}>→</span></div>
+            <div className={styles.dashboardRow}><span className={`${styles.rowIcon} ${styles.rowBlue}`}>▤</span><div><strong>Programme resources</strong><small>Brand guidance, links and terms</small></div><span className={styles.rowArrow}>→</span></div>
           </div>
           <div className={styles.dashboardFoot}><span>PARTNER EXPERIENCE</span><span>✳ MERIDIAN</span></div>
         </div>
@@ -57,9 +57,9 @@ export default async function AffiliateProgrammePage(){
       <div className={styles.sectionHead}><div><p className={styles.eyebrow}>WHO WE WANT TO WORK WITH</p><h2>Relevance matters<br/>more than <em>reach.</em></h2></div><p>We’re looking for people and organizations who already help others navigate work, skills and career decisions. You don’t need a massive audience. We care about a genuine connection and a thoughtful reason to recommend Meridian.</p></div>
       <div className={styles.partnerGrid}>
         <article><span>01 / CREATE</span><div className={styles.partnerIcon}>✳</div><h3>Creators and voices</h3><p>People publishing trusted career, work, productivity, learning or professional-growth content.</p></article>
-        <article><span>02 / TEACH</span><div className={styles.partnerIcon partnerPeach}>▤</div><h3>Educators and coaches</h3><p>Career educators, coaches and trainers helping people build skills and make informed moves.</p></article>
-        <article><span>03 / CONNECT</span><div className={styles.partnerIcon partnerBlue}>◎</div><h3>Communities and networks</h3><p>Professional groups, alumni networks and communities supporting people through career change.</p></article>
-        <article><span>04 / PUBLISH</span><div className={styles.partnerIcon partnerGold}>↗</div><h3>Publishers and specialists</h3><p>Newsletters, publications, review sites, agencies and services reaching relevant audiences.</p></article>
+        <article><span>02 / TEACH</span><div className={`${styles.partnerIcon} ${styles.partnerPeach}`}>▤</div><h3>Educators and coaches</h3><p>Career educators, coaches and trainers helping people build skills and make informed moves.</p></article>
+        <article><span>03 / CONNECT</span><div className={`${styles.partnerIcon} ${styles.partnerBlue}`}>◎</div><h3>Communities and networks</h3><p>Professional groups, alumni networks and communities supporting people through career change.</p></article>
+        <article><span>04 / PUBLISH</span><div className={`${styles.partnerIcon} ${styles.partnerGold}`}>↗</div><h3>Publishers and specialists</h3><p>Newsletters, publications, review sites, agencies and services reaching relevant audiences.</p></article>
       </div>
     </section>
 
