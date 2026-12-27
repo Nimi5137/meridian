@@ -403,8 +403,7 @@ describe('GDPR export column compatibility', () => {
 
   it('20261227120000 GDPR export includes the affiliate application profile column', () => {
     const src = readMigration('20261227120000_affiliate_application_profile_gdpr_export.sql');
-    const cols = extractGdprColumns(src);
-    expect(cols.affiliates).toContain('application_profile');
+    expect(src).toMatch(/'affiliates',\\s+to_jsonb\\(\\(select array_agg\\(row_to_json\\(r\\)\\) from \\(select id,user_id,referral_code,status,display_name,country_code,application_profile,terms_version,terms_settings_version,terms_accepted_at,verified_at,created_at from public\\.affiliates where user_id=p_user_id\\) r\\)\\)/i);
     expect(src).toMatch(/security definer/i);
     expect(src).toMatch(/set search_path = ''/i);
     expect(src).toMatch(/revoke all on function public\\.gdpr_export_user[\\s\\S]*from public, anon, authenticated/i);
