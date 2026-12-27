@@ -2,7 +2,7 @@
  * Headcount Labs Jobs API adapter.
  *
  * Uses the documented changes feed rather than repeatedly paging the entire
- * catalogue. One bounded page (up to 1,000 events) is consumed per daily run;
+ * catalogue. One bounded 40-event page is consumed per worker invocation;
  * the opaque continuation cursor and snapshot watermark are persisted on the
  * source board and advanced only after the worker commits the page. A 40-event
  * page every 30 minutes stays below the documented 100,000-record free monthly cap.
