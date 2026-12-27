@@ -419,11 +419,16 @@ begin
                 and s.verification_level in ('user_confirmed','independently_verified')
             )
           union all
-          select entry.title as value
-          from public.career_entries entry
-          where entry.user_id = uid
-            and entry.review_state = 'accepted'
-            and entry.verification_level in ('user_confirmed','independently_verified')
+          select confirmed_entry.title as value
+          from (
+            select entry.title, entry.updated_at
+            from public.career_entries entry
+            where entry.user_id = uid
+              and entry.review_state = 'accepted'
+              and entry.verification_level in ('user_confirmed','independently_verified')
+            order by entry.updated_at desc, entry.id
+            limit 50
+          ) confirmed_entry
           union all
           select suggested.keyword
           from public.profile_match_keywords suggested
