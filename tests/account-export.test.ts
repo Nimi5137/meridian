@@ -16,6 +16,7 @@ describe('account export',()=>{
  it('includes normalized profile data, agent history, notifications and operational account records',async()=>{
   const {db,calls}=database({
    profile_skills:[{user_id:uid,skill:'TypeScript'}],
+   profile_match_keywords:[{user_id:uid,id:'keyword-1',keyword:'Python',review_state:'accepted'}],
    profile_languages:[{user_id:uid,language:'English'}],
    notifications:[{user_id:uid,notif_id:'notification-1',title:'New match'}],
    notification_preferences:[{user_id:uid,match_alerts:'true'}],
@@ -29,6 +30,8 @@ describe('account export',()=>{
   const response=await GET();const result=await response.json();
   expect(response.status).toBe(200);
   expect(result.data.profile_skills).toHaveLength(1);
+  expect(result.data.profile_match_keywords).toHaveLength(1);
+  expect(result.data.profile_match_keywords[0].keyword).toBe('Python');
   expect(result.data.profile_languages).toHaveLength(1);
   expect(result.data.notifications).toHaveLength(1);
   expect(result.data.notification_preferences).toHaveLength(1);
