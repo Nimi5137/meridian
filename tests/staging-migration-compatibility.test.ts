@@ -73,6 +73,7 @@ const LOCAL_ONLY = [
   '20261227090000_affiliate_application_profiles.sql',
   '20261227120000_affiliate_application_profile_gdpr_export.sql',
   '20261227191939_opportunity_keyword_relevance_ordering.sql',
+  '20261227203000_profile_match_keywords.sql',
 ];
 
 function readMigration(name: string): string {
