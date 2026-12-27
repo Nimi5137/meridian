@@ -368,7 +368,8 @@ async function main() {
       company: string,
       transport?: typeof fetch,
       env?: Record<string, string | undefined>,
-    ) => fetchFn({ board, company, transport, env });
+      checkpoint?: { cursor: string | null; since: string | null },
+    ) => fetchFn({ board, company, transport, env, checkpoint });
   };
 
   // Optional per-listing AI enrichment is intentionally disabled when no
