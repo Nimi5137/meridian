@@ -194,11 +194,6 @@ export function createHeadcountLabsAdapter(): SourceAdapter {
     const listings: RawListing[] = [];
     const removedSourceJobIds: string[] = [];
     const seenRemoved = new Set<string>();
-    const fields = [
-      'job_id', 'currentness', 'stale', 'employer_name', 'title', 'work_arrangement',
-      'locations', 'job_first_seen_at', 'job_updated_at', 'postings',
-      ...(descriptionsApproved ? ['description'] : []),
-    ];
 
     do {
       const url = new URL('/v1/jobs/changes', HEADCOUNTLABS_API_BASE);
