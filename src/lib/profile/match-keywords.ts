@@ -50,10 +50,10 @@ const KEYWORD_PROFILE_FIELDS = [
 
 /**
  * Build a privacy-minimized input set from candidate-confirmed facts only.
- * Dedicated identity/contact/location fields and employer names are omitted.
- * Career-entry descriptions can contain free text, so the UI asks the
- * candidate to acknowledge that the selected source text may include details
- * they originally wrote into those descriptions.
+ * Dedicated identity/contact/location/employer columns are omitted.
+ * Career-entry descriptions can contain free text, including personal or
+ * employer details, so the UI discloses that selected source text may contain
+ * details the candidate originally wrote into those descriptions.
  */
 export function buildProfileKeywordSources(
   profile: Record<string, unknown>,
