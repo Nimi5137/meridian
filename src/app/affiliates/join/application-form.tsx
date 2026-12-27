@@ -4,6 +4,7 @@ import {useMemo, useRef, useState} from 'react';
 import Link from 'next/link';
 import styles from './application-form.module.css';
 import {countryOptions} from '@/lib/countries';
+import {buildSocialProfileUrl,parseAdditionalChannelLines} from '@/lib/affiliates/social-profiles';
 import {
   audienceRegions,
   audienceSizeRanges,
@@ -14,11 +15,15 @@ import {
 
 type FormState={
   displayName:string;
+  legalName:string;
+  contactEmail:string;
+  phoneNumber:string;
   countryCode:string;
   partnerType:string;
   organizationName:string;
   websiteUrl:string;
-  primaryChannelUrl:string;
+  primaryChannelPlatform:string;
+  primaryChannelHandle:string;
   additionalChannelUrlsText:string;
   audienceDescription:string;
   audienceRegions:string[];
@@ -35,11 +40,15 @@ type FormState={
 
 const initialState:FormState={
   displayName:'',
+  legalName:'',
+  contactEmail:'',
+  phoneNumber:'',
   countryCode:'',
   partnerType:'',
   organizationName:'',
   websiteUrl:'',
-  primaryChannelUrl:'',
+  primaryChannelPlatform:'instagram',
+  primaryChannelHandle:'',
   additionalChannelUrlsText:'',
   audienceDescription:'',
   audienceRegions:[],
@@ -56,8 +65,8 @@ const initialState:FormState={
 
 const splitLinks=(value:string)=>value.split(/\r?\n/).map(item=>item.trim()).filter(Boolean);
 
-export function AffiliateApplicationForm(){
-  const [form,setForm]=useState<FormState>(initialState);
+export function AffiliateApplicationForm({initialContactEmail}:{initialContactEmail:string}){
+  const [form,setForm]=useState<FormState>(()=>({...initialState,contactEmail:initialContactEmail}));
   const [step,setStep]=useState(0);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
@@ -89,14 +98,29 @@ export function AffiliateApplicationForm(){
     if(step<2){advance();return;}
     if(!form.promotionMethods.length){setError('Select at least one promotion format before submitting.');return;}
     if(!formRef.current?.reportValidity()) return;
+    const primaryChannelUrl=buildSocialProfileUrl(form.primaryChannelPlatform as import('@/lib/affiliates/application').SocialPlatform,form.primaryChannelHandle);
+    const additionalChannelUrls=parseAdditionalChannelLines(form.additionalChannelUrlsText);
+    if(!primaryChannelUrl){
+      setError(form.primaryChannelPlatform==='website'?'Paste a complete HTTPS link for your website or other public channel.':'Enter a valid public profile handle or paste its HTTPS profile link.');
+      return;
+    }
+    if(additionalChannelUrls===null){
+      setError('Check your other public channels. Use one HTTPS link or “Platform: @handle” per line (up to 8).');
+      return;
+    }
     setBusy(true);
     setError('');
     const applicationProfile={
       partnerType:form.partnerType,
+      legalName:form.legalName.trim(),
+      contactEmail:form.contactEmail.trim().toLowerCase(),
+      phoneNumber:form.phoneNumber,
+      primaryChannelPlatform:form.primaryChannelPlatform,
+      primaryChannelHandle:form.primaryChannelHandle.trim(),
       organizationName:form.organizationName.trim()||null,
       websiteUrl:form.websiteUrl.trim()||null,
-      primaryChannelUrl:form.primaryChannelUrl.trim(),
-      additionalChannelUrls:splitLinks(form.additionalChannelUrlsText),
+      primaryChannelUrl,
+      additionalChannelUrls,
       audienceDescription:form.audienceDescription.trim(),
       audienceRegions:form.audienceRegions,
       audienceSize:form.audienceSize||null,
@@ -149,7 +173,7 @@ export function AffiliateApplicationForm(){
         <div><span>02</span><p><strong>Describe your audience</strong><small>Who you help and where they are.</small></p></div>
         <div><span>03</span><p><strong>Show your approach</strong><small>How you&apos;ll recommend Meridian responsibly.</small></p></div>
       </div>
-      <div className={styles.privacyNote}><span>⌑</span><p><strong>No payment details at application.</strong><br/>We do not ask for bank accounts, cards or tax identifiers here. Payout onboarding is handled separately if and when a supported provider is enabled.</p></div>
+      <div className={styles.privacyNote}><span>⌑</span><p><strong>Private details stay private.</strong><br/>Your legal name, account email and phone number are available only to authorized Meridian programme reviewers. We do not collect bank details, card numbers or tax IDs at application.</p></div>
     </aside>
 
     <section className={styles.formCard}>
@@ -164,13 +188,22 @@ export function AffiliateApplicationForm(){
         {step===0&&<div className={styles.fields} key="about">
           <div className={styles.sectionIntro}><span>01 — ABOUT YOU</span><h2>Who will we be partnering with?</h2><p>We use this information to understand your work and how you connect with your audience.</p></div>
           <div className={styles.twoColumns}>
-            <label className={styles.field}>Your name / public partner name<input autoComplete="name" required minLength={2} maxLength={100} value={form.displayName} onChange={e=>update('displayName',e.target.value)} placeholder="How should we address you?"/></label>
+            <label className={styles.field}>Public partner name<input required minLength={2} maxLength={100} value={form.displayName} onChange={e=>update('displayName',e.target.value)} placeholder="How should your name or brand appear?"/><small>This is the name shown in the partner programme.</small></label>
             <label className={styles.field}>Country of residence<select autoComplete="country" required value={form.countryCode} onChange={e=>update('countryCode',e.target.value)}><option value="">Choose your country</option>{countryOptions.map(country=><option key={country.value} value={country.value}>{country.label}</option>)}</select><small>Select the country where you currently live.</small></label>
+          </div>
+          <label className={styles.field}>Your legal full name<input autoComplete="name" required minLength={2} maxLength={120} value={form.legalName} onChange={e=>update('legalName',e.target.value)} placeholder="First and last name"/><small>Private application information, visible only to authorized Meridian programme reviewers.</small></label>
+          <div className={styles.twoColumns}>
+            <label className={styles.field}>Contact email<input type="email" autoComplete="email" required readOnly value={form.contactEmail}/><small>From your signed-in Meridian account.</small></label>
+            <label className={styles.field}>Phone number<input type="tel" autoComplete="tel" required maxLength={25} value={form.phoneNumber} onChange={e=>update('phoneNumber',e.target.value)} placeholder="+36 30 123 4567"/><small>Include + and your international calling code.</small></label>
           </div>
           <label className={styles.field}>Which best describes your work?<select required value={form.partnerType} onChange={e=>update('partnerType',e.target.value)}><option value="">Choose your partner type</option>{partnerTypes.map(item=><option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
           <label className={styles.field}>Organization or brand name <span>OPTIONAL</span><input maxLength={120} value={form.organizationName} onChange={e=>update('organizationName',e.target.value)} placeholder="Company, publication or creator brand"/></label>
           <label className={styles.field}>Your website <span>OPTIONAL</span><input type="url" value={form.websiteUrl} onChange={e=>update('websiteUrl',e.target.value)} placeholder="https://example.com"/><small>A website is helpful, but not required when you publish elsewhere.</small></label>
-          <label className={styles.field}>Your main public channel <input type="url" required value={form.primaryChannelUrl} onChange={e=>update('primaryChannelUrl',e.target.value)} placeholder="https://youtube.com/@yourchannel"/><small>Share the primary profile, publication or community where you intend to promote Meridian.</small></label>
+          <div className={styles.twoColumns}>
+            <label className={styles.field}>Primary channel platform<select required value={form.primaryChannelPlatform} onChange={e=>update('primaryChannelPlatform',e.target.value)}><option value="instagram">Instagram</option><option value="youtube">YouTube</option><option value="tiktok">TikTok</option><option value="linkedin">LinkedIn</option><option value="x">X</option><option value="facebook">Facebook</option><option value="reddit">Reddit</option><option value="twitch">Twitch</option><option value="github">GitHub</option><option value="threads">Threads</option><option value="pinterest">Pinterest</option><option value="website">Website or other</option></select></label>
+            <label className={styles.field}>Profile tag / handle<input required maxLength={500} value={form.primaryChannelHandle} onChange={e=>update('primaryChannelHandle',e.target.value)} placeholder={form.primaryChannelPlatform==='website'?'https://example.com/your-page':'@yourhandle'}/></label>
+          </div>
+          <p className={styles.footnote}>Choose the platform and enter your @tag or handle. Meridian creates the public HTTPS profile link automatically. For Website or other, paste the complete HTTPS link.</p>
         </div>}
 
         {step===1&&<div className={styles.fields} key="audience">
@@ -181,7 +214,7 @@ export function AffiliateApplicationForm(){
             <label className={styles.field}>Approximate audience size <span>OPTIONAL</span><select value={form.audienceSize} onChange={e=>update('audienceSize',e.target.value)}><option value="">Choose a range</option>{audienceSizeRanges.map(item=><option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
             <label className={styles.field}>Monthly website visits <span>OPTIONAL</span><select value={form.monthlyTraffic} onChange={e=>update('monthlyTraffic',e.target.value)}><option value="">Choose a range</option>{trafficRanges.map(item=><option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
           </div>
-          <label className={styles.field}>Other public channels <span>OPTIONAL · ONE LINK PER LINE</span><textarea rows={3} value={form.additionalChannelUrlsText} onChange={e=>update('additionalChannelUrlsText',e.target.value)} placeholder={'https://instagram.com/yourprofile\nhttps://www.linkedin.com/in/yourprofile'}/><small>Up to 8 additional links. Include the channels that are relevant to this partnership.</small></label>
+          <label className={styles.field}>Other public channels <span>OPTIONAL · ONE LINK PER LINE</span><textarea rows={3} value={form.additionalChannelUrlsText} onChange={e=>update('additionalChannelUrlsText',e.target.value)} placeholder={'Instagram: @yourprofile\nLinkedIn: your-profile\nYouTube: @yourchannel'}/><small>Up to 8 channels. Enter one per line as “Platform: @handle” or paste a complete HTTPS link. Handles are converted into secure profile links automatically.</small></label>
         </div>}
 
         {step===2&&<div className={styles.fields} key="promotion">
