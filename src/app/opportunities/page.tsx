@@ -345,12 +345,34 @@ export default async function Opportunities({
   }>;
 }) {
   const { db, user } = await requireUser();
-  const [keywordProfileResult, keywordSourcesResult, keywordCareerResult] = await Promise.all([
-    db.from('profiles').select('skills,desired_roles,headline').eq('user_id', user.id).maybeSingle(),
-    db.from('profile_field_sources').select('field,review_state,verification_level').eq('user_id', user.id),
-    db.from('career_entries').select('title,review_state,verification_level')
-      .eq('user_id', user.id).eq('review_state', 'accepted').limit(50),
+  const [keywordProfileResult, keywordSourcesResult, keywordCareerResult, normalizedSkillsResult] = await Promise.all([
+    db.from('profiles').select('updated_at,skills,desired_roles,headline').eq('user_id', user.id).maybeSingle(),
+    db.from('profile_field_sources').select('field,review_state,verification_level,recorded_at').eq('user_id', user.id),
+    db.from('career_entries').select('title,review_state,verification_level,updated_at')
+      .eq('user_id', user.id).order('updated_at', { ascending: false }).limit(50),
+    db.from('profile_skills').select('skill').eq('user_id', user.id).eq('verified', true),
   ]);
+  const careerEntriesUpdatedAt = (keywordCareerResult.data ?? [])
+    .map((entry) => entry.updated_at)
+    .filter((value): value is string => typeof value === 'string')
+    .sort()
+    .at(-1) ?? new Date(0).toISOString();
+  const provenanceRecordedAt = (keywordSourcesResult.data ?? [])
+    .map((source) => source.recorded_at)
+    .filter((value): value is string => typeof value === 'string')
+    .sort()
+    .at(-1) ?? new Date(0).toISOString();
+  const acceptedKeywordResult = keywordProfileResult.data?.updated_at
+    && !keywordProfileResult.error && !keywordSourcesResult.error && !keywordCareerResult.error
+    ? await db.from('profile_match_keywords')
+        .select('keyword,category')
+        .eq('user_id', user.id)
+        .eq('review_state', 'accepted')
+        .eq('profile_updated_at', keywordProfileResult.data.updated_at)
+        .eq('career_entries_updated_at', careerEntriesUpdatedAt)
+        .eq('provenance_recorded_at', provenanceRecordedAt)
+        .limit(40)
+    : { data: [], error: null };
   const confirmedKeywordProfile: Record<string, unknown> = keywordProfileResult.data && !keywordProfileResult.error && !keywordSourcesResult.error
     ? applyProfileFieldProvenance(
         keywordProfileResult.data as Record<string, unknown>,
@@ -362,6 +384,17 @@ export default async function Opportunities({
         title: string; review_state?: unknown; verification_level?: unknown;
       }>).map((entry) => entry.title).filter(Boolean)
     : [];
+  const confirmedStructuredSkills = (normalizedSkillsResult.data ?? []).map((row) => row.skill).filter(Boolean);
+  const acceptedKeywordRows = acceptedKeywordResult.data ?? [];
+  const acceptedKeywordSkills = acceptedKeywordResult.error ? [] : acceptedKeywordRows
+    .filter((row) => row.category !== 'role')
+    .map((row) => row.keyword);
+  const acceptedRoleKeywords = acceptedKeywordResult.error ? [] : acceptedKeywordRows
+    .filter((row) => row.category === 'role')
+    .map((row) => row.keyword);
+  const keywordScoringReady = !acceptedKeywordResult.error
+    && !normalizedSkillsResult.error
+    && !keywordSourcesResult.error;
   const p = await searchParams;
   const q = (p.q ?? '').trim().slice(0, 100);
   const sort = p.sort === 'date' ? 'date' : p.sort === 'fit' ? 'fit' : 'match';
@@ -516,13 +549,18 @@ export default async function Opportunities({
           },
         }
       : null;
-    const keywordRelevance = centralIntelligence
+    const keywordRelevance = centralIntelligence && keywordScoringReady
       ? scoreOpportunityKeywords(
           {
-            skills: String(confirmedKeywordProfile.skills ?? ''),
+            skills: [
+              String(confirmedKeywordProfile.skills ?? ''),
+              ...confirmedStructuredSkills,
+            ].filter(Boolean).join(', '),
             desiredRoles: String(confirmedKeywordProfile.desired_roles ?? ''),
             headline: String(confirmedKeywordProfile.headline ?? ''),
             careerTitles: confirmedCareerTitles,
+            acceptedKeywords: acceptedKeywordSkills,
+            acceptedRoleKeywords,
           },
           {
             skills: [
