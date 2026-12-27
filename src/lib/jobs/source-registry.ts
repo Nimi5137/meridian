@@ -186,7 +186,8 @@ export function globalProviderRegistrations(
   // until the operator explicitly accepts those obligations.
   const headcountReady = !!(
     env.HEADCOUNTLABS_API_KEY?.trim() &&
-    env.HEADCOUNTLABS_ODBL_ACCEPTED?.toLowerCase() === 'true'
+    env.HEADCOUNTLABS_ODBL_ACCEPTED?.toLowerCase() === 'true' &&
+    env.HEADCOUNTLABS_EMPLOYER_NAME_RIGHTS_APPROVED?.toLowerCase() === 'true'
   );
 
   const registrations: SourceRegistration[] = [
