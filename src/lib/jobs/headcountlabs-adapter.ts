@@ -67,11 +67,18 @@ function requireCredentials(ctx: FetchContext): { apiKey: string; descriptionsAp
   const env = ctx.env ?? globalThis.process?.env ?? {};
   const apiKey = env.HEADCOUNTLABS_API_KEY?.trim();
   const odblAccepted = env.HEADCOUNTLABS_ODBL_ACCEPTED?.trim().toLowerCase() === 'true';
+  const employerNameRightsApproved = env.HEADCOUNTLABS_EMPLOYER_NAME_RIGHTS_APPROVED?.trim().toLowerCase() === 'true';
   if (!apiKey) throw new BlockedSourceError(PROVIDER, 'Missing HEADCOUNTLABS_API_KEY');
   if (!odblAccepted) {
     throw new BlockedSourceError(
       PROVIDER,
       'Ingestion is disabled until the operator accepts Headcount Labs ODbL 1.0 attribution and share-alike obligations',
+    );
+  }
+  if (!employerNameRightsApproved) {
+    throw new BlockedSourceError(
+      PROVIDER,
+      'Employer-name reuse is disabled until the original source terms have been reviewed and approved for Meridian',
     );
   }
   return {
