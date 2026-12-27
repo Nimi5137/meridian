@@ -49,14 +49,14 @@ describe('Coresignal Multi-source Jobs adapter', () => {
     const adapter = createCoresignalAdapter();
 
     await expect(adapter.fetch({
-      board: 'p0',
+      board: 'all',
       company: 'Coresignal',
       env: { CORESIGNAL_API_KEY: 'key-only' },
       transport,
     })).rejects.toBeInstanceOf(BlockedSourceError);
 
     await expect(adapter.fetch({
-      board: 'p0',
+      board: 'all',
       company: 'Coresignal',
       env: {
         CORESIGNAL_API_KEY: 'key-only',
@@ -66,7 +66,7 @@ describe('Coresignal Multi-source Jobs adapter', () => {
     })).rejects.toBeInstanceOf(BlockedSourceError);
 
     await expect(adapter.fetch({
-      board: 'p0',
+      board: 'all',
       company: 'Coresignal',
       env: {
         CORESIGNAL_COMMERCIAL_REUSE_APPROVED: 'true',
@@ -83,7 +83,7 @@ describe('Coresignal Multi-source Jobs adapter', () => {
       .mockResolvedValueOnce(jsonResponse(['12345'], { 'x-total-results': '1' }))
       .mockResolvedValueOnce(jsonResponse(activeJob));
     const result = await createCoresignalAdapter().fetchDetailed!({
-      board: 'p0',
+      board: 'all',
       company: 'Coresignal',
       env: approvedEnv,
       transport,
@@ -113,13 +113,12 @@ describe('Coresignal Multi-source Jobs adapter', () => {
     });
 
     const [searchUrl, searchInit] = transport.mock.calls[0];
-    expect(String(searchUrl)).toBe('https://api.coresignal.com/cdapi/v2/job_multi_source/search/es_dsl');
+    expect(String(searchUrl)).toBe('https://api.coresignal.com/cdapi/v2/job_multi_source/search/es_dsl?items_per_page=50');
     expect(searchInit?.method).toBe('POST');
     expect(new Headers(searchInit?.headers).get('apikey')).toBe('coresignal-test-secret');
     const searchBody = JSON.parse(String(searchInit?.body));
-    expect(searchBody).toMatchObject({ from: 0, size: 10 });
     expect(searchBody.sort).toBeUndefined();
-    expect(searchBody.query.range.updated_at.gte).toBe('now-7d');
+    expect(searchBody.query.range.updated_at.gte).toBe('now-24h');
 
     const [collectUrl, collectInit] = transport.mock.calls[1];
     const collect = new URL(String(collectUrl));
@@ -130,27 +129,50 @@ describe('Coresignal Multi-source Jobs adapter', () => {
     expect(collectInit?.method).toBe('GET');
   });
 
-  it('uses the board page as a stable offset and flags remaining records instead of pretending the page is complete', async () => {
+  it('uses documented items_per_page pagination and flags overflow without pretending the slice is complete', async () => {
     const transport = vi.fn().mockResolvedValueOnce(jsonResponse(
       ['12345', '12346'],
-      { 'x-total-results': '70' },
+      { 'x-total-results': '70', 'x-total-pages': '2', 'x-next-page-after': '2026-12-27,12346' },
     )).mockResolvedValueOnce(jsonResponse(activeJob))
       .mockResolvedValueOnce(jsonResponse({ ...activeJob, job_id: 12346, id: undefined }));
 
     const result = await createCoresignalAdapter().fetchDetailed!({
-      board: 'p2',
+      board: 'all',
       company: 'Coresignal',
       env: approvedEnv,
       transport,
     });
 
-    const body = JSON.parse(String(transport.mock.calls[0][1]?.body));
-    expect(body.from).toBe(20);
+    const [url, init] = transport.mock.calls[0];
+    expect(new URL(String(url)).searchParams.get('items_per_page')).toBe('50');
+    expect(JSON.parse(String(init?.body)).from).toBeUndefined();
     expect(result.partial).toBe(true);
     expect(result.total).toBe(70);
     expect(result.listings).toHaveLength(2);
   });
 
+  it('never collects more than 50 records during a scheduled pass', async () => {
+    const ids = Array.from({ length: 60 }, (_, index) => String(1000 + index));
+    const transport = vi.fn().mockResolvedValueOnce(jsonResponse(ids, { 'x-total-results': '60' }));
+    for (let index = 0; index < 50; index += 1) {
+      transport.mockResolvedValueOnce(jsonResponse({
+        ...activeJob,
+        job_id: 1000 + index,
+        external_url: `https://careers.example.com/jobs/${1000 + index}`,
+      }));
+    }
+
+    const result = await createCoresignalAdapter().fetchDetailed!({
+      board: 'all',
+      company: 'Coresignal',
+      env: approvedEnv,
+      transport,
+    });
+
+    expect(transport).toHaveBeenCalledTimes(51);
+    expect(result.listings).toHaveLength(50);
+    expect(result.partial).toBe(true);
+  });
   it('never imports expired, inactive, deleted or past-valid-through postings', async () => {
     const inactive = { ...activeJob, job_id: 200, status: 2 };
     const deleted = { ...activeJob, job_id: 201, status: 3 };
@@ -166,7 +188,7 @@ describe('Coresignal Multi-source Jobs adapter', () => {
       .mockResolvedValueOnce(jsonResponse(malformedValidThrough));
 
     const result = await createCoresignalAdapter().fetchDetailed!({
-      board: 'p0',
+      board: 'all',
       company: 'Coresignal',
       env: approvedEnv,
       transport,
@@ -187,7 +209,7 @@ describe('Coresignal Multi-source Jobs adapter', () => {
       .mockResolvedValueOnce(jsonResponse(noUrl));
 
     const result = await createCoresignalAdapter().fetchDetailed!({
-      board: 'p0',
+      board: 'all',
       company: 'Coresignal',
       env: approvedEnv,
       transport,
@@ -198,10 +220,10 @@ describe('Coresignal Multi-source Jobs adapter', () => {
     expect(result.removedSourceJobIds).toEqual([]);
   });
 
-  it('rejects unknown page labels before making provider requests', async () => {
+  it('rejects any non-all board before making provider requests', async () => {
     const transport = vi.fn();
     await expect(createCoresignalAdapter().fetch({
-      board: 'all',
+      board: 'p0',
       company: 'Coresignal',
       env: approvedEnv,
       transport,
