@@ -35,9 +35,9 @@ function normalize(value: string): string {
 }
 
 function tokens(value: string): string[] {
-  return normalize(value).split(' ').filter((token) =>
+  return [...new Set(normalize(value).split(' ').filter((token) =>
     token && !STOP_WORDS.has(token) && token.length > 0,
-  );
+  ))];
 }
 
 function splitPhrases(value: string | undefined): string[] {
