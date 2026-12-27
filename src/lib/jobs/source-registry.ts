@@ -201,7 +201,7 @@ export function globalProviderRegistrations(
   // Register five small, deterministic pages even when disabled so the
   // operator can see the planned source in the registry. They remain dormant
   // until credentials AND the two explicit written-permission flags exist.
-  // Max 50 records/day; at most 5 search calls + 50 collect calls per day.
+  // Max 50 collected records per scheduled pass; at most 5 search calls + 50 collect calls.
   for (let page = 0; page <= 4; page += 1) {
     registrations.push({
       id: `coresignal:page${page}`,
