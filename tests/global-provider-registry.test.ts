@@ -7,13 +7,14 @@ describe('global provider registrations', () => {
     const enabled = registrations.filter((registration) => registration.schedule.enabled);
 
     expect(registrations.map((registration) => registration.adapterId)).toEqual(
-      expect.arrayContaining(['jobtech', 'usajobs', 'nav', 'adzuna', 'jooble', 'remoteok', 'arbeitnow', 'theirstack', 'coresignal']),
+      expect.arrayContaining(['jobtech', 'usajobs', 'nav', 'adzuna', 'jooble', 'remoteok', 'arbeitnow', 'theirstack', 'coresignal', 'headcountlabs']),
     );
     expect(enabled.map((registration) => registration.adapterId)).toEqual(['jobtech']);
     expect(registrations.find((registration) => registration.adapterId === 'adzuna')?.schedule.enabled).toBe(false);
     expect(registrations.find((registration) => registration.adapterId === 'jooble')?.schedule.enabled).toBe(false);
     expect(registrations.find((registration) => registration.adapterId === 'usajobs')?.schedule.enabled).toBe(false);
     expect(registrations.find((registration) => registration.adapterId === 'theirstack')?.schedule.enabled).toBe(false);
+    expect(registrations.find((registration) => registration.adapterId === 'headcountlabs')?.schedule.enabled).toBe(false);
   });
 
   it('enables commercial providers only when both credentials and approval are present', () => {
@@ -31,6 +32,9 @@ describe('global provider registrations', () => {
       NAV_FEED_TOKEN: 'nav-private-token',
       NAV_TERMS_ACCEPTED: 'true',
       THEIRSTACK_COMMERCIAL_LICENSE_APPROVED: 'true',
+      HEADCOUNTLABS_API_KEY: 'headcount-test-key',
+      HEADCOUNTLABS_ODBL_ACCEPTED: 'true',
+      HEADCOUNTLABS_EMPLOYER_NAME_RIGHTS_APPROVED: 'true',
     });
 
     const enabled = (adapterId: string, board?: string) =>
@@ -50,6 +54,7 @@ describe('global provider registrations', () => {
     expect(enabled('theirstack', 'hu__all')).toBe(true);
     expect(registrations.find((registration) => registration.adapterId === 'theirstack' && registration.board === 'hu__all')?.schedule.intervalMinutes).toBe(1440);
     expect(enabled('theirstack', 'us__all')).toBe(true);
+    expect(enabled('headcountlabs', 'global')).toBe(true);
   });
 
   it('does not enable commercial providers on credentials alone without commercial clearance', () => {
@@ -66,43 +71,32 @@ describe('global provider registrations', () => {
 });
 
 
-describe('exclusive Coresignal activation gate', () => {
-  it('keeps Coresignal registered but disabled when credentials or written online-display approval are missing', () => {
+describe('multi-provider activation', () => {
+  it('keeps Headcount Labs disabled until key and explicit ODbL acceptance are present', () => {
     const registrations = globalProviderRegistrations({
-      CORESIGNAL_API_KEY: 'test-key',
-      CORESIGNAL_TERMS_ACCEPTED: 'true',
+      HEADCOUNTLABS_API_KEY: 'test-key',
     });
-
-    expect(registrations.filter((registration) => registration.adapterId === 'coresignal')).toHaveLength(1);
-    expect(registrations.find((registration) => registration.adapterId === 'coresignal')?.board).toBe('all');
-    expect(registrations.filter((registration) => registration.adapterId === 'coresignal').every((registration) => !registration.schedule.enabled)).toBe(true);
-    expect(registrations.find((registration) => registration.adapterId === 'jobtech')?.schedule.enabled).toBe(true);
+    const headcount = registrations.find((registration) => registration.adapterId === 'headcountlabs');
+    expect(headcount?.schedule.enabled).toBe(false);
+    expect(headcount?.board).toBe('global');
   });
 
-  it('enables only the single bounded Coresignal daily board after API key and both written-approval gates', () => {
+  it('allows Coresignal, Headcount Labs and other approved sources to run concurrently', () => {
     const registrations = globalProviderRegistrations({
-      CORESIGNAL_API_KEY: 'test-key',
+      CORESIGNAL_API_KEY: 'coresignal-key',
       CORESIGNAL_COMMERCIAL_REUSE_APPROVED: 'true',
       CORESIGNAL_TERMS_ACCEPTED: 'true',
+      HEADCOUNTLABS_API_KEY: 'headcount-key',
+      HEADCOUNTLABS_ODBL_ACCEPTED: 'true',
+      HEADCOUNTLABS_EMPLOYER_NAME_RIGHTS_APPROVED: 'true',
       ADZUNA_APP_ID: 'app-id',
       ADZUNA_APP_KEY: 'app-secret',
       ADZUNA_COMMERCIAL_LICENSE_APPROVED: 'true',
-      JOOBLE_COMMERCIAL_LICENSE_APPROVED: 'true',
-      JOOBLE_API_KEY_HU: 'jooble-hu-key',
-      USAJOBS_API_KEY: 'usajobs-key',
-      USAJOBS_USER_AGENT: 'contact@example.com',
-      REMOTEOK_AGGREGATOR_APPROVED: 'true',
-      ARBEITNOW_API_REUSE_APPROVED: 'true',
-      NAV_FEED_TOKEN: 'nav-private-token',
-      NAV_TERMS_ACCEPTED: 'true',
-      THEIRSTACK_API_KEY: 'their-stack-key',
-      THEIRSTACK_COMMERCIAL_LICENSE_APPROVED: 'true',
     });
-
     const enabled = registrations.filter((registration) => registration.schedule.enabled);
-    expect(enabled).toHaveLength(1);
-    expect(enabled.map((registration) => registration.adapterId)).toEqual(['coresignal']);
-    expect(enabled.map((registration) => registration.board)).toEqual(['all']);
-    expect(enabled.every((registration) => registration.schedule.intervalMinutes === 1440)).toBe(true);
+    expect(enabled.map((registration) => registration.adapterId)).toEqual(
+      expect.arrayContaining(['jobtech', 'coresignal', 'headcountlabs', 'adzuna']),
+    );
+    expect(enabled.find((registration) => registration.adapterId === 'headcountlabs')?.schedule.intervalMinutes).toBe(1440);
   });
 });

@@ -46,6 +46,8 @@ export interface FetchResult {
    * and persists the closure through the same lease-fenced commit as updates.
    */
   removedSourceJobIds?: string[];
+  /** Opaque durable cursor and its starting watermark for resumable providers. */
+  checkpoint?: { cursor: string | null; since: string | null };
 }
 
 export interface FetchContext {
@@ -59,6 +61,8 @@ export interface FetchContext {
    * live in source code, fixtures, or logs.
    */
   env?: Record<string, string | undefined>;
+  /** Provider-specific durable sync checkpoint, loaded by the ingestion worker. */
+  checkpoint?: { cursor: string | null; since: string | null };
 }
 
 export interface SourceAdapter {
@@ -407,6 +411,7 @@ import { createUsajobsAdapter } from './usajobs';
 import { createNavAdapter } from './nav';
 import { createTheirStackAdapter } from './theirstack-adapter';
 import { createCoresignalAdapter } from './coresignal-adapter';
+import { createHeadcountLabsAdapter } from './headcountlabs-adapter';
 import {
   createAdzunaAdapter,
   createArbeitnowAdapter,
@@ -425,6 +430,7 @@ registerAdapter(createRemoteOkAdapter());
 registerAdapter(createArbeitnowAdapter());
 registerAdapter(createTheirStackAdapter());
 registerAdapter(createCoresignalAdapter());
+registerAdapter(createHeadcountLabsAdapter());
 registerAdapter(createWorkableAdapter());
 
 /**

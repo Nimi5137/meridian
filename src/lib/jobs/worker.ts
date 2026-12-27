@@ -114,6 +114,7 @@ export type SourceFetchFn = (
   company: string,
   transport?: typeof fetch,
   env?: Record<string, string | undefined>,
+  checkpoint?: { cursor: string | null; since: string | null },
 ) => Promise<RawListing[] | FetchResult>;
 
 /** Normalize a fetch result (RawListing[] or FetchResult) into a FetchResult. */
@@ -954,9 +955,24 @@ export async function runMission12Ingestion(
         fetchEnv.JOBTECH_STREAM_UPDATED_AFTER = window.updatedAfter;
         fetchEnv.JOBTECH_STREAM_UPDATED_BEFORE = window.updatedBefore;
       }
+      let headcountCheckpoint: { cursor: string | null; since: string | null } | undefined;
+      if (task.source === 'headcountlabs') {
+        const state = await db.from('job_boards')
+          .select('provider_cursor,provider_checkpoint_at')
+          .eq('source', task.source)
+          .eq('board', task.board)
+          .maybeSingle();
+        if (state.error) throw new Error('Headcount Labs sync checkpoint is unavailable; fetch stopped safely');
+        headcountCheckpoint = {
+          cursor: typeof state.data?.provider_cursor === 'string' ? state.data.provider_cursor : null,
+          since: typeof state.data?.provider_checkpoint_at === 'string' ? state.data.provider_checkpoint_at : null,
+        };
+      }
       const fetched = task.source === 'jobtech_stream'
         ? await fetchFn(task.board, task.company, undefined, fetchEnv)
-        : await fetchFn(task.board, task.company);
+        : task.source === 'headcountlabs'
+          ? await fetchFn(task.board, task.company, undefined, fetchEnv, headcountCheckpoint)
+          : await fetchFn(task.board, task.company);
       const fetchResult = toFetchResult(fetched);
       const listings = fetchResult.listings;
 
@@ -1057,6 +1073,18 @@ export async function runMission12Ingestion(
       });
       if (finished.error || finished.data !== true) {
         throw new Error('Task lease lost before completion');
+      }
+      // Advance the provider cursor only after every record/removal commit and
+      // the task lease completion succeeded. A failed checkpoint write merely
+      // replays an idempotent page on the next run; it can never skip data.
+      if (task.source === 'headcountlabs' && fetchResult.checkpoint) {
+        const checkpointWrite = await db.from('job_boards').update({
+          provider_cursor: fetchResult.checkpoint.cursor,
+          provider_checkpoint_at: fetchResult.checkpoint.since,
+        }).eq('source', task.source).eq('board', task.board);
+        if (checkpointWrite.error) {
+          console.error('Headcount Labs checkpoint could not be saved; the page will be replayed safely');
+        }
       }
 
       result.imported += committed;

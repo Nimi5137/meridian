@@ -181,6 +181,14 @@ export function globalProviderRegistrations(
     env.CORESIGNAL_COMMERCIAL_REUSE_APPROVED?.toLowerCase() === 'true' &&
     env.CORESIGNAL_TERMS_ACCEPTED?.toLowerCase() === 'true'
   );
+  // Headcount Labs permits commercial use under ODbL 1.0, but public use
+  // carries attribution and database share-alike obligations. Keep it dormant
+  // until the operator explicitly accepts those obligations.
+  const headcountReady = !!(
+    env.HEADCOUNTLABS_API_KEY?.trim() &&
+    env.HEADCOUNTLABS_ODBL_ACCEPTED?.toLowerCase() === 'true' &&
+    env.HEADCOUNTLABS_EMPLOYER_NAME_RIGHTS_APPROVED?.toLowerCase() === 'true'
+  );
 
   const registrations: SourceRegistration[] = [
     {
@@ -191,9 +199,8 @@ export function globalProviderRegistrations(
       company: 'Swedish Public Employment Service',
       accessMethod: 'JobTech JobSearch API (public CC0 dataset)',
       requiresAuthorization: false,
-      // Preserve the currently approved source until Coresignal's commercial
-      // online-display permission is explicitly confirmed.
-      schedule: { intervalMinutes: 60, enabled: !coresignalReady },
+      // Independent public source: it can run alongside any other approved provider.
+      schedule: { intervalMinutes: 60, enabled: true },
       rateLimits: { requestsPerMinute: 20 },
     },
   ];
@@ -228,7 +235,7 @@ export function globalProviderRegistrations(
       company: 'Adzuna',
       accessMethod: 'Adzuna Search API (commercial licence + app ID/key required)',
       requiresAuthorization: true,
-      schedule: { intervalMinutes: 360, enabled: !coresignalReady && adzunaReady },
+      schedule: { intervalMinutes: 360, enabled: adzunaReady },
       rateLimits: { requestsPerMinute: 10 },
     });
   }
@@ -244,7 +251,7 @@ export function globalProviderRegistrations(
       company: 'Jooble',
       accessMethod: `Jooble REST API (${country.toUpperCase()} key + commercial terms approval required)`,
       requiresAuthorization: true,
-      schedule: { intervalMinutes: 360, enabled: !coresignalReady && joobleLicensed && !!env[`JOOBLE_API_KEY_${country.toUpperCase()}`] },
+      schedule: { intervalMinutes: 360, enabled: joobleLicensed && !!env[`JOOBLE_API_KEY_${country.toUpperCase()}`] },
       rateLimits: { requestsPerMinute: 5 },
     });
   }
@@ -259,7 +266,7 @@ export function globalProviderRegistrations(
     company: 'U.S. Office of Personnel Management',
     accessMethod: 'USAJOBS Search API (API key + contact email)',
     requiresAuthorization: true,
-    schedule: { intervalMinutes: 60, enabled: !coresignalReady && usajobsReady },
+    schedule: { intervalMinutes: 60, enabled: usajobsReady },
     rateLimits: { requestsPerMinute: 20 },
   });
 
@@ -274,7 +281,7 @@ export function globalProviderRegistrations(
     company: 'Remote OK',
     accessMethod: 'Remote OK public JSON feed (source attribution + original link; commercial reuse approval required)',
     requiresAuthorization: false,
-    schedule: { intervalMinutes: 360, enabled: !coresignalReady && remoteOkApproved },
+    schedule: { intervalMinutes: 360, enabled: remoteOkApproved },
     rateLimits: { requestsPerMinute: 2 },
   });
   registrations.push({
@@ -285,7 +292,7 @@ export function globalProviderRegistrations(
     company: 'Arbeitnow',
     accessMethod: 'Arbeitnow Job Board API (link back required; reuse approval required)',
     requiresAuthorization: false,
-    schedule: { intervalMinutes: 360, enabled: !coresignalReady && arbeitnowApproved },
+    schedule: { intervalMinutes: 360, enabled: arbeitnowApproved },
     rateLimits: { requestsPerMinute: 2 },
   });
 
@@ -300,7 +307,7 @@ export function globalProviderRegistrations(
     company: 'Norwegian Labour and Welfare Administration',
     accessMethod: 'NAV Job Vacancy Feed (registered consumer token + accepted terms)',
     requiresAuthorization: true,
-    schedule: { intervalMinutes: 60, enabled: !coresignalReady && navReady },
+    schedule: { intervalMinutes: 60, enabled: navReady },
     rateLimits: { requestsPerMinute: 10 },
   });
 
@@ -308,6 +315,20 @@ export function globalProviderRegistrations(
   // job costs one API credit, so keep the country catalogue bounded and each
   // board to a daily 100-record ceiling (the adapter enforces 2 x 50 pages).
   // This is disabled until credentials AND written commercial permission exist.
+  // Headcount Labs is one global source; its change-feed cursor is persisted
+  // per board so bounded daily runs resume safely without re-downloading pages.
+  registrations.push({
+    id: 'headcountlabs:global',
+    kind: 'aggregator_api',
+    adapterId: 'headcountlabs',
+    board: 'global',
+    company: 'Headcount Labs',
+    accessMethod: 'Headcount Labs Jobs API (ODbL 1.0; 1,000 change events per daily pass; explicit ODbL acceptance required)',
+    requiresAuthorization: true,
+    schedule: { intervalMinutes: 1440, enabled: headcountReady },
+    rateLimits: { requestsPerMinute: 2 },
+  });
+
   const theirStackCountries = [
     'us', 'gb', 'de', 'fr', 'ca', 'au', 'hu', 'nl', 'pl', 'in',
     'at', 'ch', 'be', 'es', 'it', 'se', 'no', 'fi', 'ie', 'sg',
@@ -321,7 +342,7 @@ export function globalProviderRegistrations(
       company: 'TheirStack',
       accessMethod: 'TheirStack Jobs Search API (Bearer key; 1 credit per returned job; written commercial licence required)',
       requiresAuthorization: true,
-      schedule: { intervalMinutes: 1440, enabled: !coresignalReady && theirStackReady },
+      schedule: { intervalMinutes: 1440, enabled: theirStackReady },
       rateLimits: { requestsPerMinute: 2 },
     });
   }
