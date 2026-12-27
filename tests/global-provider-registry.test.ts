@@ -7,7 +7,7 @@ describe('global provider registrations', () => {
     const enabled = registrations.filter((registration) => registration.schedule.enabled);
 
     expect(registrations.map((registration) => registration.adapterId)).toEqual(
-      expect.arrayContaining(['jobtech', 'usajobs', 'nav', 'adzuna', 'jooble', 'remoteok', 'arbeitnow', 'theirstack']),
+      expect.arrayContaining(['jobtech', 'usajobs', 'nav', 'adzuna', 'jooble', 'remoteok', 'arbeitnow', 'theirstack', 'coresignal']),
     );
     expect(enabled.map((registration) => registration.adapterId)).toEqual(['jobtech']);
     expect(registrations.find((registration) => registration.adapterId === 'adzuna')?.schedule.enabled).toBe(false);
@@ -62,5 +62,47 @@ describe('global provider registrations', () => {
     expect(registrations.find((registration) => registration.adapterId === 'adzuna')?.schedule.enabled).toBe(false);
     expect(registrations.find((registration) => registration.adapterId === 'jooble')?.schedule.enabled).toBe(false);
     expect(registrations.find((registration) => registration.adapterId === 'theirstack')?.schedule.enabled).toBe(false);
+  });
+});
+
+
+describe('exclusive Coresignal activation gate', () => {
+  it('does not register or enable Coresignal when API credentials or written online-display approval are missing', () => {
+    const registrations = globalProviderRegistrations({
+      CORESIGNAL_API_KEY: 'test-key',
+      CORESIGNAL_TERMS_ACCEPTED: 'true',
+    });
+
+    expect(registrations.some((registration) => registration.adapterId === 'coresignal')).toBe(false);
+    expect(registrations.find((registration) => registration.adapterId === 'jobtech')?.schedule.enabled).toBe(true);
+  });
+
+  it('enables only the five capped Coresignal pages after API key and both written-approval gates', () => {
+    const registrations = globalProviderRegistrations({
+      CORESIGNAL_API_KEY: 'test-key',
+      CORESIGNAL_COMMERCIAL_REUSE_APPROVED: 'true',
+      CORESIGNAL_TERMS_ACCEPTED: 'true',
+      ADZUNA_APP_ID: 'app-id',
+      ADZUNA_APP_KEY: 'app-secret',
+      ADZUNA_COMMERCIAL_LICENSE_APPROVED: 'true',
+      JOOBLE_COMMERCIAL_LICENSE_APPROVED: 'true',
+      JOOBLE_API_KEY_HU: 'jooble-hu-key',
+      USAJOBS_API_KEY: 'usajobs-key',
+      USAJOBS_USER_AGENT: 'contact@example.com',
+      REMOTEOK_AGGREGATOR_APPROVED: 'true',
+      ARBEITNOW_API_REUSE_APPROVED: 'true',
+      NAV_FEED_TOKEN: 'nav-private-token',
+      NAV_TERMS_ACCEPTED: 'true',
+      THEIRSTACK_API_KEY: 'their-stack-key',
+      THEIRSTACK_COMMERCIAL_LICENSE_APPROVED: 'true',
+    });
+
+    const enabled = registrations.filter((registration) => registration.schedule.enabled);
+    expect(enabled).toHaveLength(5);
+    expect(enabled.map((registration) => registration.adapterId)).toEqual([
+      'coresignal', 'coresignal', 'coresignal', 'coresignal', 'coresignal',
+    ]);
+    expect(enabled.map((registration) => registration.board)).toEqual(['p0', 'p1', 'p2', 'p3', 'p4']);
+    expect(enabled.every((registration) => registration.schedule.intervalMinutes === 1440)).toBe(true);
   });
 });
