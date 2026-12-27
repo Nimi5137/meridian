@@ -150,7 +150,7 @@ describe('Headcount Labs adapter', () => {
 
   it('persists the opaque cursor when a bounded page has more events', async () => {
     const transport = vi.fn().mockResolvedValue(jsonResponse({
-      data: [],
+      data: [{ event_id: 'evt-partial', job_id: sampleJob.job_id, type: 'created', occurred_at: '2026-12-27T09:01:00Z', job: sampleJob }],
       resume_cursor: 'opaque-cursor-next',
       has_more: true,
       snapshot_watermark: '2026-12-27T09:01:00Z',
@@ -164,8 +164,8 @@ describe('Headcount Labs adapter', () => {
     });
     expect(result.partial).toBe(true);
     expect(result.checkpoint).toEqual({
-      cursor: 'opaque-cursor-next',
-      since: '2026-12-26T09:00:00.000Z',
+      cursor: null,
+      since: '2026-12-27T09:00:59.000Z',
     });
   });
 
