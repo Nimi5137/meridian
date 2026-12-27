@@ -72,6 +72,7 @@ const LOCAL_ONLY = [
   '20261225144613_prepare_jobtech_stream_snapshot_state.sql',
   '20261227090000_affiliate_application_profiles.sql',
   '20261227120000_affiliate_application_profile_gdpr_export.sql',
+  '20261227190000_opportunity_keyword_relevance_ordering.sql',
 ];
 
 function readMigration(name: string): string {
@@ -293,6 +294,22 @@ describe('final four local-only migrations security verification', () => {
   });
 });
 
+
+describe('Staging-only keyword relevance ranking migration', () => {
+  it('is included in the explicit local-only manifest and cannot silently be treated as a production baseline migration', () => {
+    expect(LOCAL_ONLY).toContain('20261227190000_opportunity_keyword_relevance_ordering.sql');
+  });
+
+  it('preserves authenticated, invoker-scoped access and additive feed RPC compatibility', () => {
+    const src = readMigration('20261227190000_opportunity_keyword_relevance_ordering.sql');
+    expect(src).toMatch(/create or replace function public\.get_opportunity_feed_page\s*\(/i);
+    expect(src).toMatch(/security invoker/i);
+    expect(src).toMatch(/set search_path = ''/i);
+    expect(src).toMatch(/revoke all on function public\.get_opportunity_feed_page[\s\S]*from public, anon/i);
+    expect(src).toMatch(/grant execute on function public\.get_opportunity_feed_page[\s\S]*to authenticated/i);
+    expect(src).not.toMatch(/drop\s+(?:function|table|column)/i);
+  });
+});
 
 describe('JobTech JobStream bootstrap migration', () => {
   it('creates service-role-only durable snapshot state and a bounded lease renewal RPC', () => {
