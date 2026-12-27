@@ -1,5 +1,9 @@
 export interface CandidateKeywordProfile {
   skills: string;
+  verifiedSkills?: readonly string[];
+  languages?: readonly string[];
+  licenses?: readonly string[];
+  certifications?: readonly string[];
   desiredRoles?: string;
   headline?: string;
   careerTitles?: readonly string[];
@@ -8,14 +12,20 @@ export interface CandidateKeywordProfile {
 export interface JobKeywordSignals {
   skills: readonly string[];
   jobFamily?: string;
+  title?: string;
 }
+
+export type KeywordScoringBasis = 'skills_and_roles' | 'skills_only' | 'roles_only';
 
 export interface KeywordRelevance {
   score: number;
   matchedSkills: string[];
   totalJobSkills: number;
+  matchedRoleTerms: string[];
+  totalJobRoleTerms: number;
   roleMatched: boolean | null;
-  method: 'deterministic_keyword_v1';
+  basis: KeywordScoringBasis;
+  method: 'deterministic_keyword_v2';
 }
 
 const STOP_WORDS = new Set([
@@ -27,8 +37,8 @@ const STOP_WORDS = new Set([
 ]);
 
 function normalize(value: string): string {
-  return value.normalize('NFKD').replace(/\p{M}/gu, '').toLocaleLowerCase()
-    .replace(/[^a-z0-9+#.]+/g, ' ').trim().replace(/\s+/g, ' ');
+  return value.normalize('NFKD').replace(/\\p{M}/gu, '').toLocaleLowerCase()
+    .replace(/[^a-z0-9+#.]+/g, ' ').trim().replace(/\\s+/g, ' ');
 }
 
 function tokens(value: string): string[] {
@@ -39,7 +49,7 @@ function tokens(value: string): string[] {
 
 function splitPhrases(value: string | undefined): string[] {
   if (!value) return [];
-  return value.split(/[,;\n|•]+/).map((item) => item.trim()).filter(Boolean).slice(0, 60);
+  return value.split(/[,;\\n|•]+/).map((item) => item.trim()).filter(Boolean).slice(0, 60);
 }
 
 function unique(values: readonly string[]): string[] {
@@ -62,50 +72,73 @@ function phraseCoverage(target: string, candidateTokens: ReadonlySet<string>): n
 }
 
 /**
- * Cheap, explainable page-level relevance. It compares the centrally extracted
- * job skill keywords with candidate-confirmed Skills, and uses desired roles,
- * headline and confirmed career titles as a small role-family signal.
+ * Cheap, explainable discovery ranking. Job skills are extracted once and
+ * compared with candidate-confirmed skills, languages, licences and
+ * certifications. Confirmed desired roles, headline and experience titles
+ * provide a role signal that is compared with both the job family and title.
  *
- * It is not an eligibility score and makes no claim that a keyword proves a
- * qualification. Empty/unavailable skill sets return null instead of 0/100.
+ * Sparse profiles use a balanced 50/50 skill/role weighting; profiles with at
+ * least three distinct skill tokens use 85/15. If only one signal is available,
+ * that signal is used alone. This is not an eligibility or qualification score.
  */
 export function scoreOpportunityKeywords(
   profile: CandidateKeywordProfile,
   job: JobKeywordSignals,
 ): KeywordRelevance | null {
-  const candidateSkills = splitPhrases(profile.skills);
+  const candidateSkillPhrases = unique([
+    ...splitPhrases(profile.skills),
+    ...(profile.verifiedSkills ?? []),
+    ...(profile.languages ?? []),
+    ...(profile.licenses ?? []),
+    ...(profile.certifications ?? []),
+  ]).slice(0, 100);
+  const candidateSkillTokens = new Set(candidateSkillPhrases.flatMap(tokens));
   const jobSkills = unique(job.skills).slice(0, 20);
-  if (!candidateSkills.length || !jobSkills.length) return null;
 
-  const candidateSkillTokens = new Set(candidateSkills.flatMap(tokens));
-  if (!candidateSkillTokens.size) return null;
+  const matchedSkills = candidateSkillTokens.size > 0
+    ? jobSkills.filter((skill) => phraseCoverage(skill, candidateSkillTokens) >= 0.6)
+    : [];
+  const hasSkillSignal = candidateSkillTokens.size > 0 && jobSkills.length > 0;
+  const skillCoverage = hasSkillSignal ? matchedSkills.length / jobSkills.length : null;
 
-  const matchedSkills = jobSkills.filter((skill) =>
-    phraseCoverage(skill, candidateSkillTokens) >= 0.6,
-  );
-  const skillCoverage = matchedSkills.length / jobSkills.length;
-
-  const jobRoleTokens = tokens(job.jobFamily ?? '');
+  const jobRoleTokens = unique(tokens([job.jobFamily, job.title].filter(Boolean).join(' ')));
   const candidateRoleTokens = new Set([
     ...splitPhrases(profile.desiredRoles),
     ...(profile.headline ? [profile.headline] : []),
     ...(profile.careerTitles ?? []),
   ].flatMap(tokens));
-
   const hasRoleSignal = jobRoleTokens.length > 0 && candidateRoleTokens.size > 0;
+  const matchedRoleTerms = hasRoleSignal
+    ? jobRoleTokens.filter((token) => candidateRoleTokens.has(token))
+    : [];
   const roleCoverage = hasRoleSignal
-    ? jobRoleTokens.filter((token) => candidateRoleTokens.has(token)).length / jobRoleTokens.length
+    ? matchedRoleTerms.length / jobRoleTokens.length
     : null;
 
-  const weightedScore = hasRoleSignal
-    ? skillCoverage * 0.85 + (roleCoverage ?? 0) * 0.15
-    : skillCoverage;
+  if (skillCoverage === null && roleCoverage === null) return null;
+
+  let score: number;
+  let basis: KeywordScoringBasis;
+  if (skillCoverage !== null && roleCoverage !== null) {
+    const roleWeight = candidateSkillTokens.size < 3 ? 0.5 : 0.15;
+    score = skillCoverage * (1 - roleWeight) + roleCoverage * roleWeight;
+    basis = 'skills_and_roles';
+  } else if (skillCoverage !== null) {
+    score = skillCoverage;
+    basis = 'skills_only';
+  } else {
+    score = roleCoverage ?? 0;
+    basis = 'roles_only';
+  }
 
   return {
-    score: Math.max(0, Math.min(100, Math.round(weightedScore * 100))),
+    score: Math.max(0, Math.min(100, Math.round(score * 100))),
     matchedSkills,
     totalJobSkills: jobSkills.length,
+    matchedRoleTerms,
+    totalJobRoleTerms: jobRoleTokens.length,
     roleMatched: roleCoverage === null ? null : roleCoverage >= 0.5,
-    method: 'deterministic_keyword_v1',
+    basis,
+    method: 'deterministic_keyword_v2',
   };
 }
