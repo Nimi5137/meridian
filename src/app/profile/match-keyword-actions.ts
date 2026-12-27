@@ -46,8 +46,10 @@ const keywordFields = [
 
 /**
  * Generate candidate keyword suggestions from already reviewed profile facts.
- * This is deliberately user-initiated: it sends only confirmed career text,
- * without name, contact details, location, employer names or CV files.
+ * This is deliberately user-initiated: it sends a bounded selection of confirmed
+ * career text, without the separate name/contact/location fields or CV files.
+ * Free-text descriptions may themselves contain personal details and are
+ * disclosed as such in the confirmation shown before submission.
  * Every returned keyword remains pending until the candidate accepts it.
  */
 export async function generateProfileMatchKeywords(form: FormData): Promise<never> {
