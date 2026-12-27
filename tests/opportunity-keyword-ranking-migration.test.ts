@@ -15,6 +15,7 @@ describe('opportunity keyword relevance ranking migration', () => {
     expect(sql).toMatch(/if cardinality\(candidate_skills\) = 0 then\s*return null/i);
     expect(sql).toMatch(/if total_skills = 0 then\s*return null/i);
     expect(sql).toContain('matching_tokens::numeric / cardinality(target_tokens) >= 0.6');
+    expect(sql).toMatch(/foreach job_skill in array job_skill_values\[1:20\]/i);
   });
 
   it('weights job skill overlap more than role-family overlap and uses AI-extracted job signals', () => {
