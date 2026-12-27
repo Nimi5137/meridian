@@ -70,6 +70,8 @@ const LOCAL_ONLY = [
   '20261225105637_fix_log_event_jsonb_path.sql',
   '20261225191802_merge_active_duplicate_canonical_jobs.sql',
   '20261225144613_prepare_jobtech_stream_snapshot_state.sql',
+  '20261227090000_affiliate_application_profiles.sql',
+  '20261227120000_affiliate_application_profile_gdpr_export.sql',
 ];
 
 function readMigration(name: string): string {
@@ -140,6 +142,12 @@ const REMOTE_COLUMNS: Record<string, string[]> = {
     'input_tokens', 'output_tokens', 'created_at', 'finished_at',
     // Local-only migration adds:
     'estimated_cost_usd', 'pricing_snapshot',
+  ],
+  affiliates: [
+    'id', 'user_id', 'referral_code', 'status', 'display_name', 'country_code',
+    'payout_provider', 'payout_account_ref', 'terms_version', 'terms_accepted_at',
+    'verified_at', 'created_at', 'updated_at', 'terms_settings_version',
+    'application_profile',
   ],
   ai_rate_windows: ['user_id', 'window_start', 'requests'],
 };
@@ -393,15 +401,24 @@ describe('GDPR export column compatibility', () => {
     }
   });
 
+  it('20261227120000 GDPR export includes the affiliate application profile column', () => {
+    const src = readMigration('20261227120000_affiliate_application_profile_gdpr_export.sql');
+    expect(src).toMatch(/'affiliates',\s+to_jsonb\(\(select array_agg\(row_to_json\(r\)\) from \(select id,user_id,referral_code,status,display_name,country_code,application_profile,terms_version,terms_settings_version,terms_accepted_at,verified_at,created_at from public\.affiliates where user_id=p_user_id\) r\)\)/i);
+    expect(src).toMatch(/security definer/i);
+    expect(src).toMatch(/set search_path = ''/i);
+    expect(src).toMatch(/revoke all on function public\.gdpr_export_user[\s\S]*from public, anon, authenticated/i);
+    expect(src).toMatch(/grant execute on function public\.gdpr_export_user[\s\S]*to service_role/i);
+  });
+
   it('GDPR export does not reference non-existent profile_sections table', () => {
-    for (const name of ['2026112130500_logging_gdpr.sql', '2026112133000_gdpr_export_completeness.sql']) {
+    for (const name of ['2026112130500_logging_gdpr.sql', '2026112133000_gdpr_export_completeness.sql', '20261227120000_affiliate_application_profile_gdpr_export.sql']) {
       const src = readMigration(name);
       expect(src, `${name} references non-existent profile_sections table`).not.toMatch(/profile_sections/);
     }
   });
 
   it('GDPR export does not reference non-existent billing_subscriptions.subscription_id', () => {
-    for (const name of ['2026112130500_logging_gdpr.sql', '2026112133000_gdpr_export_completeness.sql']) {
+    for (const name of ['2026112130500_logging_gdpr.sql', '2026112133000_gdpr_export_completeness.sql', '20261227120000_affiliate_application_profile_gdpr_export.sql']) {
       const src = readMigration(name);
       // Must not reference bare "subscription_id" as a column name
       // (stripe_subscription_id is valid; subscription_id alone is not).

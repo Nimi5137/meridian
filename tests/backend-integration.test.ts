@@ -224,10 +224,11 @@ describe('notifications', () => {
 
 describe('GDPR export/delete', () => {
   it('exports user data via RPC', async () => {
-    const db = dbWithRpc({ gdpr_export_user: vi.fn().mockResolvedValue({ data: { exported_at: 'x', applications: [] }, error: null }) });
+    const db = dbWithRpc({ gdpr_export_user: vi.fn().mockResolvedValue({ data: { exported_at: 'x', applications: [], affiliates: [{ application_profile: { partnerType: 'creator' } }] }, error: null }) });
     const data = await exportUserData(db, UID);
     expect(data).not.toBeNull();
     expect(data).toHaveProperty('applications');
+    expect(data?.affiliates).toEqual([{ application_profile: { partnerType: 'creator' } }]);
   });
   it('deletes user data and returns removed count', async () => {
     const db = dbWithRpc({ gdpr_delete_user: vi.fn().mockResolvedValue({ data: 5, error: null }) });
