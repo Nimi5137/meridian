@@ -33,9 +33,9 @@ import { requestJson } from './provider-http';
 
 const PROVIDER = 'coresignal';
 const API_BASE = 'https://api.coresignal.com/cdapi/v2';
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 50;
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
-const SEARCH_LOOKBACK = 'now-7d';
+const SEARCH_LOOKBACK = 'now-24h';
 
 const COLLECT_FIELDS = [
   'job_id',
@@ -200,18 +200,22 @@ function requireCredentials(ctx: FetchContext): { apiKey: string } {
   return { apiKey };
 }
 
-function pageIndex(board: string): number {
-  const match = /^p([0-4])$/.exec(board);
-  if (!match) throw new BlockedSourceError(PROVIDER, 'Board must be one of p0 through p4');
-  return Number(match[1]);
+function validateBoard(board: string): void {
+  if (board !== 'all') {
+    throw new BlockedSourceError(PROVIDER, 'Board must be all');
+  }
 }
 
 export function createCoresignalAdapter(): SourceAdapter {
   const fetchDetailed = async (ctx: FetchContext): Promise<FetchResult> => {
     const { apiKey } = requireCredentials(ctx);
-    const page = pageIndex(ctx.board);
+    validateBoard(ctx.board);
     const transport = ctx.transport ?? fetch;
-    const searchUrl = `${API_BASE}/job_multi_source/search/es_dsl`;
+    const searchUrl = new URL(`${API_BASE}/job_multi_source/search/es_dsl`);
+    // Coresignal paginates Search results with ?after={x-next-page-after}
+    // and ?items_per_page={n}. This pilot deliberately consumes only the
+    // first bounded page; it does not pretend an offset is a page cursor.
+    searchUrl.searchParams.set('items_per_page', String(PAGE_SIZE));
     const searchBody = {
       query: {
         range: {
@@ -219,12 +223,10 @@ export function createCoresignalAdapter(): SourceAdapter {
         },
       },
       // Omit sort to use Coresignal's documented last_updated-descending
-      // default; the provider uses ID as a deterministic tie-breaker.
-      from: page * PAGE_SIZE,
-      size: PAGE_SIZE,
+      // default. Any future cursor must preserve that exact ordering.
     };
 
-    const search = await requestJson(PROVIDER, transport, searchUrl, {
+    const search = await requestJson(PROVIDER, transport, searchUrl.toString(), {
       method: 'POST',
       headers: {
         accept: 'application/json',
@@ -302,20 +304,20 @@ export function createCoresignalAdapter(): SourceAdapter {
     }
 
     const pageHasMore = total !== null
-      ? (page * PAGE_SIZE + ids.length) < total
+      ? total > PAGE_SIZE
       : ids.length === PAGE_SIZE;
 
     return {
       listings,
       removedSourceJobIds,
-      // This is a rolling 7-day update slice with a hard page cap, not a
-      // complete snapshot of the provider's catalogue. Never use absence from
-      // this slice to infer closure; only collected status/expiry signals close
-      // previously ingested source links.
+      // This is a one-day incremental update slice limited to one 50-ID page,
+      // not a complete snapshot of the provider's catalogue. Never use absence
+      // from this slice to infer closure; only explicit status/expiry signals
+      // close previously ingested source links.
       partial: true,
       reason: pageHasMore || skipped > 0
-        ? 'Coresignal incremental update slice reached a page cap or skipped invalid records; it is not a full catalogue snapshot.'
-        : 'Coresignal provides a bounded 7-day incremental update slice, not a complete catalogue snapshot.',
+        ? 'Coresignal daily update slice exceeded the 50-record cap or skipped invalid records; a cursor-based follow-up is required.'
+        : 'Coresignal returned a bounded 24-hour incremental slice, not a full catalogue snapshot.',
       pages: 1,
       total,
       skipped,
