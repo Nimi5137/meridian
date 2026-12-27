@@ -98,7 +98,7 @@ describe('Headcount Labs adapter', () => {
       application_url: 'https://careers.example.com/jobs/123/apply',
     });
     const [url, init] = transport.mock.calls[0];
-    expect(String(url)).toContain('/v1/jobs/changes?limit=1000&since=');
+    expect(String(url)).toContain('/v1/jobs/changes?limit=40&since=');
     expect(new Headers(init.headers).get('authorization')).toBe('Bearer headcount-secret-test');
   });
 
@@ -170,9 +170,10 @@ describe('Headcount Labs adapter', () => {
     });
     expect(result.partial).toBe(true);
     expect(result.checkpoint).toEqual({
-      cursor: null,
-      since: '2026-12-27T09:00:59.000Z',
+      cursor: 'opaque-cursor-next',
+      since: '2026-12-26T09:00:00Z',
     });
+    expect(String(transport.mock.calls[0][0])).toContain('limit=40');
   });
 
   it('resumes with after cursor and falls back to since if a published catalogue invalidates the cursor', async () => {
