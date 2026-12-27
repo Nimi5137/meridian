@@ -100,7 +100,7 @@ describe('affiliate social profile handles',()=>{
   });
 
   it('parses additional channels as platform tags or complete HTTPS links',()=>{
-    expect(parseAdditionalChannelLines('Instagram: @careercreator\\nLinkedIn: careercreator\\nhttps://example.com/articles'))
+    expect(parseAdditionalChannelLines('Instagram: @careercreator\nLinkedIn: careercreator\nhttps://example.com/articles'))
       .toEqual([
         'https://www.instagram.com/careercreator/',
         'https://www.linkedin.com/in/careercreator/',
