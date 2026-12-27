@@ -29,8 +29,8 @@ export default async function AffiliateProgrammePage(){
         <p className={styles.eyebrow}><span/> THE MERIDIAN PARTNER PROGRAMME</p>
         <h1>Help people make<br/>their next career move.<br/><em>Grow with them.</em></h1>
         <p className={styles.heroLead}>Introduce your audience to a more considered way to discover opportunities and move their careers forward. Build a trusted partnership with Meridian and earn recurring commission from eligible subscriptions.</p>
-        <div className={styles.heroActions}><Link href="/affiliates/join" className={styles.primaryButton}>Apply to become a partner <span>↗</span></Link><a className={styles.secondaryLink} href="#how">See how it works <span>↓</span></a></div>
-        <div className={styles.heroFacts}><div><strong>Open applications</strong><small>International applicants welcome</small></div><i/><div><strong>Reviewed partnerships</strong><small>Links activate after approval</small></div></div>
+        <div className={styles.heroActions}>{programme.recruitment_open?<Link href="/affiliates/join" className={styles.primaryButton}>Apply to become a partner <span>↗</span></Link>:<span className={styles.closedButton}>Applications are currently paused</span>}<a className={styles.secondaryLink} href="#how">See how it works <span>↓</span></a></div>
+        <div className={styles.heroFacts}><div><strong>{programme.recruitment_open?"Applications open":"Applications paused"}</strong><small>{programme.geographic_scope==="international"?"International applicants welcome":"Review country eligibility"}</small></div><i/><div><strong>Reviewed partnerships</strong><small>Links activate after approval</small></div></div>
       </div>
       <div className={styles.heroVisual}>
         <div className={styles.visualOrb}/><div className={styles.visualOrbTwo}/>
@@ -118,7 +118,7 @@ export default async function AffiliateProgrammePage(){
       </div>
     </section>
 
-    <section className={styles.finalCta}><div><p className={styles.eyebrowLight}>PARTNER WITH MERIDIAN</p><h2>Make your recommendation<br/><em>mean something.</em></h2><p>Tell us who you reach and how Meridian can help them move forward.</p><Link href="/affiliates/join" className={styles.lightButton}>Start your application <span>↗</span></Link></div><div className={styles.ctaMark}>✳</div></section>
+    <section className={styles.finalCta}><div><p className={styles.eyebrowLight}>PARTNER WITH MERIDIAN</p><h2>Make your recommendation<br/><em>mean something.</em></h2><p>Tell us who you reach and how Meridian can help them move forward.</p>{programme.recruitment_open?<Link href="/affiliates/join" className={styles.lightButton}>Start your application <span>↗</span></Link>:<span className={styles.closedButton}>Applications are currently paused</span>}</div><div className={styles.ctaMark}>✳</div></section>
 
     <footer className={styles.footer}><Link href="/" className={styles.brand}><span>✳</span> meridian<span className={styles.brandDot}>.</span></Link><p>© {new Date().getFullYear()} Meridian. All rights reserved.</p><div><Link href="/affiliates/terms">Affiliate terms</Link><Link href="/login">Sign in</Link></div></footer>
   </main>;
