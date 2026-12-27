@@ -3,6 +3,7 @@
 import {useMemo, useRef, useState} from 'react';
 import Link from 'next/link';
 import styles from './application-form.module.css';
+import {countryOptions} from '@/lib/countries';
 import {
   audienceRegions,
   audienceSizeRanges,
@@ -164,7 +165,7 @@ export function AffiliateApplicationForm(){
           <div className={styles.sectionIntro}><span>01 — ABOUT YOU</span><h2>Who will we be partnering with?</h2><p>We use this information to understand your work and how you connect with your audience.</p></div>
           <div className={styles.twoColumns}>
             <label className={styles.field}>Your name / public partner name<input autoComplete="name" required minLength={2} maxLength={100} value={form.displayName} onChange={e=>update('displayName',e.target.value)} placeholder="How should we address you?"/></label>
-            <label className={styles.field}>Country of residence<input required minLength={2} maxLength={2} pattern="[A-Za-z]{2}" value={form.countryCode} onChange={e=>update('countryCode',e.target.value.toUpperCase())} placeholder="Two-letter code, e.g. HU"/><small>Use your two-letter country code (ISO 3166-1 alpha-2).</small></label>
+            <label className={styles.field}>Country of residence<select autoComplete="country" required value={form.countryCode} onChange={e=>update('countryCode',e.target.value)}><option value="">Choose your country</option>{countryOptions.map(country=><option key={country.value} value={country.value}>{country.label}</option>)}</select><small>Select the country where you currently live.</small></label>
           </div>
           <label className={styles.field}>Which best describes your work?<select required value={form.partnerType} onChange={e=>update('partnerType',e.target.value)}><option value="">Choose your partner type</option>{partnerTypes.map(item=><option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
           <label className={styles.field}>Organization or brand name <span>OPTIONAL</span><input maxLength={120} value={form.organizationName} onChange={e=>update('organizationName',e.target.value)} placeholder="Company, publication or creator brand"/></label>
