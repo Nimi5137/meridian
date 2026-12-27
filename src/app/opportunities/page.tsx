@@ -109,7 +109,7 @@ function StatusBadge({ status }: { status: EligibilityStatus | null }) {
   if (!status) {
     return (
       <span className="eligibility-badge unknown">
-        <CircleDot size={13} /> Awaiting match
+        <CircleDot size={13} /> Eligibility not assessed
       </span>
     );
   }
