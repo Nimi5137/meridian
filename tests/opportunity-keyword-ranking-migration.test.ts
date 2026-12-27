@@ -11,6 +11,8 @@ describe('opportunity keyword relevance ranking migration', () => {
   it('creates bounded, deterministic keyword token and score helpers', () => {
     expect(sql).toMatch(/create or replace function public\.opportunity_keyword_tokens\(p_text text\)/i);
     expect(sql).toMatch(/immutable[\s\S]*?set search_path = ''/i);
+    expect(sql).toMatch(/normalize\(coalesce\(p_text, ''\), NFKD\)/i);
+    expect(sql).toMatch(/pg_catalog\.translate\([\s\S]*?U&'/i);
     expect(sql).toMatch(/create or replace function public\.opportunity_keyword_score\([\s\S]*?p_candidate_skill_tokens text\[\][\s\S]*?p_candidate_role_tokens text\[\]/i);
     expect(sql).toMatch(/if cardinality\(candidate_skills\) = 0 then\s*return null/i);
     expect(sql).toMatch(/if total_skills = 0 then\s*return null/i);
