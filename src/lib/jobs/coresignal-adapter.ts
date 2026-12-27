@@ -11,7 +11,9 @@
  * The public API Swagger documentation warns against commercial reuse /
  * making data available online. Marketing material mentions job-board use
  * cases; this adapter therefore fails closed until an explicit written
- * exception or contract for Meridian's use is in place.
+ * exception or contract for Meridian's use is in place. Sending collected job
+ * descriptions to AI providers has a separate CORESIGNAL_AI_PROCESSING_APPROVED
+ * gate in src/lib/jobs/ai-policy.ts.
  *
  * Each enabled board handles one bounded page of at most 10 records. The
  * registry creates five daily page boards (p0-p4): at most 50 collected job
