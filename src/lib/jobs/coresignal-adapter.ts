@@ -1,0 +1,320 @@
+/**
+ * Coresignal Multi-source Jobs API adapter.
+ *
+ * Strictly dormant until an operator has:
+ *  1. configured CORESIGNAL_API_KEY,
+ *  2. obtained written commercial permission that explicitly covers displaying
+ *     job records in Meridian's user-facing platform, and
+ *  3. recorded that approval in CORESIGNAL_COMMERCIAL_REUSE_APPROVED=true and
+ *     CORESIGNAL_TERMS_ACCEPTED=true.
+ *
+ * The public API Swagger documentation warns against commercial reuse /
+ * making data available online. Marketing material mentions job-board use
+ * cases; this adapter therefore fails closed until an explicit written
+ * exception or contract for Meridian's use is in place.
+ *
+ * Each enabled board handles one bounded page of at most 10 records. The
+ * registry creates five daily page boards (p0-p4): at most 50 collected job
+ * records per day, plus one search request per page. Search and collect calls
+ * are sequential and use maxAttempts=1 so an ambiguous provider outcome is
+ * never blindly retried and accidentally charged twice.
+ *
+ * The board pages cover jobs updated in the last seven days, newest first.
+ * The provider's own status / expiry fields and original HTTPS URLs are
+ * validated again after collection. The adapter never invents a job URL.
+ */
+
+import type { RawListing } from './normalize';
+import type { FetchContext, FetchResult, SourceAdapter } from './sources';
+import { BlockedSourceError } from './blocked-source';
+import { requestJson } from './provider-http';
+
+const PROVIDER = 'coresignal';
+const API_BASE = 'https://api.coresignal.com/cdapi/v2';
+const PAGE_SIZE = 10;
+const MAX_PAGE_INDEX = 4;
+const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
+const SEARCH_LOOKBACK = 'now-7d';
+
+const COLLECT_FIELDS = [
+  'job_id',
+  'job_id_expired',
+  'created_at',
+  'updated_at',
+  'date_posted',
+  'valid_through',
+  'status',
+  'title',
+  'description',
+  'department',
+  'seniority',
+  'functions',
+  'employment_type',
+  'external_url',
+  'job_sources',
+  'location',
+  'country',
+  'city',
+  'state',
+  'company_name',
+  'company_url',
+  'company_domain',
+  'company_logo_url',
+  'salary',
+  'benefits',
+  'accepts_remote',
+];
+
+type JsonObject = Record<string, unknown>;
+
+function object(value: unknown): JsonObject | null {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? value as JsonObject
+    : null;
+}
+
+function cleanText(value: unknown, max = 12_000): string {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  return String(value).replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
+function safeHttpsUrl(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length > 4_096) return null;
+  try {
+    const url = new URL(value.trim());
+    if (url.protocol !== 'https:' || !url.hostname || url.username || url.password) return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+function timestamp(value: unknown): string | null {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? new Date(parsed).toISOString() : null;
+}
+
+function isExpired(record: JsonObject, now = new Date()): boolean {
+  if (Number(record.status) !== 1 || Number(record.job_id_expired) !== 0) return true;
+  const validThrough = typeof record.valid_through === 'string'
+    ? Date.parse(record.valid_through)
+    : Number.NaN;
+  return Number.isFinite(validThrough) && validThrough < now.getTime();
+}
+
+function sourceRows(record: JsonObject): JsonObject[] {
+  return Array.isArray(record.job_sources)
+    ? record.job_sources.map(object).filter((value): value is JsonObject => value !== null)
+    : [];
+}
+
+function activeSourceRows(record: JsonObject): JsonObject[] {
+  return sourceRows(record).filter((source) =>
+    String(source.status ?? '').trim().toLowerCase() === 'active',
+  );
+}
+
+function originalJobUrl(record: JsonObject, sources: JsonObject[]): string | null {
+  const companyUrl = safeHttpsUrl(record.external_url);
+  if (companyUrl) return companyUrl;
+
+  for (const source of sources) {
+    const url = safeHttpsUrl(source.url);
+    if (url) return url;
+  }
+  return null;
+}
+
+function resultIds(payload: unknown): string[] {
+  const root = object(payload);
+  const items = Array.isArray(payload)
+    ? payload
+    : Array.isArray(root?.data)
+      ? root.data
+      : Array.isArray(root?.ids)
+        ? root.ids
+        : Array.isArray(root?.results)
+          ? root.results
+          : [];
+
+  const seen = new Set<string>();
+  const ids: string[] = [];
+  for (const item of items) {
+    const value = typeof item === 'string' || typeof item === 'number'
+      ? String(item)
+      : cleanText(object(item)?.job_id ?? object(item)?.id, 100);
+    if (!value || !/^\d{1,32}$/.test(value) || seen.has(value)) continue;
+    seen.add(value);
+    ids.push(value);
+  }
+  return ids;
+}
+
+function mapActiveJob(record: JsonObject, id: string, activeSources: JsonObject[], url: string): RawListing {
+  const location = cleanText(record.location, 1_000)
+    || [record.city, record.state, record.country].map((part) => cleanText(part, 100)).filter(Boolean).join(', ');
+  const verifiedAt = timestamp(record.updated_at);
+
+  return {
+    ...record,
+    id,
+    source_id: PROVIDER,
+    title: cleanText(record.title, 500),
+    company: cleanText(record.company_name, 500),
+    location,
+    description: cleanText(record.description, 12_000),
+    url,
+    postedAt: record.date_posted ?? null,
+    last_verified_at: verifiedAt,
+    source_meta: {
+      provider: 'Coresignal Multi-source Jobs API',
+      provider_job_id: id,
+      original_source_url: url,
+      external_url: safeHttpsUrl(record.external_url),
+      contributing_sources: activeSources.map((source) => ({
+        source: cleanText(source.source, 120),
+        url: safeHttpsUrl(source.url),
+        updated_at: timestamp(source.updated_at),
+      })).filter((source) => source.url),
+      company_domain: cleanText(record.company_domain, 255) || null,
+    },
+  };
+}
+
+function requireCredentials(ctx: FetchContext): { apiKey: string } {
+  const env = ctx.env ?? globalThis.process?.env ?? {};
+  const apiKey = env.CORESIGNAL_API_KEY?.trim();
+  const reuseApproved = env.CORESIGNAL_COMMERCIAL_REUSE_APPROVED?.trim().toLowerCase() === 'true';
+  const termsAccepted = env.CORESIGNAL_TERMS_ACCEPTED?.trim().toLowerCase() === 'true';
+
+  if (!apiKey) throw new BlockedSourceError(PROVIDER, 'Missing CORESIGNAL_API_KEY');
+  if (!reuseApproved || !termsAccepted) {
+    throw new BlockedSourceError(
+      PROVIDER,
+      'Commercial use is disabled until written permission explicitly allows Meridian to display Coresignal job records online and both approval flags are set',
+    );
+  }
+  return { apiKey };
+}
+
+function pageIndex(board: string): number {
+  const match = /^p([0-4])$/.exec(board);
+  if (!match) throw new BlockedSourceError(PROVIDER, 'Board must be one of p0 through p4');
+  return Number(match[1]);
+}
+
+export function createCoresignalAdapter(): SourceAdapter {
+  const fetchDetailed = async (ctx: FetchContext): Promise<FetchResult> => {
+    const { apiKey } = requireCredentials(ctx);
+    const page = pageIndex(ctx.board);
+    const transport = ctx.transport ?? fetch;
+    const searchUrl = `${API_BASE}/job_multi_source/search/es_dsl`;
+    const searchBody = {
+      query: {
+        range: {
+          updated_at: { gte: SEARCH_LOOKBACK },
+        },
+      },
+      sort: [
+        { updated_at: { order: 'desc' } },
+        { id: { order: 'asc' } },
+      ],
+      from: page * PAGE_SIZE,
+      size: PAGE_SIZE,
+    };
+
+    const search = await requestJson(PROVIDER, transport, searchUrl, {
+      method: 'POST',
+      headers: {
+        accept: 'application/json',
+        'content-type': 'application/json',
+        apikey: apiKey,
+      },
+      body: JSON.stringify(searchBody),
+    }, {
+      maxAttempts: 1,
+      maxResponseBytes: 512 * 1024,
+      secrets: [apiKey],
+    });
+
+    const ids = resultIds(search.data).slice(0, PAGE_SIZE);
+    const totalHeader = search.response.headers.get('x-total-results');
+    const parsedTotal = totalHeader && /^\d+$/.test(totalHeader) ? Number(totalHeader) : null;
+    const total = parsedTotal !== null && Number.isSafeInteger(parsedTotal) ? parsedTotal : null;
+
+    const listings: RawListing[] = [];
+    const removedSourceJobIds: string[] = [];
+    let skipped = 0;
+
+    // One collect per ID is deliberate. Do not retry an ambiguous outcome:
+    // successful collect responses consume credits, and a blind retry might
+    // charge a second time if the first response was lost after processing.
+    for (const id of ids) {
+      const collectUrl = new URL(`${API_BASE}/job_multi_source/collect/${encodeURIComponent(id)}`);
+      for (const field of COLLECT_FIELDS) collectUrl.searchParams.append('fields', field);
+
+      const collected = await requestJson(PROVIDER, transport, collectUrl.toString(), {
+        method: 'GET',
+        headers: {
+          accept: 'application/json',
+          apikey: apiKey,
+        },
+      }, {
+        maxAttempts: 1,
+        maxResponseBytes: MAX_RESPONSE_BYTES,
+        secrets: [apiKey],
+      });
+
+      const record = object(collected.data);
+      if (!record) {
+        skipped += 1;
+        continue;
+      }
+
+      const recordId = cleanText(record.job_id ?? record.id, 100) || id;
+      if (isExpired(record)) {
+        removedSourceJobIds.push(recordId);
+        continue;
+      }
+
+      const activeSources = activeSourceRows(record);
+      const url = originalJobUrl(record, activeSources);
+      const title = cleanText(record.title, 500);
+      const company = cleanText(record.company_name, 500);
+      const description = cleanText(record.description, 12_000);
+
+      // Every imported posting must be traceable to an actual HTTPS employer
+      // or originating job-source URL. Never synthesize a replacement link.
+      if (!url || !title || !company || description.length < 40) {
+        skipped += 1;
+        continue;
+      }
+
+      listings.push(mapActiveJob(record, recordId, activeSources, url));
+    }
+
+    const pageHasMore = total !== null
+      ? (page * PAGE_SIZE + ids.length) < total
+      : ids.length === PAGE_SIZE;
+
+    return {
+      listings,
+      removedSourceJobIds,
+      partial: pageHasMore,
+      reason: pageHasMore ? 'Coresignal page cap reached; additional matching records remain outside this bounded page.' : null,
+      pages: 1,
+      total,
+      skipped,
+    };
+  };
+
+  return {
+    id: PROVIDER,
+    kind: 'aggregator_api',
+    accessMethod: 'Coresignal Multi-source Jobs API (API key; explicit written online-display permission required; capped 10 records per page)',
+    requiresAuthorization: true,
+    fetch: async (ctx) => (await fetchDetailed(ctx)).listings,
+    fetchDetailed,
+  };
+}
