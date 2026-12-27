@@ -4,7 +4,8 @@
  * Uses the documented changes feed rather than repeatedly paging the entire
  * catalogue. One bounded page (up to 1,000 events) is consumed per daily run;
  * the opaque continuation cursor and snapshot watermark are persisted on the
- * source board and advanced only after the worker commits the page.
+ * source board and advanced only after the worker commits the page. A 40-event
+ * page every 30 minutes stays below the documented 100,000-record free monthly cap.
  *
  * Commercial use is available under ODbL 1.0, but public use requires
  * attribution and a database derived from Headcount Labs must be shared under
@@ -20,8 +21,11 @@ import { ProviderHttpError, requestJson } from './provider-http';
 
 const PROVIDER = 'headcountlabs';
 export const HEADCOUNTLABS_API_BASE = 'https://api.headcountlabs.com';
-const PAGE_SIZE = 1000;
-const MAX_PAGES_PER_RUN = 1; // 1,000 records/day keeps the trial within the 100,000/month free allowance.
+// The worker runs every 30 minutes (48 runs/day). 40 events/run caps this
+// provider at 57,600 records in a 30-day month, leaving headroom below the
+// account's 100,000-record free monthly allowance.
+const PAGE_SIZE = 40;
+const MAX_PAGES_PER_RUN = 1; // One bounded page per worker invocation.
 const MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
 const DEFAULT_LOOKBACK_MS = 24 * 60 * 60 * 1000;
 const ODBL_ATTRIBUTION =
@@ -197,7 +201,6 @@ export function createHeadcountLabsAdapter(): SourceAdapter {
     let pages = 0;
     let skipped = 0;
     let snapshotWatermark: string | null = null;
-    let lastEventAt: string | null = null;
     let hasMore = false;
     const listings: RawListing[] = [];
     const removedSourceJobIds: string[] = [];
@@ -256,8 +259,6 @@ export function createHeadcountLabsAdapter(): SourceAdapter {
         if (!event) { skipped += 1; continue; }
         const jobId = clean(event.job_id, 100);
         if (!jobId) { skipped += 1; continue; }
-        const occurredAt = timestamp(event.occurred_at);
-        if (occurredAt && (!lastEventAt || Date.parse(occurredAt) > Date.parse(lastEventAt))) lastEventAt = occurredAt;
         const eventType = clean(event.type, 30);
         if (eventType === 'expired') {
           if (!seenRemoved.has(jobId)) {
@@ -290,13 +291,10 @@ export function createHeadcountLabsAdapter(): SourceAdapter {
         throw new BlockedSourceError(PROVIDER, 'Changes endpoint omitted its continuation cursor');
       }
       if (hasMore && pages >= MAX_PAGES_PER_RUN) {
-        // A provider cursor is tied to the current catalogue publication and
-        // may expire before tomorrow's run. Advance the timestamp watermark
-        // to just before the last consumed event instead; the one-second
-        // overlap intentionally replays boundary events idempotently.
-        cursor = null;
-        if (!lastEventAt) throw new BlockedSourceError(PROVIDER, 'Cannot checkpoint a partial page without an event timestamp');
-        since = new Date(Date.parse(lastEventAt) - 1000).toISOString();
+        // Persist and resume the provider's opaque cursor exactly as returned.
+        // If a catalogue publication invalidates it, the next run receives a
+        // 400 and safely replays from the last committed since watermark.
+        cursor = resumeCursor;
         break;
       }
       cursor = hasMore ? resumeCursor : null;
@@ -311,12 +309,12 @@ export function createHeadcountLabsAdapter(): SourceAdapter {
       listings,
       removedSourceJobIds,
       partial: !complete,
-      reason: complete ? null : 'Headcount Labs change feed reached the 1,000-event daily budget; the next run resumes from the last committed event timestamp.',
+      reason: complete ? null : 'Headcount Labs change feed reached the 40-event per-run budget; the next run resumes with the provider cursor.',
       pages,
       total: null,
       skipped,
       checkpoint: {
-        cursor: null,
+        cursor: complete ? null : cursor,
         since: complete ? snapshotWatermark : since,
       },
     };
