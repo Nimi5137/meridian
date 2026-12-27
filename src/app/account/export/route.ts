@@ -21,6 +21,7 @@ const tooLarge=()=>new Response('Export is too large for this endpoint; contact 
 const TABLES = [
  {name:'profiles',key:'user_id'},
  {name:'profile_field_sources',key:'field'},
+ {name:'profile_match_keywords',key:'id'},
  {name:'profile_skills',key:'skill'},
  {name:'profile_languages',key:'language'},
  {name:'profile_work_authorizations',key:'country_code'},
