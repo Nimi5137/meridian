@@ -67,13 +67,14 @@ describe('global provider registrations', () => {
 
 
 describe('exclusive Coresignal activation gate', () => {
-  it('does not register or enable Coresignal when API credentials or written online-display approval are missing', () => {
+  it('keeps Coresignal registered but disabled when credentials or written online-display approval are missing', () => {
     const registrations = globalProviderRegistrations({
       CORESIGNAL_API_KEY: 'test-key',
       CORESIGNAL_TERMS_ACCEPTED: 'true',
     });
 
-    expect(registrations.some((registration) => registration.adapterId === 'coresignal')).toBe(false);
+    expect(registrations.filter((registration) => registration.adapterId === 'coresignal')).toHaveLength(5);
+    expect(registrations.filter((registration) => registration.adapterId === 'coresignal').every((registration) => !registration.schedule.enabled)).toBe(true);
     expect(registrations.find((registration) => registration.adapterId === 'jobtech')?.schedule.enabled).toBe(true);
   });
 
