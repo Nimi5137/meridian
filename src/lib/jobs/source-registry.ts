@@ -173,6 +173,14 @@ export function globalProviderRegistrations(
     env.THEIRSTACK_API_KEY?.trim() &&
     env.THEIRSTACK_COMMERCIAL_LICENSE_APPROVED?.toLowerCase() === 'true'
   );
+  // This is a hard commercial gate, not a statement that permission exists.
+  // Set both flags only after Coresignal provides written approval that
+  // specifically allows Meridian to display these job records online.
+  const coresignalReady = !!(
+    env.CORESIGNAL_API_KEY?.trim() &&
+    env.CORESIGNAL_COMMERCIAL_REUSE_APPROVED?.toLowerCase() === 'true' &&
+    env.CORESIGNAL_TERMS_ACCEPTED?.toLowerCase() === 'true'
+  );
 
   const registrations: SourceRegistration[] = [
     {
@@ -183,10 +191,30 @@ export function globalProviderRegistrations(
       company: 'Swedish Public Employment Service',
       accessMethod: 'JobTech JobSearch API (public CC0 dataset)',
       requiresAuthorization: false,
-      schedule: { intervalMinutes: 60, enabled: true },
+      // Preserve the currently approved source until Coresignal's commercial
+      // online-display permission is explicitly confirmed.
+      schedule: { intervalMinutes: 60, enabled: !coresignalReady },
       rateLimits: { requestsPerMinute: 20 },
     },
   ];
+
+  // Register five small, deterministic pages even when disabled so the
+  // operator can see the planned source in the registry. They remain dormant
+  // until credentials AND the two explicit written-permission flags exist.
+  // Max 50 records/day; at most 5 search calls + 50 collect calls per day.
+  for (let page = 0; page <= 4; page += 1) {
+    registrations.push({
+      id: `coresignal:page${page}`,
+      kind: 'aggregator_api',
+      adapterId: 'coresignal',
+      board: `p${page}`,
+      company: 'Coresignal',
+      accessMethod: 'Coresignal Multi-source Jobs API (written permission for online display required; max 10 collected records per page)',
+      requiresAuthorization: true,
+      schedule: { intervalMinutes: 1440, enabled: coresignalReady },
+      rateLimits: { requestsPerMinute: 1 },
+    });
+  }
 
   const countryCodes = ['us', 'gb', 'de', 'fr', 'ca', 'au', 'hu', 'nl', 'pl', 'in'] as const;
 
@@ -202,7 +230,7 @@ export function globalProviderRegistrations(
       company: 'Adzuna',
       accessMethod: 'Adzuna Search API (commercial licence + app ID/key required)',
       requiresAuthorization: true,
-      schedule: { intervalMinutes: 360, enabled: adzunaReady },
+      schedule: { intervalMinutes: 360, enabled: !coresignalReady && adzunaReady },
       rateLimits: { requestsPerMinute: 10 },
     });
   }
@@ -218,7 +246,7 @@ export function globalProviderRegistrations(
       company: 'Jooble',
       accessMethod: `Jooble REST API (${country.toUpperCase()} key + commercial terms approval required)`,
       requiresAuthorization: true,
-      schedule: { intervalMinutes: 360, enabled: joobleLicensed && !!env[`JOOBLE_API_KEY_${country.toUpperCase()}`] },
+      schedule: { intervalMinutes: 360, enabled: !coresignalReady && joobleLicensed && !!env[`JOOBLE_API_KEY_${country.toUpperCase()}`] },
       rateLimits: { requestsPerMinute: 5 },
     });
   }
@@ -233,7 +261,7 @@ export function globalProviderRegistrations(
     company: 'U.S. Office of Personnel Management',
     accessMethod: 'USAJOBS Search API (API key + contact email)',
     requiresAuthorization: true,
-    schedule: { intervalMinutes: 60, enabled: usajobsReady },
+    schedule: { intervalMinutes: 60, enabled: !coresignalReady && usajobsReady },
     rateLimits: { requestsPerMinute: 20 },
   });
 
@@ -248,7 +276,7 @@ export function globalProviderRegistrations(
     company: 'Remote OK',
     accessMethod: 'Remote OK public JSON feed (source attribution + original link; commercial reuse approval required)',
     requiresAuthorization: false,
-    schedule: { intervalMinutes: 360, enabled: remoteOkApproved },
+    schedule: { intervalMinutes: 360, enabled: !coresignalReady && remoteOkApproved },
     rateLimits: { requestsPerMinute: 2 },
   });
   registrations.push({
@@ -259,7 +287,7 @@ export function globalProviderRegistrations(
     company: 'Arbeitnow',
     accessMethod: 'Arbeitnow Job Board API (link back required; reuse approval required)',
     requiresAuthorization: false,
-    schedule: { intervalMinutes: 360, enabled: arbeitnowApproved },
+    schedule: { intervalMinutes: 360, enabled: !coresignalReady && arbeitnowApproved },
     rateLimits: { requestsPerMinute: 2 },
   });
 
@@ -274,7 +302,7 @@ export function globalProviderRegistrations(
     company: 'Norwegian Labour and Welfare Administration',
     accessMethod: 'NAV Job Vacancy Feed (registered consumer token + accepted terms)',
     requiresAuthorization: true,
-    schedule: { intervalMinutes: 60, enabled: navReady },
+    schedule: { intervalMinutes: 60, enabled: !coresignalReady && navReady },
     rateLimits: { requestsPerMinute: 10 },
   });
 
@@ -295,7 +323,7 @@ export function globalProviderRegistrations(
       company: 'TheirStack',
       accessMethod: 'TheirStack Jobs Search API (Bearer key; 1 credit per returned job; written commercial licence required)',
       requiresAuthorization: true,
-      schedule: { intervalMinutes: 1440, enabled: theirStackReady },
+      schedule: { intervalMinutes: 1440, enabled: !coresignalReady && theirStackReady },
       rateLimits: { requestsPerMinute: 2 },
     });
   }
