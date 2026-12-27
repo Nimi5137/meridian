@@ -11,7 +11,6 @@ import {
   trafficRanges,
 } from '@/lib/affiliates/application';
 
-type ApplicationFormProps={};
 type FormState={
   displayName:string;
   countryCode:string;
@@ -56,7 +55,7 @@ const initialState:FormState={
 
 const splitLinks=(value:string)=>value.split(/\r?\n/).map(item=>item.trim()).filter(Boolean);
 
-export function AffiliateApplicationForm(_:ApplicationFormProps){
+export function AffiliateApplicationForm(){
   const [form,setForm]=useState<FormState>(initialState);
   const [step,setStep]=useState(0);
   const [busy,setBusy]=useState(false);
