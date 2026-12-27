@@ -180,7 +180,8 @@ data must be made available under ODbL. This is a material product/licensing
 decision for Meridian and must be accepted before enabling the provider.
 Headcount does not license job descriptions, employer names or logos; job
 descriptions are not requested or stored unless
-`HEADCOUNTLABS_DESCRIPTION_RIGHTS_APPROVED=true` has been separately reviewed.
+`HEADCOUNTLABS_DESCRIPTION_RIGHTS_APPROVED=true` has been separately reviewed. Employer-name reuse has its own
+`HEADCOUNTLABS_EMPLOYER_NAME_RIGHTS_APPROVED=true` gate because Headcount does not license employer names or logos.
 Per-posting application links and attribution metadata are retained in
 `jobs.source_meta`; Meridian must surface the required credits before public
 display.
