@@ -198,23 +198,22 @@ export function globalProviderRegistrations(
     },
   ];
 
-  if (coresignalReady) {
-    // Five small, deterministic pages cap the maximum daily collection at
-    // 50 job records. Multi-source Jobs Search/Collect each consume credits.
-    // The adapter uses maxAttempts=1 and collects sequentially.
-    for (let page = 0; page <= 4; page += 1) {
-      registrations.push({
-        id: `coresignal:page${page}`,
-        kind: 'aggregator_api',
-        adapterId: 'coresignal',
-        board: `p${page}`,
-        company: 'Coresignal',
-        accessMethod: 'Coresignal Multi-source Jobs API (written permission for online display required; max 10 collected records per page)',
-        requiresAuthorization: true,
-        schedule: { intervalMinutes: 1440, enabled: true },
-        rateLimits: { requestsPerMinute: 1 },
-      });
-    }
+  // Register five small, deterministic pages even when disabled so the
+  // operator can see the planned source in the registry. They remain dormant
+  // until credentials AND the two explicit written-permission flags exist.
+  // Max 50 records/day; at most 5 search calls + 50 collect calls per day.
+  for (let page = 0; page <= 4; page += 1) {
+    registrations.push({
+      id: `coresignal:page${page}`,
+      kind: 'aggregator_api',
+      adapterId: 'coresignal',
+      board: `p${page}`,
+      company: 'Coresignal',
+      accessMethod: 'Coresignal Multi-source Jobs API (written permission for online display required; max 10 collected records per page)',
+      requiresAuthorization: true,
+      schedule: { intervalMinutes: 1440, enabled: coresignalReady },
+      rateLimits: { requestsPerMinute: 1 },
+    });
   }
 
   const countryCodes = ['us', 'gb', 'de', 'fr', 'ca', 'au', 'hu', 'nl', 'pl', 'in'] as const;
