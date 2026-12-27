@@ -407,6 +407,7 @@ import { createUsajobsAdapter } from './usajobs';
 import { createNavAdapter } from './nav';
 import { createTheirStackAdapter } from './theirstack-adapter';
 import { createCoresignalAdapter } from './coresignal-adapter';
+import { createHeadcountLabsAdapter } from './headcountlabs-adapter';
 import {
   createAdzunaAdapter,
   createArbeitnowAdapter,
@@ -425,6 +426,7 @@ registerAdapter(createRemoteOkAdapter());
 registerAdapter(createArbeitnowAdapter());
 registerAdapter(createTheirStackAdapter());
 registerAdapter(createCoresignalAdapter());
+registerAdapter(createHeadcountLabsAdapter());
 registerAdapter(createWorkableAdapter());
 
 /**
