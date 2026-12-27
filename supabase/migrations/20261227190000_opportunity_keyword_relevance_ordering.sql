@@ -28,7 +28,7 @@ as $$
         ' ',
         'g'
       ),
-      '\\s+'
+      '\s+'
     )
   ) as parts(token)
   where token <> ''
