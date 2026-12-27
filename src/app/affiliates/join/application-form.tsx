@@ -75,6 +75,7 @@ export function AffiliateApplicationForm(_:ApplicationFormProps){
     });
   }
   function advance(){
+    if(step===1&&!form.audienceRegions.length){setError('Select at least one audience region to continue.');return;}
     if(!formRef.current?.reportValidity()) return;
     setError('');
     setStep(value=>Math.min(2,value+1));
@@ -86,6 +87,7 @@ export function AffiliateApplicationForm(_:ApplicationFormProps){
   async function submit(event:React.FormEvent<HTMLFormElement>){
     event.preventDefault();
     if(step<2){advance();return;}
+    if(!form.promotionMethods.length){setError('Select at least one promotion format before submitting.');return;}
     if(!formRef.current?.reportValidity()) return;
     setBusy(true);
     setError('');
