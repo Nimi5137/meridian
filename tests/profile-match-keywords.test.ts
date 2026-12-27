@@ -115,7 +115,17 @@ describe('AI candidate keyword extraction schema and evidence validation', () =>
     expect(result.map((item) => item.category)).toEqual(['role']);
   });
 
-  it('deduplicates equivalent normalized keywords and caps the result at 40', () => {
+  it('deduplicates equivalent normalized keywords within the 40-item limit', () => {
+    const manySourceText = Array.from({ length: 38 }, (_, index) => `skill${index}`).join(' ');
+    const manySources = [
+      ...sources,
+      {
+        source_ref: 'profile.additional_qualifications',
+        source_kind: 'profile_field' as const,
+        kind: 'additional_qualifications',
+        text: manySourceText,
+      },
+    ];
     const result = validateProfileMatchKeywordProposals({
       keywords: [
         {
@@ -132,17 +142,18 @@ describe('AI candidate keyword extraction schema and evidence validation', () =>
           evidence_quote: 'Python, SQL',
           confidence: 0.8,
         },
-        ...Array.from({ length: 45 }, (_, index) => ({
-          keyword: `reporting tool ${index}`,
-          category: 'tool' as const,
-          source_ref: 'career_entry:entry-1:description',
-          evidence_quote: 'automated monthly reporting in Python',
+        ...Array.from({ length: 38 }, (_, index) => ({
+          keyword: `skill${index}`,
+          category: 'skill' as const,
+          source_ref: 'profile.additional_qualifications',
+          evidence_quote: manySourceText,
           confidence: 0.7,
         })),
       ],
-    }, sources);
+    }, manySources);
 
-    expect(result).toHaveLength(1);
+    expect(result).toHaveLength(39);
+    expect(new Set(result.map((item) => item.keyword_key)).size).toBe(39);
     expect(result[0].keyword_key).toBe('python');
   });
 
