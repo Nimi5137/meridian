@@ -251,13 +251,29 @@ function FeedCardView({ card }: { card: FeedCard }) {
       {card.keywordRelevance && (
         <div className="keyword-relevance" aria-label="Keyword relevance, not qualification assessment">
           <div className="keyword-relevance-head">
-            <span>Matched skill signals</span>
-            <small>{card.keywordRelevance.matchedSkills.length}/{card.keywordRelevance.totalJobSkills} keywords</small>
+            <span>Matched skill and role signals</span>
+            <small>
+              {[
+                card.keywordRelevance.totalJobSkills > 0
+                  ? `${card.keywordRelevance.matchedSkills.length}/${card.keywordRelevance.totalJobSkills} skills`
+                  : '',
+                card.keywordRelevance.totalJobRoleTerms > 0
+                  ? `${card.keywordRelevance.matchedRoleTerms.length}/${card.keywordRelevance.totalJobRoleTerms} role terms`
+                  : '',
+              ].filter(Boolean).join(' · ')}
+            </small>
           </div>
           {card.keywordRelevance.matchedSkills.length > 0 && (
             <div className="keyword-relevance-tags">
               {card.keywordRelevance.matchedSkills.slice(0, 5).map((skill) => (
                 <span key={skill}>{skill}</span>
+              ))}
+            </div>
+          )}
+          {card.keywordRelevance.matchedRoleTerms.length > 0 && (
+            <div className="keyword-relevance-tags" aria-label="Matched role terms">
+              {card.keywordRelevance.matchedRoleTerms.slice(0, 5).map((term) => (
+                <span key={term}>Role: {term}</span>
               ))}
             </div>
           )}
@@ -345,11 +361,23 @@ export default async function Opportunities({
   }>;
 }) {
   const { db, user } = await requireUser();
-  const [keywordProfileResult, keywordSourcesResult, keywordCareerResult] = await Promise.all([
+  const [
+    keywordProfileResult,
+    keywordSourcesResult,
+    keywordCareerResult,
+    keywordSkillsResult,
+    keywordLanguagesResult,
+    keywordLicensesResult,
+    keywordCertificationsResult,
+  ] = await Promise.all([
     db.from('profiles').select('skills,desired_roles,headline').eq('user_id', user.id).maybeSingle(),
     db.from('profile_field_sources').select('field,review_state,verification_level').eq('user_id', user.id),
-    db.from('career_entries').select('title,review_state,verification_level')
+    db.from('career_entries').select('kind,title,review_state,verification_level')
       .eq('user_id', user.id).eq('review_state', 'accepted').limit(50),
+    db.from('profile_skills').select('skill,verified').eq('user_id', user.id).eq('verified', true).limit(100),
+    db.from('profile_languages').select('language,verified').eq('user_id', user.id).eq('verified', true).limit(30),
+    db.from('profile_licenses').select('name,verified').eq('user_id', user.id).eq('verified', true).limit(30),
+    db.from('profile_certifications').select('name,verified').eq('user_id', user.id).eq('verified', true).limit(30),
   ]);
   const confirmedKeywordProfile: Record<string, unknown> = keywordProfileResult.data && !keywordProfileResult.error && !keywordSourcesResult.error
     ? applyProfileFieldProvenance(
@@ -359,8 +387,11 @@ export default async function Opportunities({
     : {};
   const confirmedCareerTitles = !keywordCareerResult.error
     ? confirmedProfileFacts((keywordCareerResult.data ?? []) as Array<{
-        title: string; review_state?: unknown; verification_level?: unknown;
-      }>).map((entry) => entry.title).filter(Boolean)
+        kind?: unknown; title: string; review_state?: unknown; verification_level?: unknown;
+      }>)
+        .filter((entry) => entry.kind === 'experience')
+        .map((entry) => entry.title)
+        .filter(Boolean)
     : [];
   const p = await searchParams;
   const q = (p.q ?? '').trim().slice(0, 100);
@@ -520,6 +551,10 @@ export default async function Opportunities({
       ? scoreOpportunityKeywords(
           {
             skills: String(confirmedKeywordProfile.skills ?? ''),
+            verifiedSkills: (keywordSkillsResult.data ?? []).map((item) => item.skill).filter(Boolean),
+            languages: (keywordLanguagesResult.data ?? []).map((item) => item.language).filter(Boolean),
+            licenses: (keywordLicensesResult.data ?? []).map((item) => item.name).filter(Boolean),
+            certifications: (keywordCertificationsResult.data ?? []).map((item) => item.name).filter(Boolean),
             desiredRoles: String(confirmedKeywordProfile.desired_roles ?? ''),
             headline: String(confirmedKeywordProfile.headline ?? ''),
             careerTitles: confirmedCareerTitles,
@@ -528,10 +563,11 @@ export default async function Opportunities({
             skills: [
               ...centralIntelligence.skills,
               ...centralIntelligence.requirements
-                .filter((requirement) => requirement.category.toLowerCase() === 'skill')
+                .filter((requirement) => ['skill', 'language', 'license'].includes(requirement.category.toLowerCase()))
                 .map((requirement) => requirement.text),
             ],
             jobFamily: centralIntelligence.job_family,
+            title: job.title,
           },
         )
       : null;
