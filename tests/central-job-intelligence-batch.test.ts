@@ -101,7 +101,7 @@ describe('central job evaluation refresh selection', () => {
       .not.toContain('nav-1');
   });
 
-  it('does not treat a missing or malformed evaluation as complete for AI-eligible sources', () => {
+  it('only treats AI-backed evaluations as complete for AI-eligible sources', () => {
     const completed = new Map<string, unknown>([
       ['coresignal-1', { extraction_method: 'deterministic' }],
       ['coresignal-2', { extraction_method: 'ai' }],
