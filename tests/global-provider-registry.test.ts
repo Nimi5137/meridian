@@ -73,12 +73,13 @@ describe('exclusive Coresignal activation gate', () => {
       CORESIGNAL_TERMS_ACCEPTED: 'true',
     });
 
-    expect(registrations.filter((registration) => registration.adapterId === 'coresignal')).toHaveLength(5);
+    expect(registrations.filter((registration) => registration.adapterId === 'coresignal')).toHaveLength(1);
+    expect(registrations.find((registration) => registration.adapterId === 'coresignal')?.board).toBe('all');
     expect(registrations.filter((registration) => registration.adapterId === 'coresignal').every((registration) => !registration.schedule.enabled)).toBe(true);
     expect(registrations.find((registration) => registration.adapterId === 'jobtech')?.schedule.enabled).toBe(true);
   });
 
-  it('enables only the five capped Coresignal pages after API key and both written-approval gates', () => {
+  it('enables only the single bounded Coresignal daily board after API key and both written-approval gates', () => {
     const registrations = globalProviderRegistrations({
       CORESIGNAL_API_KEY: 'test-key',
       CORESIGNAL_COMMERCIAL_REUSE_APPROVED: 'true',
@@ -99,11 +100,9 @@ describe('exclusive Coresignal activation gate', () => {
     });
 
     const enabled = registrations.filter((registration) => registration.schedule.enabled);
-    expect(enabled).toHaveLength(5);
-    expect(enabled.map((registration) => registration.adapterId)).toEqual([
-      'coresignal', 'coresignal', 'coresignal', 'coresignal', 'coresignal',
-    ]);
-    expect(enabled.map((registration) => registration.board)).toEqual(['p0', 'p1', 'p2', 'p3', 'p4']);
+    expect(enabled).toHaveLength(1);
+    expect(enabled.map((registration) => registration.adapterId)).toEqual(['coresignal']);
+    expect(enabled.map((registration) => registration.board)).toEqual(['all']);
     expect(enabled.every((registration) => registration.schedule.intervalMinutes === 1440)).toBe(true);
   });
 });
