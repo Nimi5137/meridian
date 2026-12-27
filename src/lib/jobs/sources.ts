@@ -406,6 +406,7 @@ import { createJobtechStreamAdapter } from './jobtech-stream';
 import { createUsajobsAdapter } from './usajobs';
 import { createNavAdapter } from './nav';
 import { createTheirStackAdapter } from './theirstack-adapter';
+import { createCoresignalAdapter } from './coresignal-adapter';
 import {
   createAdzunaAdapter,
   createArbeitnowAdapter,
@@ -423,6 +424,7 @@ registerAdapter(createJoobleAdapter());
 registerAdapter(createRemoteOkAdapter());
 registerAdapter(createArbeitnowAdapter());
 registerAdapter(createTheirStackAdapter());
+registerAdapter(createCoresignalAdapter());
 registerAdapter(createWorkableAdapter());
 
 /**

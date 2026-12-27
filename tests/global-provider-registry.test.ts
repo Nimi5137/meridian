@@ -7,7 +7,7 @@ describe('global provider registrations', () => {
     const enabled = registrations.filter((registration) => registration.schedule.enabled);
 
     expect(registrations.map((registration) => registration.adapterId)).toEqual(
-      expect.arrayContaining(['jobtech', 'usajobs', 'nav', 'adzuna', 'jooble', 'remoteok', 'arbeitnow', 'theirstack']),
+      expect.arrayContaining(['jobtech', 'usajobs', 'nav', 'adzuna', 'jooble', 'remoteok', 'arbeitnow', 'theirstack', 'coresignal']),
     );
     expect(enabled.map((registration) => registration.adapterId)).toEqual(['jobtech']);
     expect(registrations.find((registration) => registration.adapterId === 'adzuna')?.schedule.enabled).toBe(false);
@@ -62,5 +62,47 @@ describe('global provider registrations', () => {
     expect(registrations.find((registration) => registration.adapterId === 'adzuna')?.schedule.enabled).toBe(false);
     expect(registrations.find((registration) => registration.adapterId === 'jooble')?.schedule.enabled).toBe(false);
     expect(registrations.find((registration) => registration.adapterId === 'theirstack')?.schedule.enabled).toBe(false);
+  });
+});
+
+
+describe('exclusive Coresignal activation gate', () => {
+  it('keeps Coresignal registered but disabled when credentials or written online-display approval are missing', () => {
+    const registrations = globalProviderRegistrations({
+      CORESIGNAL_API_KEY: 'test-key',
+      CORESIGNAL_TERMS_ACCEPTED: 'true',
+    });
+
+    expect(registrations.filter((registration) => registration.adapterId === 'coresignal')).toHaveLength(1);
+    expect(registrations.find((registration) => registration.adapterId === 'coresignal')?.board).toBe('all');
+    expect(registrations.filter((registration) => registration.adapterId === 'coresignal').every((registration) => !registration.schedule.enabled)).toBe(true);
+    expect(registrations.find((registration) => registration.adapterId === 'jobtech')?.schedule.enabled).toBe(true);
+  });
+
+  it('enables only the single bounded Coresignal daily board after API key and both written-approval gates', () => {
+    const registrations = globalProviderRegistrations({
+      CORESIGNAL_API_KEY: 'test-key',
+      CORESIGNAL_COMMERCIAL_REUSE_APPROVED: 'true',
+      CORESIGNAL_TERMS_ACCEPTED: 'true',
+      ADZUNA_APP_ID: 'app-id',
+      ADZUNA_APP_KEY: 'app-secret',
+      ADZUNA_COMMERCIAL_LICENSE_APPROVED: 'true',
+      JOOBLE_COMMERCIAL_LICENSE_APPROVED: 'true',
+      JOOBLE_API_KEY_HU: 'jooble-hu-key',
+      USAJOBS_API_KEY: 'usajobs-key',
+      USAJOBS_USER_AGENT: 'contact@example.com',
+      REMOTEOK_AGGREGATOR_APPROVED: 'true',
+      ARBEITNOW_API_REUSE_APPROVED: 'true',
+      NAV_FEED_TOKEN: 'nav-private-token',
+      NAV_TERMS_ACCEPTED: 'true',
+      THEIRSTACK_API_KEY: 'their-stack-key',
+      THEIRSTACK_COMMERCIAL_LICENSE_APPROVED: 'true',
+    });
+
+    const enabled = registrations.filter((registration) => registration.schedule.enabled);
+    expect(enabled).toHaveLength(1);
+    expect(enabled.map((registration) => registration.adapterId)).toEqual(['coresignal']);
+    expect(enabled.map((registration) => registration.board)).toEqual(['all']);
+    expect(enabled.every((registration) => registration.schedule.intervalMinutes === 1440)).toBe(true);
   });
 });
