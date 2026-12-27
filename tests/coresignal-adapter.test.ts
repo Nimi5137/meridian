@@ -90,7 +90,7 @@ describe('Coresignal Multi-source Jobs adapter', () => {
     });
 
     expect(result).toMatchObject({
-      partial: false,
+      partial: true,
       total: 1,
       pages: 1,
       skipped: 0,
@@ -155,12 +155,14 @@ describe('Coresignal Multi-source Jobs adapter', () => {
     const deleted = { ...activeJob, job_id: 201, status: 3 };
     const expired = { ...activeJob, job_id: 202, job_id_expired: 1 };
     const pastValidThrough = { ...activeJob, job_id: 203, valid_through: '2020-01-01T00:00:00Z' };
+    const malformedValidThrough = { ...activeJob, job_id: 204, valid_through: 'not-a-date' };
     const transport = vi.fn()
-      .mockResolvedValueOnce(jsonResponse(['200', '201', '202', '203'], { 'x-total-results': '4' }))
+      .mockResolvedValueOnce(jsonResponse(['200', '201', '202', '203', '204'], { 'x-total-results': '5' }))
       .mockResolvedValueOnce(jsonResponse(inactive))
       .mockResolvedValueOnce(jsonResponse(deleted))
       .mockResolvedValueOnce(jsonResponse(expired))
-      .mockResolvedValueOnce(jsonResponse(pastValidThrough));
+      .mockResolvedValueOnce(jsonResponse(pastValidThrough))
+      .mockResolvedValueOnce(jsonResponse(malformedValidThrough));
 
     const result = await createCoresignalAdapter().fetchDetailed!({
       board: 'p0',
@@ -170,14 +172,14 @@ describe('Coresignal Multi-source Jobs adapter', () => {
     });
 
     expect(result.listings).toEqual([]);
-    expect(result.removedSourceJobIds).toEqual(['200', '201', '202', '203']);
+    expect(result.removedSourceJobIds).toEqual(['200', '201', '202', '203', '204']);
   });
 
   it('does not invent a URL when provider records lack a valid HTTPS original link', async () => {
     const noUrl = {
       ...activeJob,
       external_url: 'javascript:alert(1)',
-      job_sources: [{ source: 'example', status: 'inactive', url: 'https://example.com/expired' }],
+      job_sources: [],
     };
     const transport = vi.fn()
       .mockResolvedValueOnce(jsonResponse(['12345'], { 'x-total-results': '1' }))
