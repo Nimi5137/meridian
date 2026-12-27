@@ -304,7 +304,7 @@ export function createHeadcountLabsAdapter(): SourceAdapter {
       listings,
       removedSourceJobIds,
       partial: !complete,
-      reason: complete ? null : 'Headcount Labs change feed reached the 1,000-event daily budget; the next run resumes from the last committed event timestamp.'
+      reason: complete ? null : 'Headcount Labs change feed reached the 1,000-event daily budget; the next run resumes from the last committed event timestamp.',
       pages,
       total: null,
       skipped,
