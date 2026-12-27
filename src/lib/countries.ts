@@ -26,7 +26,7 @@ UA UG UM US UY UZ
 VA VC VE VG VI VN VU
 WF WS
 YE YT
-ZA ZM ZW`.trim().split(/\\s+/) as [string, ...string[]];
+ZA ZM ZW`.trim().split(/\s+/) as [string, ...string[]];
 
 const countryNames = new Intl.DisplayNames(['en'], {type: 'region'});
 
