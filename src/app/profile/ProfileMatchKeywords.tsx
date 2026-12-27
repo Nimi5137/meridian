@@ -74,7 +74,7 @@ export function ProfileMatchKeywords({
       <form action={generateProfileMatchKeywords} className="form-section">
         <label className="check-label">
           <input type="checkbox" name="ai_processing_consent" value="yes" required disabled={!hasConfirmedFacts} />
-          I agree to send only my confirmed career-profile text (not my name, contact details, location or original CV file) to Meridian’s configured AI provider to suggest matching keywords. Suggestions will remain pending until I review them.
+          I agree to send a bounded selection of my confirmed career-profile text to Meridian’s configured AI provider(s) to suggest matching keywords. The original CV file and the separate name, contact and location fields are not sent; the selected text may still contain personal details I included in it. Suggestions remain pending until I review them.
         </label>
         <button className="button button-dark" disabled={!hasConfirmedFacts}>
           Generate keyword suggestions with AI
@@ -103,7 +103,7 @@ export function ProfileMatchKeywords({
                 </span>
               </div>
               <div className="career-evidence">
-                <span className="overline">SOURCE EVIDENCE · {keyword.source_ref}</span>
+                <span className="overline">SOURCE EVIDENCE · {keyword.source_ref.startsWith('profile.') ? 'Confirmed profile field' : keyword.source_ref.endsWith(':title') ? 'Confirmed career title' : 'Confirmed career description'}</span>
                 <blockquote>{keyword.evidence_quote}</blockquote>
               </div>
               {keyword.review_state === 'pending' && (
