@@ -34,6 +34,7 @@ describe('global provider registrations', () => {
       THEIRSTACK_COMMERCIAL_LICENSE_APPROVED: 'true',
       HEADCOUNTLABS_API_KEY: 'headcount-test-key',
       HEADCOUNTLABS_ODBL_ACCEPTED: 'true',
+      HEADCOUNTLABS_EMPLOYER_NAME_RIGHTS_APPROVED: 'true',
     });
 
     const enabled = (adapterId: string, board?: string) =>
@@ -87,6 +88,7 @@ describe('multi-provider activation', () => {
       CORESIGNAL_TERMS_ACCEPTED: 'true',
       HEADCOUNTLABS_API_KEY: 'headcount-key',
       HEADCOUNTLABS_ODBL_ACCEPTED: 'true',
+      HEADCOUNTLABS_EMPLOYER_NAME_RIGHTS_APPROVED: 'true',
       ADZUNA_APP_ID: 'app-id',
       ADZUNA_APP_KEY: 'app-secret',
       ADZUNA_COMMERCIAL_LICENSE_APPROVED: 'true',
