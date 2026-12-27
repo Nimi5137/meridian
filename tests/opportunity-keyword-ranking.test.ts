@@ -24,6 +24,6 @@ describe('opportunity keyword-first discovery feed', () => {
   it('keeps keyword relevance explicitly separate from verified personal fit', () => {
     expect(page).toContain('Highest verified personal fit');
     expect(page).toContain('This relevance score is not proof of eligibility');
-    expect(page).toContain('is not proof that you meet the job requirements');
+    expect(page).toContain('not proof that you meet the job requirements');
   });
 });
