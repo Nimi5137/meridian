@@ -3,6 +3,9 @@ export interface CandidateKeywordProfile {
   desiredRoles?: string;
   headline?: string;
   careerTitles?: readonly string[];
+  /** AI-suggested phrases that the candidate explicitly accepted. */
+  acceptedKeywords?: readonly string[];
+  acceptedRoleKeywords?: readonly string[];
 }
 
 export interface JobKeywordSignals {
@@ -73,7 +76,10 @@ export function scoreOpportunityKeywords(
   profile: CandidateKeywordProfile,
   job: JobKeywordSignals,
 ): KeywordRelevance | null {
-  const candidateSkills = splitPhrases(profile.skills);
+  const candidateSkills = unique([
+    ...splitPhrases(profile.skills),
+    ...(profile.acceptedKeywords ?? []),
+  ]).slice(0, 60);
   const jobSkills = unique(job.skills).slice(0, 20);
   if (!candidateSkills.length || !jobSkills.length) return null;
 
@@ -90,6 +96,7 @@ export function scoreOpportunityKeywords(
     ...splitPhrases(profile.desiredRoles),
     ...(profile.headline ? [profile.headline] : []),
     ...(profile.careerTitles ?? []),
+    ...(profile.acceptedRoleKeywords ?? []),
   ].flatMap(tokens));
 
   const hasRoleSignal = jobRoleTokens.length > 0 && candidateRoleTokens.size > 0;
