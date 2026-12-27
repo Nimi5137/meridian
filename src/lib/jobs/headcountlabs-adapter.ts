@@ -29,7 +29,7 @@ const MAX_PAGES_PER_RUN = 1; // One bounded page per worker invocation.
 const MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
 const DEFAULT_LOOKBACK_MS = 24 * 60 * 60 * 1000;
 const ODBL_ATTRIBUTION =
-  'Job data: Headcount Labs (https://headcountlabs.com), ODbL 1.0. Job descriptions belong to their employers. Location data © OpenStreetMap contributors and Overture Maps.';
+  'Job data: Headcount Labs (https://headcountlabs.com), ODbL 1.0. Job descriptions belong to their employers. Job locations: GeoNames (CC BY 4.0). Company details © OpenStreetMap contributors and Overture Maps.';
 
 type JsonObject = Record<string, unknown>;
 
