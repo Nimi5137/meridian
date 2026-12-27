@@ -31,3 +31,14 @@
 
 ## Staging database
 The affiliate schema and migrations are applied to Meridian Staging only. Tables have RLS enabled; financial writes use server-side service-role operations and restricted RPC grants. GDPR export includes affiliate and ledger records. On account deletion, partner/customer identifiers are pseudonymized while financial history is retained; referral click data and payout contact references are cleared.
+
+## Partner application and review workflow (2026-12-27)
+- The public `/affiliate-program` page is a standalone partner-facing landing page, separate from the career-agent workspace. It explains partner fit, application steps, consent-based attribution, current commission settings, payout constraints and programme FAQs. Commercial figures are loaded from the active versioned programme settings rather than hard-coded.
+- `/affiliates/join` is a three-step application: applicant identity and partner type; audience profile and public channels; promotion approach, work examples and policy commitments.
+- Application fields include partner type, optional organization/brand and website, required primary public channel, additional channel URLs, audience description, audience regions, optional audience-size and site-traffic ranges, promotion methods, promotion plan, and optional content examples.
+- Audience size and traffic are optional; there is no follower-count threshold. Applications are judged on relevance, public presence, channel quality, authenticity and the quality of the proposed promotion.
+- Applicants confirm clear affiliate disclosure, truthful claims (including no job/interview/salary guarantees), and compliance with applicable promotion and privacy rules.
+- Application details are stored in affiliates.application_profile JSONB. The existing account data export reads the full affiliate record; the account-deletion anonymization trigger clears application profile details while retaining pseudonymized financial history.
+- `/admin/affiliates` shows the full submitted profile, channel and work-example links, audience fit, promotion methods, plan and confirmations. Admins can approve, reject or suspend. Referral links remain inactive unless status is approved/active.
+- No bank account, payment card, IBAN, tax identifier or payout credentials are requested in the application. If a payout provider is integrated in the future, identity/tax and payout onboarding must happen through the provider's secure flow, after provider and country coverage are confirmed.
+- The application schema is shared between client and server. Server-side Zod validation rejects malformed URLs, invalid choice values, missing channel/audience/plan information, and absent policy confirmations.
