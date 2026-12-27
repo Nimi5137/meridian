@@ -96,6 +96,7 @@ const MIGRATIONS = [
   'supabase/migrations/2026112131100_ingestion_dead_letter.sql',
   'supabase/migrations/2026112131200_career_agent_conversations.sql',
   'supabase/migrations/2026112133000_gdpr_export_completeness.sql',
+  'supabase/migrations/20261227120000_affiliate_application_profile_gdpr_export.sql',
   'supabase/migrations/2026112133100_fix_ai_task_finish_column.sql',
   'supabase/migrations/2026112133200_notification_dedup.sql',
   'supabase/migrations/20261210220000_fix_profile_preferences_save.sql',
