@@ -34,9 +34,46 @@ type CareerEntry = {
   verification_level: string;
 };
 
-  const sourceByField = new Map(sources.map((source) => [source.field, source]));
+/**
+ * Generate candidate keyword suggestions from already reviewed profile facts.
+ * This is deliberately user-initiated: it sends a bounded selection of confirmed
+ * career text, without the separate name/contact/location fields or CV files.
+ * Free-text descriptions may themselves contain personal details and are
+ * disclosed as such in the confirmation shown before submission.
+ * Every returned keyword remains pending until the candidate accepts it.
+ */
+export async function generateProfileMatchKeywords(form: FormData): Promise<never> {
+  const { db, user } = await requireUser();
+  if (form.get('ai_processing_consent') !== 'yes') {
+    redirect('/profile?keyword_status=consent_required');
+  }
+
+  const [profileResult, sourceResult, entryResult] = await Promise.all([
+    db.from('profiles')
+      .select('updated_at,headline,summary,skills,desired_roles,additional_qualifications,career_goals')
+      .eq('user_id', user.id)
+      .maybeSingle(),
+    db.from('profile_field_sources')
+      .select('field,review_state,verification_level,recorded_at')
+      .eq('user_id', user.id),
+    db.from('career_entries')
+      .select('id,kind,title,description,updated_at,review_state,verification_level')
+      .eq('user_id', user.id)
+      .order('updated_at', { ascending: false })
+      .limit(50),
+  ]);
+
+  if (profileResult.error || !profileResult.data || sourceResult.error || entryResult.error) {
+    redirect('/profile?keyword_status=source_unavailable');
+  }
+
+  const profile = profileResult.data as Record<string, unknown> & { updated_at: string };
+  const sources = (sourceResult.data ?? []) as ProfileFieldStatus[];
   const careerEntries = (entryResult.data ?? []) as CareerEntry[];
 
+  // The query is ordered newest-first, so the first entry represents the
+  // maximum updated_at across the source set. Revision timestamps below use
+  // exactly the same fields as the SQL match-feed predicate.
   const careerEntriesUpdatedAt = careerEntries[0]?.updated_at ?? epoch;
   const provenanceRecordedAt = sources
     .map((source) => source.recorded_at)
