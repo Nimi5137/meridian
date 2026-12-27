@@ -21,7 +21,7 @@ import { ProviderHttpError, requestJson } from './provider-http';
 const PROVIDER = 'headcountlabs';
 export const HEADCOUNTLABS_API_BASE = 'https://api.headcountlabs.com';
 const PAGE_SIZE = 1000;
-const MAX_PAGES_PER_RUN = 1;
+const MAX_PAGES_PER_RUN = 1; // 1,000 records/day keeps the trial within the 100,000/month free allowance.
 const MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
 const DEFAULT_LOOKBACK_MS = 24 * 60 * 60 * 1000;
 const ODBL_ATTRIBUTION =
@@ -190,6 +190,7 @@ export function createHeadcountLabsAdapter(): SourceAdapter {
     let pages = 0;
     let skipped = 0;
     let snapshotWatermark: string | null = null;
+    let lastEventAt: string | null = null;
     let hasMore = false;
     const listings: RawListing[] = [];
     const removedSourceJobIds: string[] = [];
@@ -248,6 +249,8 @@ export function createHeadcountLabsAdapter(): SourceAdapter {
         if (!event) { skipped += 1; continue; }
         const jobId = clean(event.job_id, 100);
         if (!jobId) { skipped += 1; continue; }
+        const occurredAt = timestamp(event.occurred_at);
+        if (occurredAt && (!lastEventAt || Date.parse(occurredAt) > Date.parse(lastEventAt))) lastEventAt = occurredAt;
         const eventType = clean(event.type, 30);
         if (eventType === 'expired') {
           if (!seenRemoved.has(jobId)) {
@@ -280,7 +283,13 @@ export function createHeadcountLabsAdapter(): SourceAdapter {
         throw new BlockedSourceError(PROVIDER, 'Changes endpoint omitted its continuation cursor');
       }
       if (hasMore && pages >= MAX_PAGES_PER_RUN) {
-        cursor = resumeCursor;
+        // A provider cursor is tied to the current catalogue publication and
+        // may expire before tomorrow's run. Advance the timestamp watermark
+        // to just before the last consumed event instead; the one-second
+        // overlap intentionally replays boundary events idempotently.
+        cursor = null;
+        if (!lastEventAt) throw new BlockedSourceError(PROVIDER, 'Cannot checkpoint a partial page without an event timestamp');
+        since = new Date(Date.parse(lastEventAt) - 1000).toISOString();
         break;
       }
       cursor = hasMore ? resumeCursor : null;
@@ -295,12 +304,12 @@ export function createHeadcountLabsAdapter(): SourceAdapter {
       listings,
       removedSourceJobIds,
       partial: !complete,
-      reason: complete ? null : 'Headcount Labs change feed reached the 1,000-event daily budget; the opaque cursor will resume on the next run.',
+      reason: complete ? null : 'Headcount Labs change feed reached the 1,000-event daily budget; the next run resumes from the last committed event timestamp.'
       pages,
       total: null,
       skipped,
       checkpoint: {
-        cursor: complete ? null : cursor,
+        cursor: null,
         since: complete ? snapshotWatermark : since,
       },
     };
