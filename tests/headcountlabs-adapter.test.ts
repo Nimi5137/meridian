@@ -12,6 +12,7 @@ function jsonResponse(data: unknown, status = 200): Response {
 const env = {
   HEADCOUNTLABS_API_KEY: 'headcount-secret-test',
   HEADCOUNTLABS_ODBL_ACCEPTED: 'true',
+  HEADCOUNTLABS_EMPLOYER_NAME_RIGHTS_APPROVED: 'true',
 };
 
 const sampleJob = {
@@ -49,6 +50,12 @@ describe('Headcount Labs adapter', () => {
       board: 'global',
       company: 'Headcount Labs',
       env: { HEADCOUNTLABS_API_KEY: 'key-only' },
+      transport,
+    })).rejects.toBeInstanceOf(BlockedSourceError);
+    await expect(adapter.fetch({
+      board: 'global',
+      company: 'Headcount Labs',
+      env: { HEADCOUNTLABS_API_KEY: 'key-only', HEADCOUNTLABS_ODBL_ACCEPTED: 'true' },
       transport,
     })).rejects.toBeInstanceOf(BlockedSourceError);
     expect(transport).not.toHaveBeenCalled();
