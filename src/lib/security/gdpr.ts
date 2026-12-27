@@ -27,6 +27,15 @@ export interface GdprExport {
   notifications: unknown[];
   aiUsage: unknown[];
   aiTasks: unknown[];
+  affiliates: unknown[];
+  affiliate_attributions: unknown[];
+  affiliate_commissions: unknown[];
+  affiliate_invoice_events: unknown[];
+  affiliate_clicks: unknown[];
+  affiliate_terms_versions: unknown[];
+  affiliate_payouts: unknown[];
+  affiliate_payout_items: unknown[];
+  affiliate_commission_adjustments: unknown[];
   master_cv_versions: unknown[];
 }
 
