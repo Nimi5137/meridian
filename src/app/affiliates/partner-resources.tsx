@@ -1,6 +1,6 @@
 'use client';
 
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import Link from 'next/link';
 import styles from './partner-resources.module.css';
 
@@ -9,8 +9,10 @@ type Resource={title:string;description:string;copy:(link:string)=>string;button
 export function PartnerResources({referralCode}:{referralCode:string}){
   const [copied,setCopied]=useState('');
   const [error,setError]=useState('');
+  const [origin,setOrigin]=useState('');
+  useEffect(()=>setOrigin(window.location.origin),[]);
   function referralUrl(){
-    return `${window.location.origin}/r/${encodeURIComponent(referralCode)}`;
+    return origin?`${origin}/r/${encodeURIComponent(referralCode)}`:`/r/${encodeURIComponent(referralCode)}`;
   }
   async function copy(key:string,text:string){
     setError('');
