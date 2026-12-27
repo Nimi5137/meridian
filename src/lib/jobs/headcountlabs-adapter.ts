@@ -197,7 +197,7 @@ export function createHeadcountLabsAdapter(): SourceAdapter {
     const initialSince = timestamp(ctx.checkpoint?.since)
       ?? new Date(Date.now() - DEFAULT_LOOKBACK_MS).toISOString();
     let cursor = ctx.checkpoint?.cursor ?? null;
-    let since = initialSince;
+    const since = initialSince;
     let pages = 0;
     let skipped = 0;
     let snapshotWatermark: string | null = null;
