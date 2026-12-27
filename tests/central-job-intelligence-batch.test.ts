@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveCentralJobIntelligenceBatchLimit, selectPendingCentralJobs } from '../src/lib/jobs/central-job-intelligence-batch';
+import { filterReusableCentralJobEvaluations, resolveCentralJobIntelligenceBatchLimit, selectPendingCentralJobs } from '../src/lib/jobs/central-job-intelligence-batch';
 
 describe('central job intelligence worker batch sizing', () => {
   it('uses the full deterministic batch when no extraction provider is configured', () => {
@@ -51,5 +51,65 @@ describe('central job intelligence page selection', () => {
 
   it('returns only the requested number of jobs', () => {
     expect(selectPendingCentralJobs(jobs, new Map(), new Map(), 2)).toHaveLength(2);
+  });
+});
+
+describe('central job evaluation refresh selection', () => {
+  const refreshJobs = [
+    { id: 'coresignal-1', source: 'coresignal', description: 'A sufficiently detailed job description for evaluation.' },
+    { id: 'nav-1', source: 'nav', description: 'A sufficiently detailed job description for evaluation.' },
+    { id: 'coresignal-2', source: 'coresignal', description: 'Another sufficiently detailed job description for evaluation.' },
+  ];
+  const isAiPermitted = (source: string) => source !== 'nav';
+
+  it('requeues deterministic fallbacks when an approved extraction provider is configured', () => {
+    const completed = new Map<string, unknown>([
+      ['coresignal-1', { extraction_method: 'deterministic' }],
+      ['nav-1', { extraction_method: 'deterministic' }],
+      ['coresignal-2', { extraction_method: 'ai' }],
+    ]);
+
+    const reusable = filterReusableCentralJobEvaluations(refreshJobs, completed, true, isAiPermitted);
+    const pending = selectPendingCentralJobs(refreshJobs, reusable, new Map(), 10);
+
+    expect(pending.map((job) => job.id)).toEqual(['coresignal-1']);
+    expect(reusable.has('nav-1')).toBe(true);
+    expect(reusable.has('coresignal-2')).toBe(true);
+  });
+
+  it('keeps deterministic results reusable when no extraction provider is configured', () => {
+    const completed = new Map<string, unknown>([
+      ['coresignal-1', { extraction_method: 'deterministic' }],
+    ]);
+
+    const reusable = filterReusableCentralJobEvaluations(refreshJobs, completed, false, isAiPermitted);
+
+    expect(reusable.has('coresignal-1')).toBe(true);
+    expect(selectPendingCentralJobs(refreshJobs, reusable, new Map(), 10).map((job) => job.id))
+      .not.toContain('coresignal-1');
+  });
+
+  it('does not repeatedly requeue deterministic results from sources that prohibit AI processing', () => {
+    const completed = new Map<string, unknown>([
+      ['nav-1', { extraction_method: 'deterministic' }],
+    ]);
+
+    const reusable = filterReusableCentralJobEvaluations(refreshJobs, completed, true, isAiPermitted);
+
+    expect(reusable.has('nav-1')).toBe(true);
+    expect(selectPendingCentralJobs(refreshJobs, reusable, new Map(), 10).map((job) => job.id))
+      .not.toContain('nav-1');
+  });
+
+  it('only treats AI-backed evaluations as complete for AI-eligible sources', () => {
+    const completed = new Map<string, unknown>([
+      ['coresignal-1', { extraction_method: 'deterministic' }],
+      ['coresignal-2', { extraction_method: 'ai' }],
+    ]);
+
+    const reusable = filterReusableCentralJobEvaluations(refreshJobs, completed, true, isAiPermitted);
+
+    expect(reusable.has('coresignal-1')).toBe(false);
+    expect(reusable.has('coresignal-2')).toBe(true);
   });
 });

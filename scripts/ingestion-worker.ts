@@ -28,7 +28,8 @@ import { getAdapter, resolveAdapterFetch } from '../src/lib/jobs/sources';
 import { aiForTask, type Adapter, type Task } from '../src/lib/ai/service';
 import { ensureCentralJobIntelligence, readCentralJobIntelligence } from '../src/lib/jobs/central-job-intelligence';
 import { resolveProactiveMatchingFlags, runProactiveMatching } from '../src/lib/jobs/proactive-matching';
-import { resolveCentralJobIntelligenceBatchLimit, selectPendingCentralJobs } from '../src/lib/jobs/central-job-intelligence-batch';
+import { filterReusableCentralJobEvaluations, resolveCentralJobIntelligenceBatchLimit, selectPendingCentralJobs } from '../src/lib/jobs/central-job-intelligence-batch';
+import { isAiEnrichmentAllowed } from '../src/lib/jobs/ai-policy';
 import {processNotificationEmailOutbox} from '../src/lib/notifications/email-outbox';
 import {syncApplicationEmailThreads} from '../src/lib/integrations/application-email-sync';
 
@@ -118,6 +119,16 @@ export async function evaluateRecentlyDiscoveredJobs(
       String(job.description ?? ''),
     ]));
     const completed = await readCentralJobIntelligence(db, jobIds, descriptions);
+    // When Groq (or another approved extraction provider) is configured, a
+    // cached deterministic fallback is not complete for AI-eligible sources.
+    // Requeue those jobs so ensureCentralJobIntelligence can upgrade them;
+    // retain deterministic results for sources that prohibit AI processing.
+    const reusableCompleted = filterReusableCentralJobEvaluations(
+      jobs,
+      completed,
+      extractionProviderConfigured,
+      isAiEnrichmentAllowed,
+    );
 
     // Keep retries ordered by their oldest attempt, but always process never-
     // attempted jobs first within each stable page.
@@ -135,7 +146,7 @@ export async function evaluateRecentlyDiscoveredJobs(
       }
     }
 
-    const pagePending = selectPendingCentralJobs(jobs, completed, latestAttempt, batchLimit - pendingJobs.length);
+    const pagePending = selectPendingCentralJobs(jobs, reusableCompleted, latestAttempt, batchLimit - pendingJobs.length);
     pendingJobs.push(...pagePending);
 
     if (pendingJobs.length >= batchLimit || jobs.length < pageSize) break;

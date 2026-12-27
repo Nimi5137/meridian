@@ -19,6 +19,7 @@ export type CentralJobCandidate = {
   id: string;
   description?: unknown;
   discovered_at?: unknown;
+  source?: unknown;
 };
 
 /** Select pending jobs from one stable page in a predictable oldest-first order. */
@@ -43,4 +44,34 @@ export function selectPendingCentralJobs<T extends CentralJobCandidate>(
       return safeA - safeB || String(a.id).localeCompare(String(b.id));
     })
     .slice(0, Math.max(0, limit));
+}
+
+/**
+ * Deterministic fallback results are useful for conservative matching while an
+ * AI provider is unavailable, but they must not permanently block a later
+ * provider-backed evaluation. Preserve deterministic results for sources
+ * whose terms prohibit AI processing (for example NAV).
+ */
+export function filterReusableCentralJobEvaluations<T extends CentralJobCandidate>(
+  jobs: readonly T[],
+  completed: ReadonlyMap<string, unknown>,
+  extractionProviderConfigured: boolean,
+  isAiPermitted: (sourceId: string) => boolean,
+): Map<string, unknown> {
+  if (!extractionProviderConfigured) return new Map(completed);
+
+  const aiEligibleIds = new Set(
+    jobs
+      .filter((job) => isAiPermitted(String(job.source ?? '')))
+      .map((job) => String(job.id)),
+  );
+
+  return new Map([...completed].filter(([jobId, value]) => {
+    if (!aiEligibleIds.has(jobId)) return true;
+    return Boolean(
+      value
+      && typeof value === 'object'
+      && (value as { extraction_method?: unknown }).extraction_method === 'ai',
+    );
+  }));
 }
