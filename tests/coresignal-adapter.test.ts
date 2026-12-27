@@ -117,7 +117,8 @@ describe('Coresignal Multi-source Jobs adapter', () => {
     expect(searchInit?.method).toBe('POST');
     expect(new Headers(searchInit?.headers).get('apikey')).toBe('coresignal-test-secret');
     const searchBody = JSON.parse(String(searchInit?.body));
-    expect(searchBody).toMatchObject({ from: 0, size: 10, sort: [{ updated_at: { order: 'desc' } }, { id: { order: 'asc' } }] });
+    expect(searchBody).toMatchObject({ from: 0, size: 10 });
+    expect(searchBody.sort).toBeUndefined();
     expect(searchBody.query.range.updated_at.gte).toBe('now-7d');
 
     const [collectUrl, collectInit] = transport.mock.calls[1];
