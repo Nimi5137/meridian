@@ -54,6 +54,7 @@ declare
   job_skill text;
   requirement jsonb;
   target_tokens text[];
+  job_skill_values text[] := array[]::text[];
   seen_skills text[] := array[]::text[];
   total_skills integer := 0;
   matched_skills integer := 0;
@@ -71,26 +72,17 @@ begin
     return null;
   end if;
 
+  -- Mirror scoreOpportunityKeywords(): skills first, then skill requirements,
+  -- de-duplicate by normalized phrase, and cap at the first 20 job signals.
   if jsonb_typeof(p_job_skills) = 'array' then
     for job_skill in
       select value
       from jsonb_array_elements_text(p_job_skills) as item(value)
     loop
       job_skill := pg_catalog.btrim(job_skill);
-      if job_skill <> ''
-        and not (pg_catalog.lower(job_skill) = any(seen_skills))
-      then
+      if job_skill <> '' and not (pg_catalog.lower(job_skill) = any(seen_skills)) then
         seen_skills := array_append(seen_skills, pg_catalog.lower(job_skill));
-        target_tokens := public.opportunity_keyword_tokens(job_skill);
-        if cardinality(target_tokens) > 0 then
-          total_skills := total_skills + 1;
-          select count(*)::integer into matching_tokens
-          from unnest(target_tokens) as target(token)
-          where target.token = any(candidate_skills);
-          if matching_tokens::numeric / cardinality(target_tokens) >= 0.6 then
-            matched_skills := matched_skills + 1;
-          end if;
-        end if;
+        job_skill_values := array_append(job_skill_values, job_skill);
       end if;
     end loop;
   end if;
@@ -102,24 +94,27 @@ begin
     loop
       if pg_catalog.lower(coalesce(requirement->>'category', '')) = 'skill' then
         job_skill := pg_catalog.btrim(coalesce(requirement->>'text', ''));
-        if job_skill <> ''
-          and not (pg_catalog.lower(job_skill) = any(seen_skills))
-        then
+        if job_skill <> '' and not (pg_catalog.lower(job_skill) = any(seen_skills)) then
           seen_skills := array_append(seen_skills, pg_catalog.lower(job_skill));
-          target_tokens := public.opportunity_keyword_tokens(job_skill);
-          if cardinality(target_tokens) > 0 then
-            total_skills := total_skills + 1;
-            select count(*)::integer into matching_tokens
-            from unnest(target_tokens) as target(token)
-            where target.token = any(candidate_skills);
-            if matching_tokens::numeric / cardinality(target_tokens) >= 0.6 then
-              matched_skills := matched_skills + 1;
-            end if;
-          end if;
+          job_skill_values := array_append(job_skill_values, job_skill);
         end if;
       end if;
     end loop;
   end if;
+
+  foreach job_skill in array job_skill_values[1:20]
+  loop
+    target_tokens := public.opportunity_keyword_tokens(job_skill);
+    if cardinality(target_tokens) > 0 then
+      total_skills := total_skills + 1;
+      select count(*)::integer into matching_tokens
+      from unnest(target_tokens) as target(token)
+      where target.token = any(candidate_skills);
+      if matching_tokens::numeric / cardinality(target_tokens) >= 0.6 then
+        matched_skills := matched_skills + 1;
+      end if;
+    end if;
+  end loop;
 
   if total_skills = 0 then
     return null;
@@ -133,13 +128,12 @@ begin
     from unnest(job_role_tokens) as role_token(token)
     where role_token.token = any(candidate_roles);
     role_coverage := matched_role_tokens::numeric / cardinality(job_role_tokens);
-    return pg_catalog.round((100 * (skill_coverage * 0.85 + role_coverage * 0.15)))::integer;
+    return pg_catalog.round(100 * (skill_coverage * 0.85 + role_coverage * 0.15))::integer;
   end if;
 
   return pg_catalog.round(100 * skill_coverage)::integer;
 end;
 $$;
-
 revoke all on function public.opportunity_keyword_score(jsonb, jsonb, text, text[], text[]) from public, anon;
 grant execute on function public.opportunity_keyword_score(jsonb, jsonb, text, text[], text[]) to authenticated, service_role;
 
