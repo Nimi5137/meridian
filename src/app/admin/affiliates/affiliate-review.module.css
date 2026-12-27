@@ -44,3 +44,5 @@
 .empty p{margin:7px 0 0;color:#8b988d;font-size:10px}
 @media(max-width:850px){.details{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.container{padding:16px}.heading{flex-direction:column}.card{padding:14px}.cardHead{flex-direction:column}.details{grid-template-columns:1fr 1fr}.actions{align-items:flex-start;flex-direction:column}.actions>div{width:100%}.actions button{flex:1}}
+
+.chip{display:inline-flex;align-items:center}
