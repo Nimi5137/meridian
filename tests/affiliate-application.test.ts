@@ -1,5 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {affiliateApplicationSchema} from '../src/lib/affiliates/application';
+import {countryOptions,isIsoCountryCode,isoCountryCodes} from '../src/lib/countries';
 
 const validApplication={
   partnerType:'creator',
@@ -58,5 +59,26 @@ describe('affiliate partner application profile',()=>{
       expect('bankAccount' in result.data).toBe(false);
       expect('cardNumber' in result.data).toBe(false);
     }
+  });
+});
+
+
+describe('affiliate residence country selector',()=>{
+  it('offers the complete ISO 3166-1 alpha-2 list as alphabetized country names',()=>{
+    expect(isoCountryCodes).toHaveLength(249);
+    expect(countryOptions.find(country=>country.value==='HU')?.label).toBe('Hungary');
+    expect(countryOptions.find(country=>country.value==='GB')?.label).toBe('United Kingdom');
+    expect(countryOptions.find(country=>country.value==='US')?.label).toBe('United States');
+    expect(countryOptions.map(country=>country.label)).toEqual(
+      [...countryOptions.map(country=>country.label)].sort((a,b)=>a.localeCompare(b,'en')),
+    );
+  });
+
+  it('accepts only uppercase ISO country codes for registration',()=>{
+    expect(isIsoCountryCode('HU')).toBe(true);
+    expect(isIsoCountryCode('US')).toBe(true);
+    expect(isIsoCountryCode('ZZ')).toBe(false);
+    expect(isIsoCountryCode('hu')).toBe(false);
+    expect(isIsoCountryCode('+36')).toBe(false);
   });
 });
