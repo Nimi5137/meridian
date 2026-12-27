@@ -7,6 +7,7 @@ import {newReferralCode} from '@/lib/affiliates/attribution';
 import {affiliateApplicationSchema} from '@/lib/affiliates/application';
 import {isIsoCountryCode} from '@/lib/countries';
 import {buildSocialProfileUrl} from '@/lib/affiliates/social-profiles';
+import type {SocialPlatform} from '@/lib/affiliates/application';
 
 const input=z.object({
   displayName:z.string().trim().min(2).max(100),
@@ -36,7 +37,7 @@ export async function POST(request:Request){
     }
 
     const profile=parsed.data.applicationProfile;
-    const canonicalPrimaryUrl=buildSocialProfileUrl(profile.primaryChannelPlatform,profile.primaryChannelHandle);
+    const canonicalPrimaryUrl=buildSocialProfileUrl(profile.primaryChannelPlatform as SocialPlatform,profile.primaryChannelHandle);
     if(!canonicalPrimaryUrl){
       return NextResponse.json({error:'Your primary profile could not be resolved. Check the selected platform and handle.'},{status:400});
     }
