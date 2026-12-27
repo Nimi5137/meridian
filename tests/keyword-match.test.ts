@@ -57,3 +57,13 @@ describe('deterministic opportunity keyword relevance', () => {
     )?.matchedSkills).toEqual([]);
   });
 });
+describe('international keyword normalization', () => {
+  it('matches diacritic and ASCII spellings without inventing synonyms', () => {
+    const result = scoreOpportunityKeywords(
+      { skills: 'Árvíztűrő tükörfúrógép' },
+      { skills: ['Arvizturo tukorfurogep'] },
+    );
+    expect(result?.score).toBe(100);
+    expect(result?.matchedSkills).toEqual(['Arvizturo tukorfurogep']);
+  });
+});

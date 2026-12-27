@@ -88,7 +88,7 @@ function feedHref(opts: {
     const value = opts[key]?.trim();
     if (value) params.set(key, value);
   }
-  if (opts.sort && opts.sort !== 'fit') params.set('sort', opts.sort);
+  if (opts.sort && opts.sort !== 'match') params.set('sort', opts.sort);
   if (opts.category && opts.category !== 'all') params.set('category', opts.category);
   if (opts.page && opts.page > 1) params.set('page', String(opts.page));
   const query = params.toString();
@@ -109,7 +109,7 @@ function StatusBadge({ status }: { status: EligibilityStatus | null }) {
   if (!status) {
     return (
       <span className="eligibility-badge unknown">
-        <CircleDot size={13} /> Awaiting match
+        <CircleDot size={13} /> Eligibility not assessed
       </span>
     );
   }
@@ -209,6 +209,13 @@ function FeedScoreBadge({ card }: { card: FeedCard }) {
       </span>
     );
   }
+  if (card.keywordRelevance) {
+    return (
+      <span className="feed-score-chip" aria-label={`Keyword relevance score ${card.keywordRelevance.score} out of 100; not an eligibility decision`}>
+        <strong>{card.keywordRelevance.score}</strong><span>/100 keyword match</span>
+      </span>
+    );
+  }
   if (!card.centralIntelligence) {
     return <span className="feed-score-chip pending">Job evaluation pending</span>;
   }
@@ -244,9 +251,8 @@ function FeedCardView({ card }: { card: FeedCard }) {
       {card.keywordRelevance && (
         <div className="keyword-relevance" aria-label="Keyword relevance, not qualification assessment">
           <div className="keyword-relevance-head">
-            <strong>{card.keywordRelevance.score}%</strong>
-            <span>Keyword relevance</span>
-            <small>{card.keywordRelevance.matchedSkills.length}/{card.keywordRelevance.totalJobSkills} skill keywords</small>
+            <span>Matched skill signals</span>
+            <small>{card.keywordRelevance.matchedSkills.length}/{card.keywordRelevance.totalJobSkills} keywords</small>
           </div>
           {card.keywordRelevance.matchedSkills.length > 0 && (
             <div className="keyword-relevance-tags">
@@ -358,7 +364,7 @@ export default async function Opportunities({
     : [];
   const p = await searchParams;
   const q = (p.q ?? '').trim().slice(0, 100);
-  const sort = p.sort === 'date' ? 'date' : 'fit';
+  const sort = p.sort === 'date' ? 'date' : p.sort === 'fit' ? 'fit' : 'match';
   const validCategories: FeedCategory[] = ['all', 'best', 'needs_review', 'not_qualified', 'recent', 'saved', 'applied'];
   const requestedCategory = (p.category ?? 'all') as FeedCategory;
   const category = validCategories.includes(requestedCategory) ? requestedCategory : 'all';
@@ -564,8 +570,8 @@ export default async function Opportunities({
         <div className="eyebrow"><span className="eyebrow-dot" /> THE OPPORTUNITIES AHEAD</div>
         <h1>Your personalized <span>feed.</span></h1>
         <p>
-          Meridian shares one job-level analysis across candidates. It also shows a low-cost keyword
-          relevance signal from your confirmed profile, separate from evidence-based eligibility.
+          Meridian extracts shared job keywords once, then compares them with skills and role signals
+          confirmed in your profile. This makes the whole feed rankable before a full eligibility review.
         </p>
       </div>
 
@@ -626,7 +632,8 @@ export default async function Opportunities({
           <option value="100">Up to 100</option>
         </select>
         <select name="sort" defaultValue={sort} aria-label="Sort">
-          <option value="fit">Highest personal fit</option>
+          <option value="match">Best keyword match</option>
+          <option value="fit">Highest verified personal fit</option>
           <option value="date">Most recently discovered</option>
         </select>
         <button className="button button-dark" type="submit"><Filter size={15} /> Apply filters</button>
@@ -655,7 +662,7 @@ export default async function Opportunities({
           <span className="overline">{FEED_CATEGORY_META[category].overline}</span>
           <h2>{totalCount.toLocaleString()} opportunities</h2>
         </div>
-        <span className="results-note">Search and filters run against the full active inventory. Only current, server-generated assessments are shown as personal fit scores; other listings remain unassessed.</span>
+        <span className="results-note">Best keyword match ranks the full active inventory using AI-extracted job skills and candidate-confirmed profile keywords. This relevance score is not proof of eligibility; verified personal fit remains a separate assessment.</span>
       </div>
 
       {pageCards.length ? (
