@@ -5,10 +5,11 @@ import {adminClient} from '@/lib/supabase/admin';
 import {activeProgramme} from '@/lib/affiliates/config';
 import {newReferralCode} from '@/lib/affiliates/attribution';
 import {affiliateApplicationSchema} from '@/lib/affiliates/application';
+import {isIsoCountryCode} from '@/lib/countries';
 
 const input=z.object({
   displayName:z.string().trim().min(2).max(100),
-  countryCode:z.string().regex(/^[A-Z]{2}$/),
+  countryCode:z.string().refine(isIsoCountryCode,{message:'Choose a valid country.'}),
   acceptTerms:z.literal(true),
   applicationProfile:affiliateApplicationSchema,
 });
