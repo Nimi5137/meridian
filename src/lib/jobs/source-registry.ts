@@ -198,23 +198,21 @@ export function globalProviderRegistrations(
     },
   ];
 
-  // Register five small, deterministic pages even when disabled so the
-  // operator can see the planned source in the registry. They remain dormant
-  // until credentials AND the two explicit written-permission flags exist.
-  // Max 50 collected records per scheduled pass; at most 5 search calls + 50 collect calls.
-  for (let page = 0; page <= 4; page += 1) {
-    registrations.push({
-      id: `coresignal:page${page}`,
-      kind: 'aggregator_api',
-      adapterId: 'coresignal',
-      board: `p${page}`,
-      company: 'Coresignal',
-      accessMethod: 'Coresignal Multi-source Jobs API (written permission for online display required; max 10 collected records per page)',
-      requiresAuthorization: true,
-      schedule: { intervalMinutes: 1440, enabled: coresignalReady },
-      rateLimits: { requestsPerMinute: 1 },
-    });
-  }
+  // Register one daily bounded incremental page. It stays dormant until
+  // credentials AND written online-display permission are explicitly approved.
+  // At most one search + 50 collect requests per scheduled pass; any next-page
+  // cursor requires a future durable cursor migration and separate rollout.
+  registrations.push({
+    id: 'coresignal:daily',
+    kind: 'aggregator_api',
+    adapterId: 'coresignal',
+    board: 'all',
+    company: 'Coresignal',
+    accessMethod: 'Coresignal Multi-source Jobs API (written online-display permission required; max 50 collected records per daily pass)',
+    requiresAuthorization: true,
+    schedule: { intervalMinutes: 1440, enabled: coresignalReady },
+    rateLimits: { requestsPerMinute: 1 },
+  });
 
   const countryCodes = ['us', 'gb', 'de', 'fr', 'ca', 'au', 'hu', 'nl', 'pl', 'in'] as const;
 
