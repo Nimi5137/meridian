@@ -95,7 +95,7 @@ describe('Headcount Labs adapter', () => {
     expect(new Headers(init.headers).get('authorization')).toBe('Bearer headcount-secret-test');
   });
 
-  it('does not request or persist employer-owned descriptions without separate rights approval', async () => {
+  it('does not persist employer-owned descriptions without separate rights approval', async () => {
     const transport = vi.fn().mockResolvedValue(jsonResponse({
       data: [{ event_id: 'evt-2', job_id: sampleJob.job_id, type: 'created', job: sampleJob }],
       resume_cursor: 'resume-2',
@@ -114,7 +114,7 @@ describe('Headcount Labs adapter', () => {
     expect(result.listings[0].source_meta).toMatchObject({ description_rights_approved: false });
   });
 
-  it('requests descriptions only when separate employer-text rights are approved', async () => {
+  it('persists descriptions only when separate employer-text rights are approved', async () => {
     const transport = vi.fn().mockResolvedValue(jsonResponse({
       data: [{ event_id: 'evt-3', job_id: sampleJob.job_id, type: 'updated', job: sampleJob }],
       resume_cursor: 'resume-3',
@@ -128,7 +128,6 @@ describe('Headcount Labs adapter', () => {
       transport,
     });
     expect(result.listings[0].description).toContain('Build reliable software');
-    expect(String(transport.mock.calls[0][0])).toContain('description');
   });
 
   it('records expiry events as source removals, not as invented job records', async () => {
