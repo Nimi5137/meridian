@@ -52,7 +52,7 @@ export function AffiliateReview({affiliates}:{affiliates:Affiliate[]}){
     }finally{setBusy(null);}
   }
 
-  return <section className="panel form-section affiliate-review">
+  return <section className={`panel form-section ${styles.container}`}>
     <div className="overline">PARTNER APPLICATIONS</div>
     <div className={styles.heading}><div><h3>Review partner fit</h3><p>Open each application to review the audience, public channels, examples and promotion plan before approving a referral link.</p></div><strong>{counts.pending} pending</strong></div>
     <div className={styles.filters} role="group" aria-label="Filter affiliate applications">
@@ -102,13 +102,13 @@ export function AffiliateReview({affiliates}:{affiliates:Affiliate[]}){
             <div><span className={styles.label}>Website</span>{websiteUrl?<a href={websiteUrl} target="_blank" rel="noopener noreferrer">{websiteUrl} ↗</a>:'Not supplied'}</div>
           </div>
           <div className={styles.section}><span className={styles.label}>Other public channels</span><LinkList values={additionalLinks}/></div>
-          <div className={styles.section}><span className={styles.label}>Promotion formats</span><div className={styles.chips}>{methodLabels.length?methodLabels.map(label=><span key={label}>{label}</span>):<small>No formats supplied</small>}</div></div>
+          <div className={styles.section}><span className={styles.label}>Promotion formats</span><div className={styles.chips}>{methodLabels.length?methodLabels.map(label=><span className={styles.chip} key={label}>{label}</span>):<small>No formats supplied</small>}</div></div>
           <div className={styles.section}><span className={styles.label}>Promotion plan</span><p>{profile.promotionPlan||'No promotion plan submitted.'}</p></div>
           <div className={styles.section}><span className={styles.label}>Work examples</span><LinkList values={exampleLinks}/></div>
           <div className={styles.commitments}>
-            <span className={profile.disclosureConfirmed?'confirmed':'unconfirmed'}>{profile.disclosureConfirmed?'✓':'!'} Affiliate disclosure</span>
-            <span className={profile.truthfulClaimsConfirmed?'confirmed':'unconfirmed'}>{profile.truthfulClaimsConfirmed?'✓':'!'} Truthful claims</span>
-            <span className={profile.policyConfirmed?'confirmed':'unconfirmed'}>{profile.policyConfirmed?'✓':'!'} Promotion policies</span>
+            <span className={profile.disclosureConfirmed?styles.confirmed:styles.unconfirmed}>{profile.disclosureConfirmed?'✓':'!'} Affiliate disclosure</span>
+            <span className={profile.truthfulClaimsConfirmed?styles.confirmed:styles.unconfirmed}>{profile.truthfulClaimsConfirmed?'✓':'!'} Truthful claims</span>
+            <span className={profile.policyConfirmed?styles.confirmed:styles.unconfirmed}>{profile.policyConfirmed?'✓':'!'} Promotion policies</span>
           </div>
           <div className={styles.actions}>
             <span>Referral link stays inactive until approved.</span>
