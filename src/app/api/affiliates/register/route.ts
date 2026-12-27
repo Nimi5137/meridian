@@ -40,7 +40,10 @@ export async function POST(request:Request){
     if(!canonicalPrimaryUrl){
       return NextResponse.json({error:'Your primary profile could not be resolved. Check the selected platform and handle.'},{status:400});
     }
-    const contactEmail=(user.email||profile.contactEmail).trim().toLowerCase();
+    const contactEmail=user.email?.trim().toLowerCase();
+    if(!contactEmail){
+      return NextResponse.json({error:'A contact email is required on your Meridian account before you can apply.'},{status:400});
+    }
     const applicationProfile={...profile,contactEmail,primaryChannelUrl:canonicalPrimaryUrl};
 
     const db=adminClient();
