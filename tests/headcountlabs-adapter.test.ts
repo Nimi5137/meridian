@@ -93,7 +93,6 @@ describe('Headcount Labs adapter', () => {
     const [url, init] = transport.mock.calls[0];
     expect(String(url)).toContain('/v1/jobs/changes?limit=1000&since=');
     expect(new Headers(init.headers).get('authorization')).toBe('Bearer headcount-secret-test');
-    expect(String(init.headers.authorization)).not.toContain('secret');
   });
 
   it('does not request or persist employer-owned descriptions without separate rights approval', async () => {
