@@ -155,3 +155,42 @@ Remotive's public API terms restrict redistribution to third-party job sites, so
 6. Only then keep the provider enabled in scheduled ingestion.
 
 The scheduled GitHub Actions workflow remains gated by the existing `INGESTION_WORKER_ENABLED=true` repository variable. This change does not turn on the scheduled worker for production.
+
+
+## Headcount Labs adapter (bounded, dormant by default)
+
+The Headcount Labs adapter is registered as one global source board and uses
+`GET /v1/jobs/changes`, not a repeated full-catalogue download. It consumes at
+most 1,000 change events per worker pass and stores the provider's opaque
+`resume_cursor` plus `snapshot_watermark` in service-role-only columns on
+`job_boards`. The worker advances that checkpoint only after the associated
+job upserts, source removals and task lease completion succeed. If a provider
+publication invalidates an old cursor, the adapter safely replays from the
+last committed watermark; deduplication and idempotent upserts make replay safe.
+
+Headcount is registered but remains disabled unless both
+`HEADCOUNTLABS_API_KEY` and `HEADCOUNTLABS_ODBL_ACCEPTED=true` are present.
+The API provides 100,000 records free per organisation per UTC month; each
+returned job/change record counts, including records fetched again. The adapter
+does not enable paid overage and is capped at 1,000 events per daily pass.
+
+Headcount's database is ODbL 1.0. Commercial use is permitted, but public use
+requires the published attribution line and a database derived from Headcount
+data must be made available under ODbL. This is a material product/licensing
+decision for Meridian and must be accepted before enabling the provider.
+Headcount does not license job descriptions, employer names or logos; job
+descriptions are not requested or stored unless
+`HEADCOUNTLABS_DESCRIPTION_RIGHTS_APPROVED=true` has been separately reviewed.
+Per-posting application links and attribution metadata are retained in
+`jobs.source_meta`; Meridian must surface the required credits before public
+display.
+
+The provider can run alongside Coresignal, TheirStack, Adzuna and other
+approved sources. Coresignal no longer disables the rest of the provider
+registry. The common backend deduplicator retains source provenance when
+different providers represent the same opening.
+
+Initial ingestion is incremental from the last 24 hours; this adapter does not
+perform a historical catalogue backfill. Historical import, a larger daily
+budget and public attribution presentation are separate, explicitly gated
+rollout steps.
