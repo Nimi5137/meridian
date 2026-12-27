@@ -69,8 +69,13 @@ export default async function Profile({
         .order('created_at', { ascending: true })
         .limit(40)
     : { data: [], error: null };
+  const keywordEligibleFields = new Set([
+    'headline', 'summary', 'skills', 'desired_roles',
+    'additional_qualifications', 'career_goals',
+  ]);
   const confirmedFields = (sources.data ?? []).some((source) =>
-    source.review_state === 'accepted'
+    keywordEligibleFields.has(source.field)
+    && source.review_state === 'accepted'
     && (source.verification_level === 'user_confirmed' || source.verification_level === 'independently_verified'),
   );
   const confirmedEntries = (entries.data ?? []).some((entry) =>
