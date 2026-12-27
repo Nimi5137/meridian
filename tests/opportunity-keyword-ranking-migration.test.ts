@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 describe('opportunity keyword relevance ranking migration', () => {
   const sql = readFileSync(
-    join(process.cwd(), 'supabase/migrations/20261227190000_opportunity_keyword_relevance_ordering.sql'),
+    join(process.cwd(), 'supabase/migrations/20261227191939_opportunity_keyword_relevance_ordering.sql'),
     'utf8',
   );
 
