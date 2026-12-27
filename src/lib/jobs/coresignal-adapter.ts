@@ -15,13 +15,13 @@
  * descriptions to AI providers has a separate CORESIGNAL_AI_PROCESSING_APPROVED
  * gate in src/lib/jobs/ai-policy.ts.
  *
- * Each enabled board handles one bounded page of at most 10 records. The
- * registry creates five daily page boards (p0-p4): at most 50 collected job
- * records per day, plus one search request per page. Search and collect calls
- * are sequential and use maxAttempts=1 so an ambiguous provider outcome is
- * never blindly retried and accidentally charged twice.
+ * The single enabled board handles one bounded page of at most 50 IDs for the
+ * last 24 hours. Search uses the documented items_per_page parameter and
+ * provider cursor pagination (x-next-page-after) is intentionally not advanced
+ * yet; this is a bounded pilot, not a complete catalogue sync.
  *
- * The board pages cover jobs updated in the last seven days, newest first.
+ * Search and collect calls are sequential and use maxAttempts=1 so an ambiguous
+ * provider outcome is never blindly retried and accidentally charged twice.
  * The provider's own status / expiry fields and original HTTPS URLs are
  * validated again after collection. The adapter never invents a job URL.
  */
