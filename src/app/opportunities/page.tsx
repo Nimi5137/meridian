@@ -209,6 +209,13 @@ function FeedScoreBadge({ card }: { card: FeedCard }) {
       </span>
     );
   }
+  if (card.keywordRelevance) {
+    return (
+      <span className="feed-score-chip" aria-label={`Keyword relevance score ${card.keywordRelevance.score} out of 100; not an eligibility decision`}>
+        <strong>{card.keywordRelevance.score}</strong><span>/100 keyword match</span>
+      </span>
+    );
+  }
   if (!card.centralIntelligence) {
     return <span className="feed-score-chip pending">Job evaluation pending</span>;
   }
@@ -244,9 +251,8 @@ function FeedCardView({ card }: { card: FeedCard }) {
       {card.keywordRelevance && (
         <div className="keyword-relevance" aria-label="Keyword relevance, not qualification assessment">
           <div className="keyword-relevance-head">
-            <strong>{card.keywordRelevance.score}%</strong>
-            <span>Keyword relevance</span>
-            <small>{card.keywordRelevance.matchedSkills.length}/{card.keywordRelevance.totalJobSkills} skill keywords</small>
+            <span>Matched skill signals</span>
+            <small>{card.keywordRelevance.matchedSkills.length}/{card.keywordRelevance.totalJobSkills} keywords</small>
           </div>
           {card.keywordRelevance.matchedSkills.length > 0 && (
             <div className="keyword-relevance-tags">
