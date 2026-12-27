@@ -16,6 +16,11 @@
  *
  * NAV listings remain fully available for permitted non-AI ingestion
  * operations (fetch → normalize → dedupe → lifecycle → persistence).
+ *
+ * Coresignal has a separate, explicit online-display gate in source-registry.
+ * That permission does not automatically grant the right to transmit job
+ * descriptions to a generative-AI provider. Coresignal enrichment therefore
+ * also requires CORESIGNAL_AI_PROCESSING_APPROVED=true.
  */
 
 import { BlockedSourceError } from './sources';
@@ -29,8 +34,15 @@ import { BlockedSourceError } from './sources';
 export const AI_ENRICHMENT_BLOCKED_SOURCES: ReadonlySet<string> = new Set(['nav']);
 
 /** Whether listings from `sourceId` may be sent to AI enrichment. */
-export function isAiEnrichmentAllowed(sourceId: string): boolean {
-  return !AI_ENRICHMENT_BLOCKED_SOURCES.has(sourceId);
+export function isAiEnrichmentAllowed(
+  sourceId: string,
+  env: Record<string, string | undefined> = globalThis.process?.env ?? {},
+): boolean {
+  if (AI_ENRICHMENT_BLOCKED_SOURCES.has(sourceId)) return false;
+  if (sourceId === 'coresignal') {
+    return env.CORESIGNAL_AI_PROCESSING_APPROVED?.trim().toLowerCase() === 'true';
+  }
+  return true;
 }
 
 /**
@@ -38,8 +50,11 @@ export function isAiEnrichmentAllowed(sourceId: string): boolean {
  * of every enrichment boundary so the restriction cannot be bypassed by
  * calling the enrichment worker directly.
  */
-export function assertAiEnrichmentAllowed(sourceId: string): void {
-  if (!isAiEnrichmentAllowed(sourceId)) {
+export function assertAiEnrichmentAllowed(
+  sourceId: string,
+  env: Record<string, string | undefined> = globalThis.process?.env ?? {},
+): void {
+  if (!isAiEnrichmentAllowed(sourceId, env)) {
     throw new BlockedSourceError(
       sourceId,
       'AI enrichment is prohibited for this source until written permission confirms the processing scope; listings may still be ingested and stored without AI enrichment',
