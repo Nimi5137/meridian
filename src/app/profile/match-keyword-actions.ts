@@ -5,7 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { requireUser } from '@/lib/auth';
 import { adminClient } from '@/lib/supabase/admin';
-import { runAiStructuredTask, AiAccessError, AiSpendCapError } from '@/lib/ai/task-runner';
+import { runAiStructuredTask, AiSpendCapError } from '@/lib/ai/task-runner';
 import { wrapAsData } from '@/lib/security/prompt-injection';
 import {
   PROFILE_MATCH_KEYWORD_SYSTEM_PROMPT,
