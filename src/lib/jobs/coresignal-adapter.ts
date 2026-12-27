@@ -217,10 +217,8 @@ export function createCoresignalAdapter(): SourceAdapter {
           updated_at: { gte: SEARCH_LOOKBACK },
         },
       },
-      sort: [
-        { updated_at: { order: 'desc' } },
-        { id: { order: 'asc' } },
-      ],
+      // Omit sort to use Coresignal's documented last_updated-descending
+      // default; the provider uses ID as a deterministic tie-breaker.
       from: page * PAGE_SIZE,
       size: PAGE_SIZE,
     };
