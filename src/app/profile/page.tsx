@@ -12,11 +12,12 @@ import type { ProfileValues } from '@/lib/cv/profile-form';
 import { extractProfile } from './import-actions';
 import { profileFromRaw } from '@/lib/jobs/profile-model';
 import { formatCareerDate } from '@/lib/cv/date-precision';
+import { ProfileMatchKeywords, type ProfileMatchKeywordRow } from './ProfileMatchKeywords';
 
 export default async function Profile({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; saved?: string; uploaded?: string; photo?: string; master_cv?: string }>;
+  searchParams: Promise<{ error?: string; saved?: string; uploaded?: string; photo?: string; master_cv?: string; keyword_status?: string }>;
 }) {
   const { db, user } = await requireUser();
   const [
@@ -48,6 +49,34 @@ export default async function Profile({
     : { data: [], error: null };
 
   const p = await searchParams;
+  const careerEntriesUpdatedAt = (entries.data ?? [])
+    .map((entry) => entry.updated_at)
+    .filter((value): value is string => typeof value === 'string')
+    .sort()
+    .at(-1) ?? new Date(0).toISOString();
+  const provenanceRecordedAt = (sources.data ?? [])
+    .map((source) => source.recorded_at)
+    .filter((value): value is string => typeof value === 'string')
+    .sort()
+    .at(-1) ?? new Date(0).toISOString();
+  const matchKeywordsResult = data?.updated_at && !sources.error && !entries.error
+    ? await db.from('profile_match_keywords')
+        .select('id,keyword,category,evidence_quote,source_ref,confidence,review_state')
+        .eq('user_id', user.id)
+        .eq('profile_updated_at', data.updated_at)
+        .eq('career_entries_updated_at', careerEntriesUpdatedAt)
+        .eq('provenance_recorded_at', provenanceRecordedAt)
+        .order('created_at', { ascending: true })
+        .limit(40)
+    : { data: [], error: null };
+  const confirmedFields = (sources.data ?? []).some((source) =>
+    source.review_state === 'accepted'
+    && (source.verification_level === 'user_confirmed' || source.verification_level === 'independently_verified'),
+  );
+  const confirmedEntries = (entries.data ?? []).some((entry) =>
+    entry.review_state === 'accepted'
+    && (entry.verification_level === 'user_confirmed' || entry.verification_level === 'independently_verified'),
+  );
   const latestMaster = masters.data?.[0];
   const sourceTimestamps = [data?.updated_at, ...(entries.data || []).map((entry) => entry.updated_at)].filter((value): value is string => typeof value === 'string').sort();
   const currentSourceUpdatedAt = sourceTimestamps[sourceTimestamps.length - 1] || null;
@@ -78,6 +107,7 @@ export default async function Profile({
       {p.photo === 'uploaded' && <div className="alert">Your profile photo has been uploaded privately.</div>}
       {p.photo === 'removed' && <div className="alert">Your profile photo will no longer be included in new CV drafts.</div>}
       {sources.error && <div className="alert error">Could not load profile source labels.</div>}
+      {matchKeywordsResult.error && <div className="alert error">Could not load your saved matching keywords.</div>}
 
       <section className="panel form-section cv-upload profile-photo-section">
         <div className="overline">YOUR CV PRESENTATION</div>
@@ -116,6 +146,12 @@ export default async function Profile({
 
         <ProfileSectionsForm initial={structuredProfile} version={data?.updated_at || null} disabled={!!error} sources={sources.data || []} />
       </ProfileVersionProvider>
+
+      <ProfileMatchKeywords
+        keywords={(matchKeywordsResult.data ?? []) as ProfileMatchKeywordRow[]}
+        status={p.keyword_status}
+        hasConfirmedFacts={confirmedFields || confirmedEntries}
+      />
 
       <section className="panel form-section cv-upload">
         <div className="overline">YOUR CAREER STORY</div>
