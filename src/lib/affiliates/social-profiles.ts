@@ -71,7 +71,6 @@ export function buildSocialProfileUrl(platform: SocialPlatform, rawValue: string
     case 'github': return `https://github.com/${segment}`;
     case 'threads': return `https://www.threads.net/@${segment}`;
     case 'pinterest': return `https://www.pinterest.com/${segment}/`;
-    case 'website': return null;
   }
 }
 
