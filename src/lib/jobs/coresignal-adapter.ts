@@ -32,7 +32,6 @@ import { requestJson } from './provider-http';
 const PROVIDER = 'coresignal';
 const API_BASE = 'https://api.coresignal.com/cdapi/v2';
 const PAGE_SIZE = 10;
-const MAX_PAGE_INDEX = 4;
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const SEARCH_LOOKBACK = 'now-7d';
 
