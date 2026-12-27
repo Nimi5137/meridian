@@ -1,5 +1,22 @@
 import {z} from 'zod';
 
+export const socialPlatforms = [
+  {value:'instagram',label:'Instagram'},
+  {value:'youtube',label:'YouTube'},
+  {value:'tiktok',label:'TikTok'},
+  {value:'linkedin',label:'LinkedIn'},
+  {value:'x',label:'X'},
+  {value:'facebook',label:'Facebook'},
+  {value:'reddit',label:'Reddit'},
+  {value:'twitch',label:'Twitch'},
+  {value:'github',label:'GitHub'},
+  {value:'threads',label:'Threads'},
+  {value:'pinterest',label:'Pinterest'},
+  {value:'website',label:'Website or other (paste a link)'},
+] as const;
+
+export type SocialPlatform = typeof socialPlatforms[number]['value'];
+
 export const partnerTypes = [
   {value:'creator',label:'Content creator'},
   {value:'publisher',label:'Publisher / blogger'},
@@ -54,9 +71,18 @@ export const trafficRanges = [
 ] as const;
 
 const webUrl = z.string().trim().url().max(500).refine(value => /^https?:\/\//i.test(value), 'Use a full http or https link.');
+const internationalPhone = z.string().trim()
+  .transform(value => value.replace(/[\s().-]/g, ''))
+  .refine(value => /^\+[1-9]\d{7,14}$/.test(value), 'Enter an international phone number, including + and the country calling code.');
+const contactEmail = z.string().trim().email().max(254).transform(value => value.toLowerCase());
 
 export const affiliateApplicationSchema = z.object({
   partnerType: z.enum(partnerTypes.map(item => item.value) as [string, ...string[]]),
+  legalName: z.string().trim().min(2).max(120),
+  contactEmail,
+  phoneNumber: internationalPhone,
+  primaryChannelPlatform: z.enum(socialPlatforms.map(item => item.value) as [string, ...string[]]),
+  primaryChannelHandle: z.string().trim().min(1).max(150),
   organizationName: z.string().trim().max(120).nullable().optional(),
   websiteUrl: webUrl.nullable().optional(),
   primaryChannelUrl: webUrl,

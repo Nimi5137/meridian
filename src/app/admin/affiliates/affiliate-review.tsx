@@ -65,6 +65,9 @@ export function AffiliateReview({affiliates}:{affiliates:Affiliate[]}){
         const regionLabels=Array.isArray(profile.audienceRegions)?profile.audienceRegions.map(value=>audienceRegions.find(item=>item.value===value)?.label||String(value)):[];
         const methodLabels=Array.isArray(profile.promotionMethods)?profile.promotionMethods.map(value=>promotionMethods.find(item=>item.value===value)?.label||String(value)):[];
         const primaryUrl=safeUrl(profile.primaryChannelUrl);
+        const legalName=typeof profile.legalName==='string'?profile.legalName:null;
+        const contactEmail=typeof profile.contactEmail==='string'?profile.contactEmail:null;
+        const phoneNumber=typeof profile.phoneNumber==='string'?profile.phoneNumber:null;
         const websiteUrl=safeUrl(profile.websiteUrl);
         const exampleLinks=Array.isArray(profile.contentExamples)?profile.contentExamples.filter(value=>safeUrl(value)): [];
         const additionalLinks=Array.isArray(profile.additionalChannelUrls)?profile.additionalChannelUrls.filter(value=>safeUrl(value)):[];
@@ -89,6 +92,14 @@ export function AffiliateReview({affiliates}:{affiliates:Affiliate[]}){
           <div className={styles.cardHead}>
             <div><span className={styles.id}>APPLICATION / {affiliate.referral_code}</span><h4>{affiliate.display_name}</h4><p>{partnerLabel} · {affiliate.country_code||'Country not supplied'} · Submitted {new Date(affiliate.created_at).toLocaleDateString('en',{year:'numeric',month:'short',day:'numeric'})}</p></div>
             <span className={[styles.status,affiliate.status==='active'?styles.statusActive:affiliate.status==='pending'?styles.statusPending:affiliate.status==='suspended'?styles.statusSuspended:styles.statusRejected].join(' ')}>{affiliate.status}</span>
+          </div>
+          <div className={styles.section}>
+            <span className={styles.label}>Private applicant contact · authorized reviewers only</span>
+            <div className={styles.details}>
+              <div><span className={styles.label}>Legal name</span><strong>{legalName||'Not supplied'}</strong></div>
+              <div><span className={styles.label}>Contact email</span>{contactEmail?<a href={`mailto:${contactEmail}`}>{contactEmail}</a>:'Not supplied'}</div>
+              <div><span className={styles.label}>Phone number</span>{phoneNumber?<a href={`tel:${phoneNumber}`}>{phoneNumber}</a>:'Not supplied'}</div>
+            </div>
           </div>
           <div className={styles.details}>
             <div><span className={styles.label}>Organization / brand</span><strong>{profile.organizationName||'Not supplied'}</strong></div>

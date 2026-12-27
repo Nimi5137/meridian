@@ -56,6 +56,7 @@ export default async function AffiliatesPage(){
         <div className="overline">APPLICATION STATUS</div><h3>Your application is under review.</h3>
         <p>Thank you for applying. Your details are available to the Meridian partner team for review. Your referral link remains inactive until approval. You do not need to submit another application.</p>
         <p><strong>Submitted as:</strong> {affiliate.display_name} · <strong>Reference:</strong> {affiliate.referral_code}</p>
+        <Link className="button button-outline" href="/affiliates/join">Update your application ↗</Link>
       </section>}
       {affiliate.status==='active'&&<>
         <div className="agent-stat-strip">
