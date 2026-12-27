@@ -97,10 +97,11 @@ function timestamp(value: unknown): string | null {
 
 function isExpired(record: JsonObject, now = new Date()): boolean {
   if (Number(record.status) !== 1 || Number(record.job_id_expired) !== 0) return true;
-  const validThrough = typeof record.valid_through === 'string'
-    ? Date.parse(record.valid_through)
-    : Number.NaN;
-  return Number.isFinite(validThrough) && validThrough < now.getTime();
+  const rawValidThrough = cleanText(record.valid_through, 100);
+  if (!rawValidThrough) return false;
+  const validThrough = Date.parse(rawValidThrough);
+  // A malformed declared expiry must not be interpreted as "no expiry".
+  return !Number.isFinite(validThrough) || validThrough < now.getTime();
 }
 
 function sourceRows(record: JsonObject): JsonObject[] {
@@ -278,7 +279,14 @@ export function createCoresignalAdapter(): SourceAdapter {
         continue;
       }
 
+      const allSources = sourceRows(record);
       const activeSources = activeSourceRows(record);
+      // A known source list with no active representations is explicit
+      // closure evidence, even if an old external_url is still present.
+      if (allSources.length > 0 && activeSources.length === 0) {
+        removedSourceJobIds.push(recordId);
+        continue;
+      }
       const url = originalJobUrl(record, activeSources);
       const title = cleanText(record.title, 500);
       const company = cleanText(record.company_name, 500);
@@ -301,8 +309,14 @@ export function createCoresignalAdapter(): SourceAdapter {
     return {
       listings,
       removedSourceJobIds,
-      partial: pageHasMore,
-      reason: pageHasMore ? 'Coresignal page cap reached; additional matching records remain outside this bounded page.' : null,
+      // This is a rolling 7-day update slice with a hard page cap, not a
+      // complete snapshot of the provider's catalogue. Never use absence from
+      // this slice to infer closure; only collected status/expiry signals close
+      // previously ingested source links.
+      partial: true,
+      reason: pageHasMore || skipped > 0
+        ? 'Coresignal incremental update slice reached a page cap or skipped invalid records; it is not a full catalogue snapshot.'
+        : 'Coresignal provides a bounded 7-day incremental update slice, not a complete catalogue snapshot.',
       pages: 1,
       total,
       skipped,
