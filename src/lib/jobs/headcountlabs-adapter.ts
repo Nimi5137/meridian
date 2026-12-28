@@ -67,7 +67,7 @@ function timestamp(value: unknown): string | null {
   return Number.isFinite(time) ? new Date(time).toISOString() : null;
 }
 
-function requireCredentials(ctx: FetchContext): { apiKey: string; descriptionsApproved: boolean } {
+function requireCredentials(ctx: FetchContext): {\n  apiKey: string;\n  descriptionsApproved: boolean;\n  tdmEligibilityApproved: boolean;\n  aiProcessingApproved: boolean;\n} {
   const env = ctx.env ?? globalThis.process?.env ?? {};
   const apiKey = env.HEADCOUNTLABS_API_KEY?.trim();
   const odblAccepted = env.HEADCOUNTLABS_ODBL_ACCEPTED?.trim().toLowerCase() === 'true';
@@ -87,7 +87,7 @@ function requireCredentials(ctx: FetchContext): { apiKey: string; descriptionsAp
   }
   return {
     apiKey,
-    descriptionsApproved: env.HEADCOUNTLABS_DESCRIPTION_RIGHTS_APPROVED?.trim().toLowerCase() === 'true',
+    descriptionsApproved: env.HEADCOUNTLABS_DESCRIPTION_RIGHTS_APPROVED?.trim().toLowerCase() === 'true',\n    tdmEligibilityApproved: env.HEADCOUNTLABS_DESCRIPTION_TDM_APPROVED?.trim().toLowerCase() === 'true',\n    aiProcessingApproved: env.HEADCOUNTLABS_DESCRIPTION_AI_PROCESSING_APPROVED?.trim().toLowerCase() === 'true',
   };
 }
 
@@ -105,7 +105,7 @@ function locationFromJob(job: JsonObject, posting: JsonObject): JsonObject {
   };
 }
 
-function mapJob(jobValue: unknown, eventType: string, descriptionsApproved: boolean): RawListing | null {
+function mapJob(\n  jobValue: unknown,\n  eventType: string,\n  descriptionPolicy: { descriptionsApproved: boolean; tdmEligibilityApproved: boolean; aiProcessingApproved: boolean },\n): RawListing | null {
   const job = object(jobValue);
   if (!job) return null;
   const jobId = clean(job.job_id, 100);
@@ -126,7 +126,7 @@ function mapJob(jobValue: unknown, eventType: string, descriptionsApproved: bool
   if (!listingUrl) return null;
 
   const workArrangement = fieldText(job.work_arrangement, 40);
-  const description = descriptionsApproved ? fieldText(job.description, 1_000_000) : '';
+  // Never expose the employer-owned description as a normal listing field.\n  // It is carried separately and transiently only after all three explicit\n  // rights gates are enabled; the ingestion pipeline strips it before normalizing.\n  const descriptionForIntelligence = descriptionPolicy.descriptionsApproved &&\n    descriptionPolicy.tdmEligibilityApproved && descriptionPolicy.aiProcessingApproved\n      ? fieldText(job.description, 1_000_000)\n      : '';
   const pay = object(fieldValue(chosen.pay)) ?? {};
   const location = locationFromJob(job, chosen);
   const sourceUpdatedAt = timestamp(job.job_updated_at);
@@ -178,18 +178,18 @@ function mapJob(jobValue: unknown, eventType: string, descriptionsApproved: bool
       attribution_link: safeHttpsUrl(selectedAttribution?.link),
       database_license: 'ODbL-1.0',
       required_public_attribution: ODBL_ATTRIBUTION,
-      description_rights_approved: descriptionsApproved,
+      description_rights_approved: descriptionPolicy.descriptionsApproved,\n      description_tdm_eligibility_approved: descriptionPolicy.tdmEligibilityApproved,\n      description_ai_processing_approved: descriptionPolicy.aiProcessingApproved,
       description_license_note: 'Employer-owned content; not licensed by Headcount Labs.',
       source_snapshot_watermark: job.job_updated_at ?? null,
     },
   };
-  if (Object.keys(pay).length > 0) raw.compensation = pay;
+  if (descriptionForIntelligence) raw.description_for_intelligence = descriptionForIntelligence;\n  if (Object.keys(pay).length > 0) raw.compensation = pay;
   return raw;
 }
 
 export function createHeadcountLabsAdapter(): SourceAdapter {
   const fetchDetailed = async (ctx: FetchContext): Promise<FetchResult> => {
-    const { apiKey, descriptionsApproved } = requireCredentials(ctx);
+    const descriptionPolicy = requireCredentials(ctx);\n    const { apiKey } = descriptionPolicy;
     if (ctx.board !== 'global') {
       throw new BlockedSourceError(PROVIDER, 'Only the global board is supported');
     }
@@ -280,7 +280,7 @@ export function createHeadcountLabsAdapter(): SourceAdapter {
           skipped += 1;
           continue;
         }
-        const mapped = mapJob(job, eventType, descriptionsApproved);
+        const mapped = mapJob(job, eventType, descriptionPolicy);
         if (!mapped) { skipped += 1; continue; }
         listings.push(mapped);
       }
