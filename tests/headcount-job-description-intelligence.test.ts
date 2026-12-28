@@ -17,6 +17,7 @@ const APPROVED_ENV = {
   HEADCOUNTLABS_DESCRIPTION_RIGHTS_APPROVED: 'true',
   HEADCOUNTLABS_DESCRIPTION_TDM_APPROVED: 'true',
   HEADCOUNTLABS_DESCRIPTION_AI_PROCESSING_APPROVED: 'true',
+  HEADCOUNTLABS_DESCRIPTION_ALLOWED_SOURCES: 'employer',
 };
 
 const DESCRIPTION = [
@@ -108,6 +109,7 @@ function sampleInput(description = DESCRIPTION) {
     providerJobId: 'hc-job-123',
     sourcePostingId: 'source-posting-456',
     postingUrl: 'https://employer.example/jobs/backend',
+    sourceId: 'employer',
   };
 }
 
@@ -118,7 +120,9 @@ describe('Headcount description eligibility', () => {
       ...APPROVED_ENV,
       HEADCOUNTLABS_DESCRIPTION_TDM_APPROVED: 'false',
     })).toBe(false);
-    expect(isHeadcountDescriptionProcessingAllowed(APPROVED_ENV)).toBe(true);
+    expect(isHeadcountDescriptionProcessingAllowed(APPROVED_ENV, 'employer')).toBe(true);
+    expect(isHeadcountDescriptionProcessingAllowed(APPROVED_ENV, 'unapproved-source')).toBe(false);
+    expect(isHeadcountDescriptionProcessingAllowed(APPROVED_ENV)).toBe(false);
   });
 
   it('does not call AI when rights approval is missing', async () => {
