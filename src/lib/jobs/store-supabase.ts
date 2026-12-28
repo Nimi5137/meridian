@@ -169,8 +169,19 @@ function requireUuid(value: unknown, op: string): string {
  * normalized fields that have no dedicated column are preserved in the
  * enrichment payload (JSONB) when enrichment is present.
  */
+function safeHttpsUrl(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length > 4096) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 function toJobRow(record: JobRecord): Record<string, unknown> {
   const listingUrl = record.canonical_url || record.original_url || '';
+  const sourceMeta = record.source_meta ?? {};
   return {
     source: record.source_id,
     source_id: record.source_job_id,
@@ -183,6 +194,8 @@ function toJobRow(record: JobRecord): Record<string, unknown> {
     // Headcount employer-owned text is never persisted in the canonical job row.
     description: record.source_id === 'headcountlabs' ? '' : record.description_clean,
     listing_url: listingUrl,
+    posting_url: safeHttpsUrl(sourceMeta.original_posting_url) ?? safeHttpsUrl(listingUrl),
+    application_url: safeHttpsUrl(sourceMeta.application_url),
     // canonical_url is the dedup/canonical identity persisted in its own
     // column (added by the proposed migration) so `getByCanonicalUrl` is
     // valid. It falls back to null when the record has no canonical URL.
