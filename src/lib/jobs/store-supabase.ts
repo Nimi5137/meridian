@@ -48,7 +48,7 @@
 
 import type { JobRecord, RecordStore, CandidateQuery } from './pipeline';
 import { centralJobIntelligenceSchema } from './central-job-intelligence-schema';
-import { headcountDescriptionPresentationSchema } from './headcount-job-description-intelligence';
+import { headcountDescriptionPresentationSchema } from './headcount-job-description-intelligence-schema';
 
 /**
  * Minimal Supabase query-builder surface used by the store. The real
