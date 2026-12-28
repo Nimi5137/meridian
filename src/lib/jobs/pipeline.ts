@@ -603,8 +603,11 @@ export async function processBatch(
               providerJobId: typeof sourceRaw.id === 'string' || typeof sourceRaw.id === 'number'
                 ? String(sourceRaw.id)
                 : normalized.source_job_id,
+              sourceId: typeof sourceMeta.description_source_id === 'string'
+                ? sourceMeta.description_source_id
+                : '',
               sourcePostingId,
-              postingUrl: typeof sourceMeta.original_posting_url === 'string'
+              postingUrl: typeof sourceMeta.original_posting_url === 'string' && sourceMeta.original_posting_url.trim()
                 ? sourceMeta.original_posting_url
                 : normalized.original_url,
             });
