@@ -72,6 +72,7 @@ function requireCredentials(ctx: FetchContext): {
   descriptionsApproved: boolean;
   tdmEligibilityApproved: boolean;
   aiProcessingApproved: boolean;
+  approvedDescriptionSources: string[];
 } {
   const env = ctx.env ?? globalThis.process?.env ?? {};
   const apiKey = env.HEADCOUNTLABS_API_KEY?.trim();
@@ -95,6 +96,8 @@ function requireCredentials(ctx: FetchContext): {
     descriptionsApproved: env.HEADCOUNTLABS_DESCRIPTION_RIGHTS_APPROVED?.trim().toLowerCase() === 'true',
     tdmEligibilityApproved: env.HEADCOUNTLABS_DESCRIPTION_TDM_APPROVED?.trim().toLowerCase() === 'true',
     aiProcessingApproved: env.HEADCOUNTLABS_DESCRIPTION_AI_PROCESSING_APPROVED?.trim().toLowerCase() === 'true',
+    approvedDescriptionSources: (env.HEADCOUNTLABS_DESCRIPTION_ALLOWED_SOURCES ?? '')
+      .split(',').map((source) => source.trim().toLowerCase()).filter(Boolean),
   };
 }
 
@@ -115,7 +118,7 @@ function locationFromJob(job: JsonObject, posting: JsonObject): JsonObject {
 function mapJob(
   jobValue: unknown,
   eventType: string,
-  descriptionPolicy: { descriptionsApproved: boolean; tdmEligibilityApproved: boolean; aiProcessingApproved: boolean },
+  descriptionPolicy: { descriptionsApproved: boolean; tdmEligibilityApproved: boolean; aiProcessingApproved: boolean; approvedDescriptionSources: string[] },
 ): RawListing | null {
   const job = object(jobValue);
   if (!job) return null;
@@ -137,11 +140,14 @@ function mapJob(
   if (!listingUrl) return null;
 
   const workArrangement = fieldText(job.work_arrangement, 40);
-  // Never expose the employer-owned description as a normal listing field.
-  // It is carried separately and transiently only after all three explicit
-  // rights gates are enabled; the ingestion pipeline strips it before normalizing.
+  const descriptionSourceId = clean(chosen.source, 200).toLowerCase();
+  const descriptionSourceApproved = !!descriptionSourceId &&
+    descriptionPolicy.approvedDescriptionSources.includes(descriptionSourceId);
+  // Never expose employer-owned text unless every policy gate passes, including
+  // the exact Headcount origin being present in the operator-reviewed allowlist.
   const descriptionForIntelligence = descriptionPolicy.descriptionsApproved &&
-    descriptionPolicy.tdmEligibilityApproved && descriptionPolicy.aiProcessingApproved
+    descriptionPolicy.tdmEligibilityApproved && descriptionPolicy.aiProcessingApproved &&
+    descriptionSourceApproved
       ? fieldText(job.description, 1_000_000)
       : '';
   const pay = object(fieldValue(chosen.pay)) ?? {};
@@ -198,6 +204,8 @@ function mapJob(
       description_rights_approved: descriptionPolicy.descriptionsApproved,
       description_tdm_eligibility_approved: descriptionPolicy.tdmEligibilityApproved,
       description_ai_processing_approved: descriptionPolicy.aiProcessingApproved,
+      description_source_id: descriptionSourceId || null,
+      description_source_rights_approved: descriptionSourceApproved,
       description_license_note: 'Employer-owned content; not licensed by Headcount Labs.',
       source_snapshot_watermark: job.job_updated_at ?? null,
     },
