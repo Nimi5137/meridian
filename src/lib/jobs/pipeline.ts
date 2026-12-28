@@ -36,7 +36,7 @@ import {
 } from './enrichment';
 import { partitionForAiEnrichment } from './ai-policy';
 import type { Adapter } from '@/lib/ai/service';
-import type { HeadcountDescriptionInput, HeadcountDescriptionProcessor } from './headcount-job-description-intelligence';
+import type { HeadcountDescriptionProcessor } from './headcount-job-description-intelligence-schema';
 
 export interface JobRecord extends NormalizedListing {
   status: JobState['status'];
