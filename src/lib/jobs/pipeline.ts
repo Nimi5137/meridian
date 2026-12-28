@@ -567,7 +567,7 @@ export async function processBatch(
             ? sourceRaw.description_for_intelligence
             : typeof sourceRaw.description === 'string' ? sourceRaw.description : '')
         : '';
-      const safeRaw: RawListing = isHeadcount ? { ...sourceRaw } : raw;
+      const safeRaw: RawListing = isHeadcount ? { ...sourceRaw } as unknown as RawListing : raw;
       if (isHeadcount) {
         for (const key of ['description_for_intelligence', 'description', 'content', 'descriptionPlain', 'descriptionHtml', 'text']) {
           delete (safeRaw as Record<string, unknown>)[key];
