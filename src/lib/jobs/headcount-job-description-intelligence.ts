@@ -18,7 +18,6 @@ export {
   headcountExtractionSchema,
   headcountSummarySchema,
   headcountDescriptionPresentationSchema,
-  validateHeadcountSummary,
 } from './headcount-job-description-intelligence-schema';
 export type {
   HeadcountDescriptionInput,
@@ -287,7 +286,8 @@ export function createHeadcountDescriptionProcessor(
     } catch (error) {
       return {
         status: 'failed',
-        reason: error instanceof Error ? error.message.slice(0, 180) : 'description_intelligence_failed',
+        // Provider errors can contain echoed source text; never persist or log them.
+        reason: 'description_intelligence_failed',
         descriptionHash,
       };
     }
