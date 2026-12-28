@@ -7,17 +7,13 @@ alter table public.jobs
   add column if not exists posting_url text,
   add column if not exists application_url text;
 
-DO $
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'jobs_posting_url_https_check' AND conrelid = 'public.jobs'::regclass) THEN
-    ALTER TABLE public.jobs ADD CONSTRAINT jobs_posting_url_https_check
-      CHECK (posting_url IS NULL OR (length(posting_url) <= 4096 AND posting_url ~ '^https://'));
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'jobs_application_url_https_check' AND conrelid = 'public.jobs'::regclass) THEN
-    ALTER TABLE public.jobs ADD CONSTRAINT jobs_application_url_https_check
-      CHECK (application_url IS NULL OR (length(application_url) <= 4096 AND application_url ~ '^https://'));
-  END IF;
-END $;
+-- These constraints are absent from the current Staging schema; migrations
+-- execute once, so add them directly instead of wrapping DDL in a DO block.
+ALTER TABLE public.jobs
+  ADD CONSTRAINT jobs_posting_url_https_check
+    CHECK (posting_url IS NULL OR (length(posting_url) <= 4096 AND posting_url ~ '^https://')),
+  ADD CONSTRAINT jobs_application_url_https_check
+    CHECK (application_url IS NULL OR (length(application_url) <= 4096 AND application_url ~ '^https://'));
 
 -- Backfill the dedicated columns from the already-curated Headcount metadata.
 UPDATE public.jobs

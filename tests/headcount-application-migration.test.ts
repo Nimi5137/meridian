@@ -8,10 +8,10 @@ const migration = readFileSync(
 );
 
 describe('Headcount application foundation migration', () => {
-  it('uses valid, paired PostgreSQL dollar quoting for the constraint guard', () => {
-    expect(migration).toContain('DO $$\nBEGIN');
-    expect(migration).toContain('END $$;');
-    expect(migration).not.toContain('DO $\nBEGIN');
+  it('adds URL constraints directly without a malformed conditional DO block', () => {
+    expect(migration).toMatch(/ADD CONSTRAINT jobs_posting_url_https_check/i);
+    expect(migration).toMatch(/ADD CONSTRAINT jobs_application_url_https_check/i);
+    expect(migration).not.toMatch(/DO \$\s*BEGIN/i);
   });
 
   it('adds dedicated posting and application URLs with HTTPS validation', () => {
