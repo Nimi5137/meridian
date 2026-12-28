@@ -38,8 +38,8 @@ export function BrowserApplicationAssistant({
   return (
     <section className="panel browser-application-assistant">
       <div className="overline">BROWSER APPLICATION ASSISTANT</div>
-      <h3>Fill the employer's application form</h3>
-      <p>Open the direct application form, then use Meridian's Chrome extension to populate supported fields from your candidate-confirmed profile. The extension does not submit the form.</p>
+      <h3>Fill the employer&apos;s application form</h3>
+      <p>Open the direct application form, then use Meridian&apos;s Chrome extension to populate supported fields from your candidate-confirmed profile. The extension does not submit the form.</p>
       <p><a className="download-link" href={targetUrl} target="_blank" rel="noopener noreferrer">Open employer application form ↗</a></p>
       <form action={action}>
         <input type="hidden" name="application_id" value={applicationId} />
@@ -58,7 +58,7 @@ export function BrowserApplicationAssistant({
           <p>Paste this code into the Meridian Application Assistant extension. It is valid until {state.expiresAt ? new Date(state.expiresAt).toLocaleTimeString() : '15 minutes from now'}.</p>
         </div>
       )}
-      <p className="browser-assistant-safety">The assistant skips passwords, personal identifiers, salary and work-authorisation questions, CAPTCHA, and file uploads. It only fills fields for which Meridian has suitable confirmed profile evidence. Review all answers and submit on the employer's website yourself.</p>
+      <p className="browser-assistant-safety">The assistant skips passwords, personal identifiers, salary and work-authorisation questions, CAPTCHA, and file uploads. It only fills fields for which Meridian has suitable confirmed profile evidence. Review all answers and submit on the employer&apos;s website yourself.</p>
     </section>
   );
 }

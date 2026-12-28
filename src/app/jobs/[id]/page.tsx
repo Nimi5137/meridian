@@ -135,7 +135,7 @@ function HeadcountDescriptionSection({ presentation, attribution, attributionTex
       {presentation ? (
         <>
           <p className="headcount-intelligence-note">
-            Independently structured from source facts. This is Meridian's summary, not employer-authored wording.
+            Independently structured from source facts. This is Meridian&apos;s summary, not employer-authored wording.
           </p>
           {presentation.summary.blocks.map((block, index) => (
             <div className="headcount-summary-block" key={index}>
@@ -155,7 +155,7 @@ function HeadcountDescriptionSection({ presentation, attribution, attributionTex
         </>
       ) : (
         <p className="headcount-intelligence-note">
-          A verified Meridian summary is not available for this listing yet. The employer's original posting remains available below.
+          A verified Meridian summary is not available for this listing yet. The employer&apos;s original posting remains available below.
         </p>
       )}
       <div className="headcount-source-attribution">
