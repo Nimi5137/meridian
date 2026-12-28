@@ -1,0 +1,33 @@
+name: Headcount Labs restricted smoke test
+
+on:
+  push:
+    branches:
+      - feature/employer-messaging-interview-coach-2026-12-22
+    paths:
+      - scripts/headcountlabs-restricted-smoke-test.mjs
+      - .github/workflows/headcountlabs-restricted-smoke-test.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: headcountlabs-restricted-smoke-test
+  cancel-in-progress: false
+
+jobs:
+  restricted-smoke-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "22"
+      - name: Validate smoke-test script
+        run: node --check scripts/headcountlabs-restricted-smoke-test.mjs
+      - name: Run one-record restricted API check
+        run: node scripts/headcountlabs-restricted-smoke-test.mjs
+        env:
+          HEADCOUNTLABS_API_KEY: ${{ secrets.HEADCOUNTLABS_API_KEY }}
