@@ -47,7 +47,7 @@ describe('apply access independent of qualification fit', () => {
 
   it('keeps Application Studio available even when a fit assessment is low or incomplete', () => {
     expect(jobDetail).toContain('openApplicationStudioFromOpportunity');
-    expect(jobDetail).toContain('Start / open Application Studio');
+    expect(jobDetail).toContain('Prepare application with Meridian');
     expect(jobDetail).toContain('Your fit assessment is guidance, not an application gate');
   });
 });
