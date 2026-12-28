@@ -45,7 +45,7 @@ export async function createBrowserApplicationPairing(
   const sourceMeta = job?.source_meta && typeof job.source_meta === 'object'
     ? job.source_meta as Record<string, unknown>
     : {};
-  const targetUrl = safeHttpsUrl(job?.application_url) ?? safeHttpsUrl(sourceMeta.application_url);
+  const targetUrl = safeHttpsUrl(sourceMeta.application_url);
   if (!targetUrl) {
     return initialError('This job does not have a verified HTTPS application URL. Open the employer posting and apply manually.');
   }
