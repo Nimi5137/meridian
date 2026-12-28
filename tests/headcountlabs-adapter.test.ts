@@ -93,12 +93,13 @@ describe('Headcount Labs adapter', () => {
     expect(result.listings[0].source_meta).toMatchObject({
       provider: 'Headcount Labs Jobs API',
       database_license: 'ODbL-1.0',
+      required_public_attribution: "Job data: Headcount Labs (https://headcountlabs.com), ODbL 1.0. Job descriptions belong to their employers. Job locations: GeoNames (CC BY 4.0). Company details © OpenStreetMap contributors and Overture Maps.",
       attribution_required: true,
       attribution_text: 'Listed by Example Board',
       application_url: 'https://careers.example.com/jobs/123/apply',
     });
     const [url, init] = transport.mock.calls[0];
-    expect(String(url)).toContain('/v1/jobs/changes?limit=1000&since=');
+    expect(String(url)).toContain('/v1/jobs/changes?limit=40&since=');
     expect(new Headers(init.headers).get('authorization')).toBe('Bearer headcount-secret-test');
   });
 
@@ -170,9 +171,10 @@ describe('Headcount Labs adapter', () => {
     });
     expect(result.partial).toBe(true);
     expect(result.checkpoint).toEqual({
-      cursor: null,
-      since: '2026-12-27T09:00:59.000Z',
+      cursor: 'opaque-cursor-next',
+      since: '2026-12-26T09:00:00.000Z',
     });
+    expect(String(transport.mock.calls[0][0])).toContain('limit=40');
   });
 
   it('resumes with after cursor and falls back to since if a published catalogue invalidates the cursor', async () => {
