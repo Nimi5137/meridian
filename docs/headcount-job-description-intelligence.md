@@ -13,8 +13,9 @@ The adapter only attaches a transient `description_for_intelligence` field when 
 - `HEADCOUNTLABS_DESCRIPTION_RIGHTS_APPROVED=true`
 - `HEADCOUNTLABS_DESCRIPTION_TDM_APPROVED=true`
 - `HEADCOUNTLABS_DESCRIPTION_AI_PROCESSING_APPROVED=true`
+- `HEADCOUNTLABS_DESCRIPTION_ALLOWED_SOURCES=source-id-1,source-id-2`
 
-Each flag represents a separate source-level approval. All are off unless explicitly configured. The ordinary listing `description` is always empty for Headcount. Headcount is also blocked from Meridian's legacy enrichment route because that route can retain verbatim evidence quotations.
+The first three flags are separate global approvals. The allowlist is an additional exact-match control: only the underlying Headcount posting origins explicitly listed by the operator may pass their descriptions to the processor. A missing, empty, or unmatched origin is blocked. All four settings are off unless explicitly configured. The ordinary listing `description` is always empty for Headcount. Headcount is also blocked from Meridian's legacy enrichment route because that route can retain verbatim evidence quotations.
 
 These environment flags are technical controls, not legal determinations. Before enabling them for any source, Meridian must review the publisher/employer terms and machine-readable rights reservations, lawfully-accessible status, applicable TDM rules, privacy obligations, and the legal basis/contractual safeguards for external AI processing. Headcount API access and the ODbL database licence do not, on their own, grant rights to the employer's description text. Obtain qualified legal review before commercial activation.
 
