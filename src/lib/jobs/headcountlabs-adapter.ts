@@ -67,7 +67,13 @@ function timestamp(value: unknown): string | null {
   return Number.isFinite(time) ? new Date(time).toISOString() : null;
 }
 
-function requireCredentials(ctx: FetchContext): { apiKey: string; descriptionsApproved: boolean } {
+function requireCredentials(ctx: FetchContext): {
+  apiKey: string;
+  descriptionsApproved: boolean;
+  tdmEligibilityApproved: boolean;
+  aiProcessingApproved: boolean;
+  approvedDescriptionSources: string[];
+} {
   const env = ctx.env ?? globalThis.process?.env ?? {};
   const apiKey = env.HEADCOUNTLABS_API_KEY?.trim();
   const odblAccepted = env.HEADCOUNTLABS_ODBL_ACCEPTED?.trim().toLowerCase() === 'true';
@@ -88,6 +94,10 @@ function requireCredentials(ctx: FetchContext): { apiKey: string; descriptionsAp
   return {
     apiKey,
     descriptionsApproved: env.HEADCOUNTLABS_DESCRIPTION_RIGHTS_APPROVED?.trim().toLowerCase() === 'true',
+    tdmEligibilityApproved: env.HEADCOUNTLABS_DESCRIPTION_TDM_APPROVED?.trim().toLowerCase() === 'true',
+    aiProcessingApproved: env.HEADCOUNTLABS_DESCRIPTION_AI_PROCESSING_APPROVED?.trim().toLowerCase() === 'true',
+    approvedDescriptionSources: (env.HEADCOUNTLABS_DESCRIPTION_ALLOWED_SOURCES ?? '')
+      .split(',').map((source) => source.trim().toLowerCase()).filter(Boolean),
   };
 }
 
@@ -105,7 +115,11 @@ function locationFromJob(job: JsonObject, posting: JsonObject): JsonObject {
   };
 }
 
-function mapJob(jobValue: unknown, eventType: string, descriptionsApproved: boolean): RawListing | null {
+function mapJob(
+  jobValue: unknown,
+  eventType: string,
+  descriptionPolicy: { descriptionsApproved: boolean; tdmEligibilityApproved: boolean; aiProcessingApproved: boolean; approvedDescriptionSources: string[] },
+): RawListing | null {
   const job = object(jobValue);
   if (!job) return null;
   const jobId = clean(job.job_id, 100);
@@ -126,7 +140,16 @@ function mapJob(jobValue: unknown, eventType: string, descriptionsApproved: bool
   if (!listingUrl) return null;
 
   const workArrangement = fieldText(job.work_arrangement, 40);
-  const description = descriptionsApproved ? fieldText(job.description, 1_000_000) : '';
+  const descriptionSourceId = clean(chosen.source, 200).toLowerCase();
+  const descriptionSourceApproved = !!descriptionSourceId &&
+    descriptionPolicy.approvedDescriptionSources.includes(descriptionSourceId);
+  // Never expose employer-owned text unless every policy gate passes, including
+  // the exact Headcount origin being present in the operator-reviewed allowlist.
+  const descriptionForIntelligence = descriptionPolicy.descriptionsApproved &&
+    descriptionPolicy.tdmEligibilityApproved && descriptionPolicy.aiProcessingApproved &&
+    descriptionSourceApproved
+      ? fieldText(job.description, 1_000_000)
+      : '';
   const pay = object(fieldValue(chosen.pay)) ?? {};
   const location = locationFromJob(job, chosen);
   const sourceUpdatedAt = timestamp(job.job_updated_at);
@@ -156,7 +179,7 @@ function mapJob(jobValue: unknown, eventType: string, descriptionsApproved: bool
     title,
     company: employer,
     location,
-    description,
+    description: '',
     url: listingUrl,
     postedAt: chosen.source_posted_at ?? null,
     updatedAt: sourceUpdatedAt,
@@ -178,18 +201,24 @@ function mapJob(jobValue: unknown, eventType: string, descriptionsApproved: bool
       attribution_link: safeHttpsUrl(selectedAttribution?.link),
       database_license: 'ODbL-1.0',
       required_public_attribution: ODBL_ATTRIBUTION,
-      description_rights_approved: descriptionsApproved,
+      description_rights_approved: descriptionPolicy.descriptionsApproved,
+      description_tdm_eligibility_approved: descriptionPolicy.tdmEligibilityApproved,
+      description_ai_processing_approved: descriptionPolicy.aiProcessingApproved,
+      description_source_id: descriptionSourceId || null,
+      description_source_rights_approved: descriptionSourceApproved,
       description_license_note: 'Employer-owned content; not licensed by Headcount Labs.',
       source_snapshot_watermark: job.job_updated_at ?? null,
     },
   };
+  if (descriptionForIntelligence) raw.description_for_intelligence = descriptionForIntelligence;
   if (Object.keys(pay).length > 0) raw.compensation = pay;
   return raw;
 }
 
 export function createHeadcountLabsAdapter(): SourceAdapter {
   const fetchDetailed = async (ctx: FetchContext): Promise<FetchResult> => {
-    const { apiKey, descriptionsApproved } = requireCredentials(ctx);
+    const descriptionPolicy = requireCredentials(ctx);
+    const { apiKey } = descriptionPolicy;
     if (ctx.board !== 'global') {
       throw new BlockedSourceError(PROVIDER, 'Only the global board is supported');
     }
@@ -280,7 +309,7 @@ export function createHeadcountLabsAdapter(): SourceAdapter {
           skipped += 1;
           continue;
         }
-        const mapped = mapJob(job, eventType, descriptionsApproved);
+        const mapped = mapJob(job, eventType, descriptionPolicy);
         if (!mapped) { skipped += 1; continue; }
         listings.push(mapped);
       }

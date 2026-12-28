@@ -48,6 +48,7 @@
 
 import type { JobRecord, RecordStore, CandidateQuery } from './pipeline';
 import { centralJobIntelligenceSchema } from './central-job-intelligence-schema';
+import { headcountDescriptionPresentationSchema } from './headcount-job-description-intelligence-schema';
 
 /**
  * Minimal Supabase query-builder surface used by the store. The real
@@ -179,7 +180,8 @@ function toJobRow(record: JobRecord): Record<string, unknown> {
     title_normalized: record.title_normalized,
     location_country: record.location?.country ?? null,
     location: record.location?.original ?? '',
-    description: record.description_clean,
+    // Headcount employer-owned text is never persisted in the canonical job row.
+    description: record.source_id === 'headcountlabs' ? '' : record.description_clean,
     listing_url: listingUrl,
     // canonical_url is the dedup/canonical identity persisted in its own
     // column (added by the proposed migration) so `getByCanonicalUrl` is
@@ -328,6 +330,17 @@ function enrichmentFromRow(row: Record<string, unknown>): JobRecord['enrichment'
           ? (payload.enrichment as Record<string, unknown>).central_intelligence
           : undefined);
       const parsed = centralJobIntelligenceSchema.safeParse(nested);
+      return parsed.success ? parsed.data : undefined;
+    })(),
+    description_presentation: (() => {
+      const payload = row.payload && typeof row.payload === 'object'
+        ? row.payload as Record<string, unknown>
+        : {};
+      const nested = payload.description_presentation ??
+        (payload.enrichment && typeof payload.enrichment === 'object'
+          ? (payload.enrichment as Record<string, unknown>).description_presentation
+          : undefined);
+      const parsed = headcountDescriptionPresentationSchema.safeParse(nested);
       return parsed.success ? parsed.data : undefined;
     })(),
   };
@@ -637,7 +650,10 @@ export class SupabaseRecordStore implements RecordStore {
               provider: record.enrichment.provider,
               degraded: record.enrichment.degraded,
               quality_ok: !record.enrichment.degraded,
-              payload: { central_intelligence: record.enrichment.central_intelligence ?? null },
+              payload: {
+                central_intelligence: record.enrichment.central_intelligence ?? null,
+                description_presentation: record.enrichment.description_presentation ?? null,
+              },
               enriched_at: record.enrichment.enriched_at,
             },
           ],

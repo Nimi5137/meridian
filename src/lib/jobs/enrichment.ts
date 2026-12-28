@@ -19,6 +19,7 @@ import type { Adapter } from '@/lib/ai/service';
 import type { NormalizedListing } from './normalize';
 import { assertAiEnrichmentAllowed, partitionForAiEnrichment } from './ai-policy';
 import { centralJobIntelligenceSchema, type CentralJobIntelligence } from './central-job-intelligence-schema';
+import type { HeadcountDescriptionPresentation } from './headcount-job-description-intelligence-schema';
 
 /**
  * Structured extraction schema. Every field is optional: missing information
@@ -95,6 +96,8 @@ export interface EnrichmentState {
   degraded: boolean;
   /** Shared AI evaluation for this job-description version. */
   central_intelligence?: CentralJobIntelligence;
+  /** Headcount-specific independent presentation built from structured facts only. */
+  description_presentation?: HeadcountDescriptionPresentation;
 }
 
 /**

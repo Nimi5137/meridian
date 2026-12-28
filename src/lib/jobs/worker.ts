@@ -173,8 +173,10 @@ export interface Mission12WorkerOptions {
    * Production must supply `registry` + `resolveFetch`.
    */
   fetchListings?: (source: string, board: string, company: string, transport?: typeof fetch, env?: Record<string, string | undefined>) => Promise<RawListing[] | FetchResult>;
-  /** Optional AI adapter for enrichment. */
+  /** Optional AI adapter for ordinary, source-permitted enrichment. */
   enrichment?: { adapter: unknown; concurrency?: number };
+  /** Separate two-stage Headcount processor; only provided when explicitly configured. */
+  headcountDescriptionProcessor?: PipelineContext['headcountDescriptionProcessor'];
   /** Max task claims per run. Default 10. */
   maxClaims?: number;
   /** Batch size for processing. Default 100. */
@@ -252,7 +254,8 @@ function toFlatJob(record: JobRecord, source: string, board: string): Record<str
     title_normalized: record.title_normalized ?? '',
     location_country: record.location?.country ?? '',
     location: record.location?.original ?? '',
-    description: record.description_clean ?? '',
+    // Employer-owned Headcount text is never included in the jobs table RPC.
+    description: source === 'headcountlabs' ? '' : record.description_clean ?? '',
     listing_url: record.canonical_url || record.original_url || '',
     canonical_url: record.canonical_url ?? '',
     published_at: record.posted_at ?? discovered,
@@ -294,6 +297,7 @@ function toFlatJob(record: JobRecord, source: string, board: string): Record<str
           model: record.enrichment.model,
           degraded: record.enrichment.degraded,
           central_intelligence: record.enrichment.central_intelligence ?? null,
+          description_presentation: record.enrichment.description_presentation ?? null,
           // Full enrichment output fields (preserved from the JobRecord)
           skills: record.skills ?? [],
           required_experience: record.required_experience ?? null,
@@ -983,6 +987,9 @@ export async function runMission12Ingestion(
         meta: { source: task.source, board: task.board, company: task.company, now: ctxNow },
         now: ctxNow,
         enrichment: enrichment as PipelineContext['enrichment'],
+        headcountDescriptionProcessor: task.source === 'headcountlabs'
+          ? options.headcountDescriptionProcessor
+          : undefined,
       };
       const { outcomes, summary } = await processBatch(listings, collecting, ctx, batchSize);
       const removalSummary = await processSourceRemovals(

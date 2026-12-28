@@ -122,7 +122,7 @@ describe('Headcount Labs adapter', () => {
     expect(result.listings[0].source_meta).toMatchObject({ description_rights_approved: false });
   });
 
-  it('persists descriptions only when separate employer-text rights are approved', async () => {
+  it('keeps approved employer descriptions in the transient field, never the ordinary description field', async () => {
     const transport = vi.fn().mockResolvedValue(jsonResponse({
       data: [{ event_id: 'evt-3', job_id: sampleJob.job_id, type: 'updated', job: sampleJob }],
       resume_cursor: 'resume-3',
@@ -132,10 +132,21 @@ describe('Headcount Labs adapter', () => {
     const result = await createHeadcountLabsAdapter().fetchDetailed!({
       board: 'global',
       company: 'Headcount Labs',
-      env: { ...env, HEADCOUNTLABS_DESCRIPTION_RIGHTS_APPROVED: 'true' },
+      env: {
+        ...env,
+        HEADCOUNTLABS_DESCRIPTION_RIGHTS_APPROVED: 'true',
+        HEADCOUNTLABS_DESCRIPTION_TDM_APPROVED: 'true',
+        HEADCOUNTLABS_DESCRIPTION_AI_PROCESSING_APPROVED: 'true',
+        HEADCOUNTLABS_DESCRIPTION_ALLOWED_SOURCES: 'greenhouse',
+      },
       transport,
     });
-    expect(result.listings[0].description).toContain('Build reliable software');
+    expect(result.listings[0].description).toBe('');
+    expect(result.listings[0].description_for_intelligence).toContain('Build reliable software');
+    expect(result.listings[0].source_meta).toMatchObject({
+      description_source_id: 'greenhouse',
+      description_source_rights_approved: true,
+    });
   });
 
   it('records expiry events as source removals, not as invented job records', async () => {

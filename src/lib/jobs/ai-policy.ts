@@ -17,6 +17,11 @@
  * NAV listings remain fully available for permitted non-AI ingestion
  * operations (fetch → normalize → dedupe → lifecycle → persistence).
  *
+ * Headcount Labs uses a separate, two-stage description-intelligence path with
+ * dedicated TDM and external-AI approval flags. It is intentionally blocked
+ * from this legacy enrichment path because that path retains verbatim evidence
+ * quotes and is not suitable for employer-owned descriptions.
+ *
  * Coresignal has a separate, explicit online-display gate in source-registry.
  * That permission does not automatically grant the right to transmit job
  * descriptions to a generative-AI provider. Coresignal enrichment therefore
@@ -31,7 +36,7 @@ import { BlockedSourceError } from './sources';
  * list that must be edited per deployment — adding a source here is a
  * deliberate compliance decision.
  */
-export const AI_ENRICHMENT_BLOCKED_SOURCES: ReadonlySet<string> = new Set(['nav']);
+export const AI_ENRICHMENT_BLOCKED_SOURCES: ReadonlySet<string> = new Set(['nav', 'headcountlabs']);
 
 /** Whether listings from `sourceId` may be sent to AI enrichment. */
 export function isAiEnrichmentAllowed(
