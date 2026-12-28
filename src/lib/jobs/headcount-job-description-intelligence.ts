@@ -43,29 +43,35 @@ export type HeadcountExtractedFact = {
   category: HeadcountFactCategory;
   text: string;
 };
-export type HeadcountDescriptionPresentation = {
-  schema_version: 1;
-  source: 'headcountlabs';
-  source_provenance: {
-    provider_job_id: string;
-    source_posting_id: string | null;
-    posting_url: string;
-  };
-  description_hash: string;
-  generated_at: string;
-  provider: string;
-  model: string;
-  rights_review: {
-    description_rights_approved: true;
-    tdm_eligibility_approved: true;
-    ai_processing_approved: true;
-  };
-  facts: {
-    items: HeadcountExtractedFact[];
-    unknown_fields: string[];
-  };
-  summary: z.infer<typeof headcountSummarySchema>;
-};
+export const headcountDescriptionPresentationSchema = z.object({
+  schema_version: z.literal(1),
+  source: z.literal('headcountlabs'),
+  source_provenance: z.object({
+    provider_job_id: z.string().min(1).max(100),
+    source_posting_id: z.string().max(500).nullable(),
+    posting_url: z.string().url().max(4096),
+  }).strict(),
+  description_hash: z.string().regex(/^[a-f0-9]{64}$/),
+  generated_at: z.string().datetime(),
+  provider: z.string().min(1).max(80),
+  model: z.string().min(1).max(160),
+  rights_review: z.object({
+    description_rights_approved: z.literal(true),
+    tdm_eligibility_approved: z.literal(true),
+    ai_processing_approved: z.literal(true),
+  }).strict(),
+  facts: z.object({
+    items: z.array(z.object({
+      id: z.string().min(1).max(40),
+      category: factCategorySchema,
+      text: z.string().min(2).max(240),
+    }).strict()).max(80),
+    unknown_fields: z.array(z.string().min(1).max(80)).max(20),
+  }).strict(),
+  summary: headcountSummarySchema,
+}).strict();
+
+export type HeadcountDescriptionPresentation = z.infer<typeof headcountDescriptionPresentationSchema>;
 
 export type HeadcountDescriptionOutcome =
   | { status: 'ready'; descriptionHash: string; presentation: HeadcountDescriptionPresentation }
