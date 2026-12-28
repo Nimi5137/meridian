@@ -61,8 +61,17 @@ const ALLOWED_ENV_FLAGS = [
 
 export function isHeadcountDescriptionProcessingAllowed(
   env: Record<string, string | undefined> = globalThis.process?.env ?? {},
+  sourceId?: string,
 ): boolean {
-  return ALLOWED_ENV_FLAGS.every((key) => env[key]?.trim().toLowerCase() === 'true');
+  const approvedSources = new Set(
+    (env.HEADCOUNTLABS_DESCRIPTION_ALLOWED_SOURCES ?? '')
+      .split(',')
+      .map((source) => source.trim().toLowerCase())
+      .filter(Boolean),
+  );
+  return ALLOWED_ENV_FLAGS.every((key) => env[key]?.trim().toLowerCase() === 'true') &&
+    !!sourceId &&
+    approvedSources.has(sourceId.trim().toLowerCase());
 }
 
 /** Remove direct contact details before any text is sent to an external model. */
@@ -188,7 +197,7 @@ export function createHeadcountDescriptionProcessor(
 
     // Do not fingerprint or otherwise process the employer text until both the
     // rights gates and currentness gate have passed.
-    if (!isHeadcountDescriptionProcessingAllowed(env)) {
+    if (!isHeadcountDescriptionProcessingAllowed(env, input.sourceId)) {
       return { status: 'blocked', reason: 'description_processing_rights_not_approved' };
     }
     if (input.currentness !== 'current' || input.stale) {
@@ -266,6 +275,7 @@ export function createHeadcountDescriptionProcessor(
         source: 'headcountlabs',
         source_provenance: {
           provider_job_id: input.providerJobId.slice(0, 100),
+          source_id: input.sourceId.slice(0, 200),
           source_posting_id: input.sourcePostingId?.slice(0, 500) ?? null,
           posting_url: input.postingUrl,
         },
