@@ -12,6 +12,7 @@ const PRESENTATION: HeadcountDescriptionPresentation = {
   source: 'headcountlabs',
   source_provenance: {
     provider_job_id: 'hc-123',
+    source_id: 'employer',
     source_posting_id: 'posting-456',
     posting_url: 'https://employer.example/jobs/123',
   },
@@ -54,7 +55,9 @@ function headcountListing(): RawListing {
       currentness: 'current',
       stale: false,
       original_posting_url: 'https://employer.example/jobs/123',
-      postings: [{ source_posting_id: 'posting-456' }],
+      description_source_id: 'employer',
+      description_source_rights_approved: true,
+      postings: [{ source: 'employer', source_posting_id: 'posting-456' }],
     },
     postedAt: '2026-12-20T10:00:00.000Z',
   } as RawListing;
@@ -94,6 +97,7 @@ describe('Headcount ingestion description boundary', () => {
       description: RAW_DESCRIPTION,
       currentness: 'current',
       stale: false,
+      sourceId: 'employer',
     });
 
     const record = outcomes[0].record!;
