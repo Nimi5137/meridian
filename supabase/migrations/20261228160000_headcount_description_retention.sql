@@ -23,7 +23,8 @@ language plpgsql
 set search_path = ''
 as $$
 begin
-  if new.source = 'headcountlabs'
+  if (new.source = 'headcountlabs'
+      or (tg_op = 'UPDATE' and old.source = 'headcountlabs'))
      and nullif(btrim(coalesce(new.description, '')), '') is not null then
     raise exception 'Headcount job descriptions must not be persisted in public.jobs';
   end if;
@@ -46,7 +47,10 @@ language plpgsql
 set search_path = ''
 as $$
 begin
-  if new.source = 'headcountlabs' then
+  if tg_op = 'UPDATE' and old.source = 'headcountlabs' and new.source <> 'headcountlabs' then
+    -- Do not carry Headcount-derived content into a row after a source change.
+    delete from public.job_enrichments where job_id = new.id;
+  elsif new.source = 'headcountlabs' then
     delete from public.job_enrichments
     where job_id = new.id
       and (new.content_hash is null or content_hash <> new.content_hash);
