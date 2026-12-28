@@ -30,6 +30,7 @@ import { ensureCentralJobIntelligence, readCentralJobIntelligence } from '../src
 import { resolveProactiveMatchingFlags, runProactiveMatching } from '../src/lib/jobs/proactive-matching';
 import { filterReusableCentralJobEvaluations, resolveCentralJobIntelligenceBatchLimit, selectPendingCentralJobs } from '../src/lib/jobs/central-job-intelligence-batch';
 import { isAiEnrichmentAllowed } from '../src/lib/jobs/ai-policy';
+import { createHeadcountDescriptionProcessor } from '../src/lib/jobs/headcount-job-description-intelligence';
 import {processNotificationEmailOutbox} from '../src/lib/notifications/email-outbox';
 import {syncApplicationEmailThreads} from '../src/lib/integrations/application-email-sync';
 
@@ -376,6 +377,11 @@ async function main() {
   // extraction provider is configured. This is not an ingestion failure:
   // deterministic central job intelligence still runs after this pipeline.
   const { enrichment, provider } = buildEnrichmentConfig();
+  // Headcount's separate two-stage processor is inert unless all three
+  // description-rights flags are true AND the extraction adapter is configured.
+  const headcountDescriptionProcessor = enrichment
+    ? createHeadcountDescriptionProcessor(enrichment.adapter, { env: process.env })
+    : undefined;
   if (!enrichment) {
     console.log(
       'Mission012: optional AI enrichment is disabled; ingestion continues and deterministic central evaluation remains enabled.',
@@ -389,6 +395,7 @@ async function main() {
     registry,
     resolveFetch,
     enrichment,
+    headcountDescriptionProcessor,
   });
   console.log(
     `Mission012 ingestion finished: ${result.processed} tasks, ${result.imported} records, ` +
