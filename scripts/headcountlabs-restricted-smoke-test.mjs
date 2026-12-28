@@ -3,18 +3,24 @@ import { appendFileSync } from "node:fs";
 
 /**
  * One-record, read-only Headcount Labs API smoke test.
+ * Only opaque IDs, currentness flags and Headcount timestamps are returned.
  * No Supabase writes, no change-feed request, and no job content in logs.
  */
 const API_BASE = "https://api.headcountlabs.com";
 const MAX_FREE_RECORDS = 100_000;
 const MINIMUM_HEADROOM = 2;
 const SAFE_FIELDS = [
-  "job_id", "currentness", "stale", "job_first_seen_at",
-  "curated_at", "job_updated_at", "postings",
+  "job_id",
+  "currentness",
+  "stale",
+  "job_first_seen_at",
+  "curated_at",
+  "job_updated_at",
 ];
 const FORBIDDEN_KEYS = new Set([
   "title", "employer_name", "description", "company", "company_id",
-  "evidence", "source_data", "logo", "employer_logo",
+  "work_arrangement", "locations", "postings", "evidence", "source_data",
+  "logo", "employer_logo",
 ]);
 
 function appendSummary(lines) {
@@ -66,13 +72,6 @@ function findForbiddenKeys(value, path = "$", found = []) {
     }
   }
   return found;
-}
-
-function hasHttpsValue(field) {
-  const value = field && typeof field === "object" ? field.value : null;
-  if (typeof value !== "string") return false;
-  try { return new URL(value).protocol === "https:"; }
-  catch { return false; }
 }
 
 async function main() {
@@ -130,21 +129,20 @@ async function main() {
   const jobs = result.data;
   if (jobs.length === 1) {
     const job = jobs[0];
-    if (typeof job.job_id !== "string" ||
-        typeof job.currentness !== "string" ||
-        typeof job.stale !== "boolean" ||
-        !Array.isArray(job.postings)) {
-      throw new Error("The returned record is missing expected safe fields.");
+    const unexpected = Object.keys(job).filter((key) => !SAFE_FIELDS.includes(key));
+    if (unexpected.length) {
+      throw new Error(`Unexpected fields appeared in the response: ${unexpected.join(", ")}`);
     }
     if (!SAFE_FIELDS.every((field) => Object.hasOwn(job, field))) {
       throw new Error("The API did not return every requested safe field.");
     }
-    const listedWithHttpsLink = job.postings.some((posting) =>
-      posting?.posting_status === "listed" &&
-      (hasHttpsValue(posting.posting_url) || hasHttpsValue(posting.application_url))
-    );
-    if (!listedWithHttpsLink) {
-      throw new Error("The sample had no listed posting with a valid HTTPS link.");
+    if (typeof job.job_id !== "string" ||
+        !["current"].includes(job.currentness) ||
+        job.stale !== false ||
+        !["job_first_seen_at", "curated_at", "job_updated_at"].every((field) =>
+          typeof job[field] === "string" && Number.isFinite(Date.parse(job[field]))
+        )) {
+      throw new Error("The returned record failed safe-field validation.");
     }
   }
 
@@ -154,8 +152,8 @@ async function main() {
     `- Jobs returned: ${jobs.length} (request limit: 1)`,
     `- Account records returned this UTC month before the test: ${usedRecords.toLocaleString("en-US")}`,
     `- Fields requested: ${SAFE_FIELDS.join(", ")}`,
-    "- Restricted fields checked: title, employer_name, description, company, company_id, evidence and source_data — none returned.",
-    "- Current listed posting with an HTTPS link: checked without printing the link.",
+    "- Restricted fields checked and not returned: title, employer_name, description, company, company_id, work_arrangement, locations, postings, source_data and logos.",
+    "- Search filter confirmed a current, non-stale job with at least one posting URL, without returning the posting URL itself.",
     "- Database writes / Staging imports: none",
     "- Raw job content logged, uploaded or persisted: none",
     "",
