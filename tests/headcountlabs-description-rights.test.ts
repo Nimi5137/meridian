@@ -76,6 +76,7 @@ describe('Headcount description rights boundary', () => {
         HEADCOUNTLABS_DESCRIPTION_RIGHTS_APPROVED: 'true',
         HEADCOUNTLABS_DESCRIPTION_TDM_APPROVED: 'true',
         HEADCOUNTLABS_DESCRIPTION_AI_PROCESSING_APPROVED: 'true',
+        HEADCOUNTLABS_DESCRIPTION_ALLOWED_SOURCES: 'employer',
       },
       transport: mockTransport(),
     });
@@ -96,6 +97,7 @@ describe('Headcount description rights boundary', () => {
         HEADCOUNTLABS_DESCRIPTION_RIGHTS_APPROVED: 'true',
         HEADCOUNTLABS_DESCRIPTION_TDM_APPROVED: 'true',
         HEADCOUNTLABS_DESCRIPTION_AI_PROCESSING_APPROVED: 'false',
+        HEADCOUNTLABS_DESCRIPTION_ALLOWED_SOURCES: 'employer',
       },
       transport: mockTransport(),
     });
