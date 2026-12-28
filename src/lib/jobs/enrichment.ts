@@ -95,6 +95,8 @@ export interface EnrichmentState {
   degraded: boolean;
   /** Shared AI evaluation for this job-description version. */
   central_intelligence?: CentralJobIntelligence;
+  /** Headcount-specific independent presentation built from structured facts only. */
+  description_presentation?: HeadcountDescriptionPresentation;
 }
 
 /**
