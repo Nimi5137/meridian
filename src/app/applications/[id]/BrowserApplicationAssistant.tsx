@@ -44,13 +44,13 @@ export function BrowserApplicationAssistant({
       <form action={action}>
         <input type="hidden" name="application_id" value={applicationId} />
         <button className="button button-dark" disabled={pending}>
-          {pending ? 'Creating secure pairing…' : state.token ? 'Generate a new pairing code' : 'Generate one-time pairing code'}
+          {pending ? 'Creating secure pairing…' : state.token ? 'Generate a new pairing code' : 'Generate temporary pairing code'}
         </button>
       </form>
       {state.message && <p role="status" aria-live="polite" className={state.kind === 'error' ? 'alert error' : 'alert'}>{state.message}</p>}
       {state.token && (
         <div className="browser-pairing-code">
-          <label htmlFor="browser-pairing-token">One-time extension code</label>
+          <label htmlFor="browser-pairing-token">Temporary extension code</label>
           <div className="browser-pairing-row">
             <input id="browser-pairing-token" value={state.token} readOnly spellCheck={false} />
             <button type="button" className="button button-outline" onClick={copyPairingCode}>{copied ? 'Copied' : 'Copy code'}</button>

@@ -58,7 +58,11 @@ export async function POST(request: Request) {
 
   let body: unknown;
   try {
-    body = await request.json();
+    const rawBody = await request.text();
+    if (Buffer.byteLength(rawBody, 'utf8') > 100_000) {
+      return jsonError(413, 'The form metadata exceeds the 100 KB request limit.');
+    }
+    body = JSON.parse(rawBody);
   } catch {
     return jsonError(400, 'The form description was not valid JSON.');
   }
@@ -67,14 +71,24 @@ export async function POST(request: Request) {
 
   const tokenHash = createHash('sha256').update(match[1]).digest('hex');
   const admin = adminClient();
+  // Check the bound target before consuming one of the pairing's limited
+  // requests. The subsequent atomic RPC rechecks expiry, revocation and limits.
+  const preview = await admin.from('application_agent_pairings')
+    .select('target_url')
+    .eq('token_hash', tokenHash)
+    .is('revoked_at', null)
+    .maybeSingle();
+  if (preview.error || !preview.data || typeof preview.data.target_url !== 'string') {
+    return jsonError(401, 'This pairing code expired or was revoked. Generate a new one in Meridian.');
+  }
+  if (!isAllowedApplicationOrigin(preview.data.target_url, parsed.data.pageOrigin)) {
+    return jsonError(403, 'This page does not match the employer application URL linked to this Meridian application.');
+  }
+
   const claim = await admin.rpc('consume_application_agent_pairing', { p_token_hash: tokenHash });
   const pairing = Array.isArray(claim.data) ? claim.data[0] : null;
   if (claim.error || !pairing || typeof pairing.user_id !== 'string' || typeof pairing.target_url !== 'string') {
     return jsonError(401, 'This pairing code expired or reached its usage limit. Generate a new one in Meridian.');
-  }
-
-  if (!isAllowedApplicationOrigin(pairing.target_url, parsed.data.pageOrigin)) {
-    return jsonError(403, 'This page does not match the employer application URL linked to this Meridian application.');
   }
 
   const [profileResult, fieldSourceResult, careerResult, accountResult] = await Promise.all([
