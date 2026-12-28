@@ -6,6 +6,7 @@ import { generateStructured } from '@/lib/ai/service';
 import {
   headcountExtractionSchema,
   headcountSummarySchema,
+  headcountDescriptionPresentationSchema,
   type HeadcountDescriptionInput,
   type HeadcountDescriptionOutcome,
   type HeadcountDescriptionPresentation,
@@ -184,15 +185,17 @@ export function createHeadcountDescriptionProcessor(
   return async (input) => {
     const rawDescription = typeof input.description === 'string' ? input.description.trim() : '';
     if (!rawDescription) return { status: 'unavailable', reason: 'description_missing' };
-    const descriptionHash = createHash('sha256').update(rawDescription).digest('hex');
 
+    // Do not fingerprint or otherwise process the employer text until both the
+    // rights gates and currentness gate have passed.
     if (!isHeadcountDescriptionProcessingAllowed(env)) {
-      return { status: 'blocked', reason: 'description_processing_rights_not_approved', descriptionHash };
+      return { status: 'blocked', reason: 'description_processing_rights_not_approved' };
     }
     if (input.currentness !== 'current' || input.stale) {
-      return { status: 'unavailable', reason: 'listing_not_current', descriptionHash };
+      return { status: 'unavailable', reason: 'listing_not_current' };
     }
 
+    const descriptionHash = createHash('sha256').update(rawDescription).digest('hex');
     const redactedDescription = redactJobDescriptionPii(rawDescription);
     if (redactedDescription.length < 40) {
       return { status: 'unavailable', reason: 'description_too_short_after_privacy_filter', descriptionHash };
@@ -282,7 +285,11 @@ export function createHeadcountDescriptionProcessor(
         summary: { blocks: validation.blocks },
       };
 
-      return { status: 'ready', descriptionHash, presentation };
+      const presentationCheck = headcountDescriptionPresentationSchema.safeParse(presentation);
+      if (!presentationCheck.success) {
+        return { status: 'failed', reason: 'presentation_validation_failed', descriptionHash };
+      }
+      return { status: 'ready', descriptionHash, presentation: presentationCheck.data };
     } catch (error) {
       return {
         status: 'failed',
