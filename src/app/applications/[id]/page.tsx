@@ -56,8 +56,9 @@ export default async function ApplicationDetail({params,searchParams}:{params:Pr
  const job=Array.isArray(app.data.jobs)?app.data.jobs[0]:app.data.jobs;
  const jobSourceMeta=job?.source_meta&&typeof job.source_meta==='object'?job.source_meta as Record<string,unknown>:{};
  let applicationUrl:string|null=null;
- if(typeof jobSourceMeta.application_url==='string'&&jobSourceMeta.application_url.length<=4096){
-  try{const parsedUrl=new URL(jobSourceMeta.application_url);if(parsedUrl.protocol==='https:'&&!parsedUrl.username&&!parsedUrl.password)applicationUrl=parsedUrl.toString();}catch{}
+ const rawApplicationUrl=job?.application_url??jobSourceMeta.application_url;
+ if(typeof rawApplicationUrl==='string'&&rawApplicationUrl.length<=4096){
+  try{const parsedUrl=new URL(rawApplicationUrl);if(parsedUrl.protocol==='https:'&&!parsedUrl.username&&!parsedUrl.password)applicationUrl=parsedUrl.toString();}catch{}
  }
  const p=await searchParams;
  const latestCv=documents.data?.find(d=>d.kind==='cv');
