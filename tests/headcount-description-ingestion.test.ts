@@ -4,7 +4,7 @@ vi.mock('server-only', () => ({}));
 
 import { processBatch, InMemoryRecordStore } from '../src/lib/jobs/pipeline';
 import type { RawListing } from '../src/lib/jobs/normalize';
-import type { HeadcountDescriptionPresentation } from '../src/lib/jobs/headcount-job-description-intelligence-schema';
+import type { HeadcountDescriptionInput, HeadcountDescriptionPresentation } from '../src/lib/jobs/headcount-job-description-intelligence-schema';
 
 const RAW_DESCRIPTION = 'This original employer-owned text must never enter durable job storage.';
 const PRESENTATION: HeadcountDescriptionPresentation = {
@@ -78,7 +78,7 @@ function context() {
 describe('Headcount ingestion description boundary', () => {
   it('strips employer text before normalization and stores only the generated presentation', async () => {
     const store = new InMemoryRecordStore();
-    const processor = vi.fn(async () => ({
+    const processor = vi.fn(async (_input: HeadcountDescriptionInput) => ({
       status: 'ready' as const,
       descriptionHash: 'a'.repeat(64),
       presentation: PRESENTATION,
