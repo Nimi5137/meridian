@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "Meridian Application Assistant",
+  "version": "0.1.0",
+  "description": "Fill supported employer application fields from your confirmed Meridian profile. Never submits a form.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": ["https://meridian-web-staging.up.railway.app/*"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Fill with Meridian"
+  },
+  "background": {
+    "service_worker": "service-worker.js"
+  }
+}
