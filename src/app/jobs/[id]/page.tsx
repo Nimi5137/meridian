@@ -9,6 +9,7 @@ import { openApplicationStudioFromOpportunity } from '@/app/opportunities/action
 import { analyzeMatch } from '../match-actions';
 import { matchResultSchema, type MatchResult } from '@/lib/jobs/match-result';
 import { isMatchSnapshotFresh } from '@/lib/jobs/match-freshness';
+import { headcountDescriptionPresentationSchema } from '@/lib/jobs/headcount-job-description-intelligence-schema';
 
 /** Map an engine assessment status to its display label. */
 const STATUS_LABELS: Record<string, string> = {
@@ -114,6 +115,58 @@ function CoverageAudit({ result }: { result: MatchResult }) {
   );
 }
 
+function HeadcountDescriptionSection({ presentation, attribution, attributionText, attributionLink }: {
+  presentation: import('@/lib/jobs/headcount-job-description-intelligence-schema').HeadcountDescriptionPresentation | null;
+  attribution: string;
+  attributionText: string | null;
+  attributionLink: string | null;
+}) {
+  const sectionLabels: Record<string, string> = {
+    overview: 'Role overview',
+    responsibilities: 'Responsibilities',
+    requirements: 'Required qualifications',
+    preferred: 'Preferred qualifications',
+    conditions: 'Working conditions',
+    benefits: 'Benefits and compensation',
+  };
+  return (
+    <div className="headcount-intelligence">
+      <div className="headcount-intelligence-label">MERIDIAN-GENERATED JOB SUMMARY</div>
+      {presentation ? (
+        <>
+          <p className="headcount-intelligence-note">
+            Independently structured from source facts. This is Meridian&apos;s summary, not employer-authored wording.
+          </p>
+          {presentation.summary.blocks.map((block, index) => (
+            <div className="headcount-summary-block" key={index}>
+              <h4>{sectionLabels[block.section] ?? 'Job details'}</h4>
+              <p>{block.text}</p>
+            </div>
+          ))}
+          {presentation.facts.unknown_fields.length > 0 && (
+            <div className="headcount-unknowns">
+              <strong>Not stated or not established in the source</strong>
+              <ul>{presentation.facts.unknown_fields.map((field) => <li key={field}>{field}</li>)}</ul>
+            </div>
+          )}
+          <p className="headcount-provenance">
+            Generated {new Date(presentation.generated_at).toLocaleDateString()} · {presentation.provider} / {presentation.model}
+          </p>
+        </>
+      ) : (
+        <p className="headcount-intelligence-note">
+          A verified Meridian summary is not available for this listing yet. The employer&apos;s original posting remains available below.
+        </p>
+      )}
+      <div className="headcount-source-attribution">
+        <p>{attribution}</p>
+        {attributionText && <p>{attributionText}</p>}
+        {attributionLink && <a href={attributionLink} target="_blank" rel="noopener noreferrer">Source attribution details ↗</a>}
+      </div>
+    </div>
+  );
+}
+
 function AiCommentarySection({ result }: { result: MatchResult }) {
   const ai = result.aiCommentary;
   if (!ai) return null;
@@ -152,7 +205,7 @@ function safeApplicationUrl(value: unknown): string | null {
   if (typeof value !== 'string' || value.length > 4096) return null;
   try {
     const url = new URL(value);
-    return url.protocol === 'https:' ? url.toString() : null;
+    return url.protocol === 'https:' && !url.username && !url.password ? url.toString() : null;
   } catch {
     return null;
   }
@@ -172,7 +225,27 @@ export default async function JobDetail({ params, searchParams }: { params: Prom
   const sourceMeta = job.data.source_meta && typeof job.data.source_meta === 'object'
     ? job.data.source_meta as Record<string, unknown>
     : {};
-  const applicationUrl = safeApplicationUrl(sourceMeta.application_url);
+  const applicationUrl = safeApplicationUrl(job.data.application_url) ?? safeApplicationUrl(sourceMeta.application_url);
+  const postingUrl = safeApplicationUrl(job.data.posting_url) ?? safeApplicationUrl(job.data.listing_url);
+  const attribution = typeof sourceMeta.required_public_attribution === 'string'
+    ? sourceMeta.required_public_attribution.slice(0, 1000)
+    : 'Job data supplied by Headcount Labs under ODbL 1.0; employer-authored descriptions are not licensed by Headcount Labs.';
+  const attributionText = typeof sourceMeta.attribution_text === 'string' ? sourceMeta.attribution_text.slice(0, 500) : null;
+  const attributionLink = safeApplicationUrl(sourceMeta.attribution_link);
+  const headcountEnrichment = job.data.source === 'headcountlabs' && typeof job.data.content_hash === 'string'
+    ? await db.from('job_enrichments').select('payload').eq('job_id', id).eq('content_hash', job.data.content_hash).maybeSingle()
+    : { data: null, error: null };
+  const headcountPayload = headcountEnrichment.data?.payload && typeof headcountEnrichment.data.payload === 'object'
+    ? headcountEnrichment.data.payload as Record<string, unknown>
+    : {};
+  const headcountPresentationCandidate = headcountPayload.description_presentation ??
+    (headcountPayload.enrichment && typeof headcountPayload.enrichment === 'object'
+      ? (headcountPayload.enrichment as Record<string, unknown>).description_presentation
+      : undefined);
+  const headcountPresentationParsed = job.data.source === 'headcountlabs'
+    ? headcountDescriptionPresentationSchema.safeParse(headcountPresentationCandidate)
+    : null;
+  const headcountPresentation = headcountPresentationParsed?.success ? headcountPresentationParsed.data : null;
   const parsed = match.data ? matchResultSchema.safeParse(match.data.analysis) : null;
   const storedEligibility = match.data?.eligibility && typeof match.data.eligibility === 'object'
     ? match.data.eligibility as Record<string, unknown>
@@ -228,16 +301,27 @@ export default async function JobDetail({ params, searchParams }: { params: Prom
           <div className="overline">ORIGINAL OPPORTUNITY</div>
           <h3>About this role</h3>
           <p className="disclaimer">{job.data.last_verified_at ? `Last observed in source on ${new Date(job.data.last_verified_at).toLocaleDateString()}.` : 'Source verification date unavailable.'} This listing may have expired; confirm on the original site.</p>
-          <p className="job-full-description">{job.data.description.replace(/<[^>]*>/g, ' ') || 'No description was provided by the source.'}</p>
-          <a className="download-link" href={job.data.listing_url} target="_blank" rel="noopener noreferrer">Open original listing <ArrowUpRight size={14} /></a>
+          <>
+            {job.data.source === 'headcountlabs' ? (
+              <HeadcountDescriptionSection
+                presentation={headcountPresentation}
+                attribution={attribution}
+                attributionText={attributionText}
+                attributionLink={attributionLink}
+              />
+            ) : (
+              <p className="job-full-description">{job.data.description.replace(/<[^>]*>/g, ' ') || 'No description was provided by the source.'}</p>
+            )}
+          </>
+          {postingUrl && <a className="download-link" href={postingUrl} target="_blank" rel="noopener noreferrer">Open original employer posting <ArrowUpRight size={14} /></a>}
           {applicationUrl && (
-            <a className="button button-dark" href={applicationUrl} target="_blank" rel="noopener noreferrer">
-              Apply on employer site <ArrowUpRight size={14} />
+            <a className="button button-outline" href={applicationUrl} target="_blank" rel="noopener noreferrer">
+              Open employer application form <ArrowUpRight size={14} />
             </a>
           )}
           <form action={openApplicationStudioFromOpportunity}>
             <input type="hidden" name="job_id" value={id} />
-            <button className="button button-dark">Start / open Application Studio ↗</button>
+            <button className="button button-dark">Prepare application with Meridian ↗</button>
           </form>
           <p className="disclaimer">
             Your fit assessment is guidance, not an application gate. You can prepare and apply even when some requirements are not evidenced in your profile.

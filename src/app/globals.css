@@ -535,3 +535,28 @@
 .email-attachment-choice{padding:10px 12px;border:1px solid #dce8e2;border-radius:8px;background:#f7faf7}
 .email-attachment-note{margin:8px 0 0;padding:7px 9px;border-left:2px solid #477f72;background:#f7faf7;color:#526b61;font-size:11px}
 .email-attachment-choice input{width:auto;margin-top:2px}
+
+
+/* Headcount employer-owned text is replaced by a fact-grounded Meridian presentation. */
+.headcount-intelligence{display:grid;gap:12px;padding:15px 16px;border:1px solid #e1e9e3;border-radius:10px;background:#f8fbf8}
+.headcount-intelligence-label,.browser-application-assistant>.overline{color:#52766b;font-size:9px;font-weight:850;letter-spacing:.11em}
+.headcount-intelligence-note{margin:0;color:#6b8176;font-size:11px;line-height:1.6}
+.headcount-summary-block{padding-top:10px;border-top:1px solid #e7eee8}
+.headcount-summary-block h4{margin:0 0 5px;color:#405f53;font-size:11px;font-weight:800}
+.headcount-summary-block p{margin:0;color:#31483e;font-size:12px;line-height:1.65}
+.headcount-unknowns{padding-top:10px;border-top:1px solid #e7eee8;color:#73867c;font-size:10px;line-height:1.5}
+.headcount-unknowns ul{margin:6px 0 0;padding-left:17px}
+.headcount-provenance{margin:0;color:#95a199;font-size:9px}
+.headcount-source-attribution{padding-top:9px;border-top:1px solid #e3ebe5;color:#84938a;font-size:9px;line-height:1.55}
+.headcount-source-attribution p{margin:3px 0}
+.headcount-source-attribution a{color:#4c796b;font-weight:750}
+.browser-application-assistant{display:grid;gap:12px;margin:18px 0}
+.browser-application-assistant h3{margin:0;color:#294a3d;font-size:20px}
+.browser-application-assistant>p{margin:0;color:#6e8277;font-size:11px;line-height:1.65}
+.browser-pairing-code{display:grid;gap:8px;padding:13px;border:1px solid #dfe9e2;border-radius:9px;background:#f7faf7}
+.browser-pairing-code label{color:#4b6a5e;font-size:10px;font-weight:800}
+.browser-pairing-row{display:flex;gap:8px}
+.browser-pairing-row input{width:100%;min-width:0;padding:10px;border:1px solid #dce5df;border-radius:7px;background:#fff;color:#29443b;font:12px/1.4 ui-monospace,monospace}
+.browser-pairing-code p{margin:0;color:#819289;font-size:10px;line-height:1.5}
+.browser-assistant-safety{padding-top:10px;border-top:1px solid #e7eee8;color:#829187!important;font-size:10px!important}
+@media(max-width:600px){.browser-pairing-row{flex-direction:column}.browser-pairing-row .button{align-self:flex-start}}

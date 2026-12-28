@@ -240,8 +240,19 @@ export function resolveTaskSourceJobId(record: JobRecord, source: string, board:
   return '';
 }
 
+function safeHttpsSourceUrl(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length > 4096) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 function toFlatJob(record: JobRecord, source: string, board: string): Record<string, unknown> {
   const discovered = record.first_discovered_at;
+  const sourceMeta = record.source_meta ?? {};
   // The RPC upserts on (source, source_id). A canonical record from another
   // source/board must never lend its identifier to this task.
   const currentSourceJobId = resolveTaskSourceJobId(record, source, board);
@@ -257,6 +268,8 @@ function toFlatJob(record: JobRecord, source: string, board: string): Record<str
     // Employer-owned Headcount text is never included in the jobs table RPC.
     description: source === 'headcountlabs' ? '' : record.description_clean ?? '',
     listing_url: record.canonical_url || record.original_url || '',
+    posting_url: safeHttpsSourceUrl(sourceMeta.original_posting_url) ?? safeHttpsSourceUrl(record.original_url),
+    application_url: safeHttpsSourceUrl(sourceMeta.application_url),
     canonical_url: record.canonical_url ?? '',
     published_at: record.posted_at ?? discovered,
     discovered_at: record.discovered_at ?? discovered,

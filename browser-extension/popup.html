@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Meridian Application Assistant</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main>
+    <div class="eyebrow">MERIDIAN · APPLICATION ASSISTANT</div>
+    <h1>Fill this application</h1>
+    <p>Paste the short-lived pairing code from the matching Meridian Application Studio.</p>
+    <label for="pairing-token">One-time pairing code</label>
+    <input id="pairing-token" type="password" autocomplete="off" spellcheck="false" placeholder="Paste pairing code">
+    <button id="fill-button" type="button">Analyse and fill supported fields</button>
+    <p id="status" role="status">No form will be submitted.</p>
+    <p class="safety">Only runs when you click this extension. Passwords, sensitive questions, file uploads, CAPTCHA and Submit buttons are excluded.</p>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>
