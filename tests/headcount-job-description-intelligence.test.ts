@@ -31,7 +31,7 @@ const extraction = {
   claims: [
     {
       category: 'required_qualification',
-      text: 'At least five years of TypeScript experience',
+      text: 'TypeScript background at five years or more',
       evidence: 'five years of TypeScript experience',
     },
     {
