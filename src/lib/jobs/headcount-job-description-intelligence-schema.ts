@@ -46,6 +46,7 @@ export const headcountDescriptionPresentationSchema = z.object({
   source: z.literal('headcountlabs'),
   source_provenance: z.object({
     provider_job_id: z.string().min(1).max(100),
+    source_id: z.string().min(1).max(200),
     source_posting_id: z.string().max(500).nullable(),
     posting_url: z.string().url().max(4096),
   }).strict(),
@@ -82,6 +83,7 @@ export type HeadcountDescriptionInput = {
   currentness: string | null;
   stale: boolean;
   providerJobId: string;
+  sourceId: string;
   sourcePostingId?: string | null;
   postingUrl: string;
 };
