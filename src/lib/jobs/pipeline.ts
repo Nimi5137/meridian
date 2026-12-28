@@ -36,6 +36,7 @@ import {
 } from './enrichment';
 import { partitionForAiEnrichment } from './ai-policy';
 import type { Adapter } from '@/lib/ai/service';
+import type { HeadcountDescriptionInput, HeadcountDescriptionProcessor } from './headcount-job-description-intelligence';
 
 export interface JobRecord extends NormalizedListing {
   status: JobState['status'];
@@ -233,6 +234,8 @@ export interface PipelineContext {
     concurrency?: number;
     attempts?: number;
   };
+  /** Separate employer-description workflow; never feeds text into legacy enrichment. */
+  headcountDescriptionProcessor?: HeadcountDescriptionProcessor;
 }
 
 export type PipelineAction = 'created' | 'updated' | 'merged' | 'rejected';
@@ -464,9 +467,13 @@ async function runEnrichment(
   const enrichCtx = ctx.enrichment;
   if (!enrichCtx) return { outcomes: new Map(), enriched: 0, reused: 0, failed: 0, blocked: 0 };
 
-  // Source-level AI policy: blocked-source records (NAV) never reach the AI
-  // adapter. They are counted explicitly so the restriction is observable.
-  const { allowed, blocked: blockedRecords } = partitionForAiEnrichment(records);
+  // Headcount Labs has its own facts → summary workflow. The legacy enricher
+  // retains verbatim evidence quotes and must never receive Headcount records.
+  const legacyRecords = records.filter((record) => record.source_id !== 'headcountlabs');
+  if (legacyRecords.length === 0) return { outcomes: new Map(), enriched: 0, reused: 0, failed: 0, blocked: 0 };
+
+  // Source-level AI policy: blocked-source records never reach the AI adapter.
+  const { allowed, blocked: blockedRecords } = partitionForAiEnrichment(legacyRecords);
   const blocked = blockedRecords.length;
 
   const states = new Map<string, EnrichmentState>();
@@ -545,28 +552,100 @@ export async function processBatch(
     const storedRecords: JobRecord[] = [];
     for (const raw of chunk) {
       let normalized: NormalizedListing | null = null;
+      const isHeadcount = ctx.meta.source === 'headcountlabs';
+      const sourceRaw = raw && typeof raw === 'object' && !Array.isArray(raw)
+        ? raw as Record<string, unknown>
+        : {};
+      const sourceMeta = sourceRaw.source_meta && typeof sourceRaw.source_meta === 'object' && !Array.isArray(sourceRaw.source_meta)
+        ? sourceRaw.source_meta as Record<string, unknown>
+        : {};
+      // Employer-owned text is isolated before normalization. Even when a
+      // provider sends a conventional description field, it cannot reach the
+      // normalized listing, generic enrichment, dedupe fingerprint or job row.
+      const transientDescription = isHeadcount
+        ? (typeof sourceRaw.description_for_intelligence === 'string'
+            ? sourceRaw.description_for_intelligence
+            : typeof sourceRaw.description === 'string' ? sourceRaw.description : '')
+        : '';
+      const safeRaw: RawListing = isHeadcount ? { ...sourceRaw } : raw;
+      if (isHeadcount) {
+        for (const key of ['description_for_intelligence', 'description', 'content', 'descriptionPlain', 'descriptionHtml', 'text']) {
+          delete (safeRaw as Record<string, unknown>)[key];
+        }
+        (safeRaw as Record<string, unknown>).description = '';
+      }
+
       try {
-        normalized = normalizeListing(raw, ctx.meta);
+        normalized = normalizeListing(safeRaw, ctx.meta);
         const validationError = validateNormalizedListingForIngestion(normalized, ctx.meta);
         if (validationError) throw new Error(validationError);
 
         const outcome = await processListing(normalized, store, ctx);
-        outcomes.push(outcome);
         if (outcome.action === 'created') created += 1;
         else if (outcome.action === 'updated') updated += 1;
         else if (outcome.action === 'merged') merged += 1;
+
+        if (isHeadcount && outcome.record?.source_id === 'headcountlabs') {
+          let presentationApplied = false;
+          const processor = ctx.headcountDescriptionProcessor;
+          if (transientDescription.trim() && processor) {
+            const postings = Array.isArray(sourceMeta.postings) ? sourceMeta.postings : [];
+            const firstPosting = postings.find((item) => item && typeof item === 'object') as Record<string, unknown> | undefined;
+            const sourcePostingId = typeof firstPosting?.source_posting_id === 'string'
+              ? firstPosting.source_posting_id
+              : null;
+            const result = await processor({
+              description: transientDescription,
+              title: normalized.title_original,
+              employer: normalized.employer_name,
+              currentness: typeof sourceMeta.currentness === 'string' ? sourceMeta.currentness : null,
+              stale: sourceMeta.stale === true,
+              providerJobId: typeof sourceRaw.id === 'string' || typeof sourceRaw.id === 'number'
+                ? String(sourceRaw.id)
+                : normalized.source_job_id,
+              sourcePostingId,
+              postingUrl: typeof sourceMeta.original_posting_url === 'string'
+                ? sourceMeta.original_posting_url
+                : normalized.original_url,
+            });
+            if (result.status === 'ready') {
+              outcome.record.enrichment = {
+                description_hash: result.descriptionHash,
+                enriched_at: result.presentation.generated_at,
+                provider: result.presentation.provider,
+                model: result.presentation.model,
+                degraded: false,
+                description_presentation: result.presentation,
+              };
+              enriched += 1;
+              presentationApplied = true;
+            } else if (result.status === 'blocked') {
+              enrichmentBlocked += 1;
+            } else if (result.status === 'failed') {
+              enrichmentFailed += 1;
+            }
+          } else if (transientDescription.trim() && !processor) {
+            enrichmentBlocked += 1;
+          }
+
+          if (!presentationApplied) {
+            // A revoked/missing permission or failed summary must not leave a
+            // stale employer-description presentation attached to the job.
+            outcome.record.enrichment = null;
+          }
+          await store.upsert(outcome.record);
+        }
+
+        outcomes.push(outcome);
         if (outcome.record) storedRecords.push(outcome.record);
       } catch (error) {
         rejected += 1;
-        const rawRecord = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {};
+        const rawRecord = sourceRaw;
         outcomes.push({
           action: 'rejected',
           record: null,
-          reason: error instanceof Error ? error.message : 'Invalid listing',
-          // Never trust a raw source_job_id on an invalid listing: it may be
-          // a stale identifier copied from another source board. Reconstruct
-          // the safe identifier only from the same raw ID fields used by
-          // normalizeListing, scoped to this task's board.
+          // Do not include raw description content in rejection details.
+          reason: error instanceof Error ? error.message.slice(0, 400) : 'Invalid listing',
           sourceJobId: normalized?.source_job_id ?? (() => {
             const rawId = rawRecord.id ?? rawRecord.jobId ?? rawRecord.job_id ??
               rawRecord.postingId ?? rawRecord.source_id;
