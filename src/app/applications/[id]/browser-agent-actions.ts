@@ -35,7 +35,7 @@ export async function createBrowserApplicationPairing(
   if (!applicationId.success) return initialError('The application could not be verified.');
 
   const application = await db.from('applications')
-    .select('id,job_id,jobs(id,source_meta,application_url,listing_url)')
+    .select('id,job_id,jobs(id,source_meta,listing_url)')
     .eq('id', applicationId.data)
     .eq('user_id', user.id)
     .maybeSingle();
