@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const migration = readFileSync(
-  join(process.cwd(), 'supabase/migrations/20261228210000_headcount_application_agent_foundation.sql'),
+  join(process.cwd(), 'supabase/migrations/20261228210300_headcount_application_agent_foundation.sql'),
   'utf8',
 );
 

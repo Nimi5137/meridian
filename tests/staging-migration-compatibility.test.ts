@@ -73,6 +73,9 @@ const LOCAL_ONLY = [
   '20261227090000_affiliate_application_profiles.sql',
   '20261227120000_affiliate_application_profile_gdpr_export.sql',
   '20261227191939_opportunity_keyword_relevance_ordering.sql',
+  '20261227222331_20261227224500_headcountlabs_provider_sync.sql',
+  '20261228210222_headcount_description_retention.sql',
+  '20261228210300_headcount_application_agent_foundation.sql',
 ];
 
 function readMigration(name: string): string {
